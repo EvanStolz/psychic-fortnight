@@ -247,6 +247,8 @@ h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
     return '';
   }
   function scored(r) { return r.state === 'changed'; }
+  // "Keep all" covers only new versions with nothing scored. A Low row with a line needs its own click.
+  function unchanged(r) { return scored(r) && r.change.lines.length === 0; }
   function sorted() {
     var rank = function (r) { return scored(r) ? (r.change.points > 9 ? 0 : 1) : 2; };
     return ROWS.slice().sort(function (a, b) {
@@ -291,10 +293,12 @@ h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
 
   function listView() {
     var changed = ROWS.filter(function (r) { return scored(r) && r.change.points > 9; }).length;
-    var quiet = ROWS.filter(function (r) { return scored(r) && r.change.points <= 9; }).length;
+    var low = ROWS.filter(function (r) { return scored(r) && r.change.points <= 9 && r.change.lines.length > 0; }).length;
+    var quiet = ROWS.filter(unchanged).length;
     var approved = ROWS.filter(function (r) { return r.decision === 'approved'; }).length;
     var meta = [changed + ' changed since review'];
-    if (quiet) meta.push(quiet + ' low <button type="button" class="linkbtn" data-keepall>Keep ' + (quiet === 1 ? 'it' : quiet === 2 ? 'both' : 'all ' + quiet) + '</button>');
+    if (low) meta.push(low + ' low');
+    if (quiet) meta.push(quiet + ' unchanged <button type="button" class="linkbtn" data-keepall>Keep ' + (quiet === 1 ? 'it' : quiet === 2 ? 'both' : 'all ' + quiet) + '</button>');
     meta.push(approved + ' approved', (ROWS.length - approved) + ' denied', 'checked 9:14');
     var h = '<div class="wrap"><h1>Your list</h1><div class="meta">' + meta.join(' · ') + '</div>';
     h += '<div class="lhead"><span>Extension</span><span class="ctr">Decision</span><span class="since"><span class="hide-sm">Since review</span><span class="show-sm">Change</span></span><span class="hide-sm"></span></div>';
@@ -311,7 +315,7 @@ h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
       if (open) h += '<div class="ldetail">' + recBlock(r) + mathBlock(r) + '</div>';
     });
     h += '<div class="legend"><span>Since review</span><span class="c f2">Low</span><span class="c f3">Medium</span><span class="c f4">High</span><span class="c f5">Critical</span>' +
-      '<span class="say">Points for what changed after you approved. Low can be kept without a review.</span></div>';
+      '<span class="say">Points for what changed after you approved. Low can be kept without a full review.</span></div>';
     h += '<div class="btnrow" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:24px"><button type="button" class="btn">Save list as file</button><button type="button" class="btn">Open list file</button><button type="button" class="btn">Check now</button></div>';
     h += '<div class="foot"><a href="#list">Method</a><span>rules v2</span><span>Your list stays in this browser.</span></div></div>';
     return h;
@@ -403,7 +407,7 @@ h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
     var t = e.target.closest('[data-keepall],[data-keep],[data-review],[data-view],[data-row],[data-axis]');
     if (!t) return;
     if (t.tagName === 'A') e.preventDefault();
-    if (t.hasAttribute('data-keepall')) ROWS.filter(function (r) { return scored(r) && r.change.points <= 9; }).forEach(keep);
+    if (t.hasAttribute('data-keepall')) ROWS.filter(unchanged).forEach(keep);
     else if (t.dataset.keep) keep(row(t.dataset.keep));
     else if (t.dataset.review) {
       if (!row(t.dataset.review).report) return;

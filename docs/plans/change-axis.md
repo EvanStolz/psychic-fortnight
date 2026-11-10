@@ -190,7 +190,7 @@ Change uses the existing `TIERS.other`: Low 0 to 9, Medium 10 to 24, High 25 to 
 
 | Tier | Meaning | Verdict effect |
 |---|---|---|
-| Low | Same thing the team approved | None. One click keeps the approval |
+| Low | Same thing the team approved, or one small change | None. One click keeps the approval |
 | Medium | One notable change | Review |
 | High | Publisher moved, or several changes | Review |
 | Critical | Full publisher swap, new hard fail, or a big reach jump | Review (recommended) |
@@ -235,8 +235,8 @@ encode these.
 
 Cyberhaven lands at Low. With "New endpoints" at 5 (decided 2026-11-09, to stop filter-list strings sending
 routine updates to Review), a compromised account that adds no permissions and trips no code rule shows as a
-Low row with one line, "New endpoints", and can be kept with one click. The line is still listed with the new
-domain, but nothing forces a look. See open question 14.
+Low row with one line, "New endpoints". It is left out of "Keep all" (decided 2026-11-09), so the reviewer has
+to open that row, where the new domain is listed, and keep it on its own. Nothing forces a full review.
 
 ## 3. Verdict plumbing
 
@@ -306,8 +306,10 @@ Clicking a changed row opens the math, one line per item, total highlighted, sam
 ```
 
 - "Review v1.5.2" opens the report page with the Change row filled in, where Approve and Deny already live.
-- A Low row shows "Keep approval" instead. It moves the entry's version, baseline and date forward. When more than
-  one row is Low, the grey line gets a "Keep all 4" link. Nothing is ever kept automatically.
+- A Low row shows "Keep approval" instead. It moves the entry's version, baseline and date forward. Nothing is
+  ever kept automatically.
+- "Keep all" in the grey line covers only new versions with nothing scored (0 points, no lines). A Low row with
+  a scored line, such as one new endpoint, is counted separately ("1 low") and needs its own click.
 - Fills follow the existing scale: f2 Low, f3 Medium, f4 High, f5 Critical, no fill for "-".
 - Phone (390 px): the tier cell stays at 84 px beside Decision; points, summary, Reason and Date hide, as the
   axis rows already do. The version pair moves under the name in the existing small grey style.
@@ -361,7 +363,8 @@ axis. One pair per carried-finding kind.
 not Deny; a hard fail still denies; `first-review` output is byte-for-byte what it is today.
 
 **List (`ui.test.ts`)**: v1 file opens with no baselines; v2 round-trips; a malformed snapshot rejects the entry;
-oversize arrays are rejected; keeping an approval moves version, baseline and date; sort puts changed rows first;
+oversize arrays are rejected; keeping an approval moves version, baseline and date; "Keep all" skips a Low row
+that has a scored line; sort puts changed rows first;
 summary strings for each state.
 
 **Route (`stores.test.ts`)**: `/api/release` shapes for the three stores, gone, and upstream error.
@@ -392,7 +395,7 @@ Each step ships on its own.
    stored, and IDs are never logged with addresses). A button makes that an explicit act.
 3. **No alerts when the page is closed.** There is no way to push without server state. Acceptable for now, or is
    a script a team can run on its exported list file (cron or GitHub Action) worth a later phase?
-4. **Low changes: one click or automatic?** Recommended: one click and "Keep all". Automatic is less work but
+4. **Low changes: one click or automatic?** Recommended: one click, and "Keep all" for rows with nothing scored. Automatic is less work but
    means an approval moves without a person.
 5. **Watch denied entries too?** Recommended: no. It halves the lookups and a denied extension changing is
    rarely actionable.
@@ -443,6 +446,4 @@ New open questions:
 12. **Drop or rework the dormancy rule?**
 13. **Reason, Date and Remove in the open row?** The alternative is to keep them as columns and show only the new
     version in the row.
-14. **A new endpoint alone is now Low.** That is the Cyberhaven pattern. Options: leave it; show Low rows that have
-    a line differently from Low rows with none, and leave them out of "Keep all"; or score 10 only when the new
-    domain is not one the listing, the publisher website or the old code already used.
+14. ~~A new endpoint alone is now Low.~~ Decided: Low rows with a scored line are left out of "Keep all".
