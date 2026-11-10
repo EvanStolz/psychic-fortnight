@@ -404,3 +404,39 @@ Each step ships on its own.
    policy file?
 10. **Endpoint domain age and SDK fingerprints.** Both are in the research (newly registered domains, Mellowtel-type
     SDKs) and both would sharpen "New endpoints" and "new library". Out of scope here.
+
+## Mock findings (2026-11-09)
+
+Mock: `docs/mocks/change-axis.html`, published privately at https://claude.ai/artifact/7aBZgU4GPqEKQ2iQxSytRd.
+Six Firefox add-ons were run through the current engine at an older and the current version, then scored with
+the rules above by a scratch script. Publisher fields are the same on both sides, since stores keep no history.
+
+| Add-on | Approved version | Current | Points | Tier | Lines |
+|---|---|---|---:|---|---|
+| Bitwarden | 2026.5.1 (Jun 8) | 2026.10.2 (Nov 2) | 18 | Medium | New endpoints 10, Privacy settings (optional) 8 |
+| Tampermonkey | 5.4.1 (Nov 20, 2025) | 5.5.0 (May 8) | 18 | Medium | Proxy (optional) 15, Containers 3 |
+| uBlock Origin | 1.71.0 (May 20) | 1.76.0 (Nov 8) | 10 | Medium | New endpoints 10 |
+| Privacy Badger | 2026.8.7 (Aug 7) | 2026.9.15 (Sep 15) | 10 | Medium | Scripting 10 |
+| Multi-Account Containers | 8.3.8 (Jun 24) | 8.4.0 (Oct 26) | 0 | Low | none |
+| Dark Reader | 4.9.126 (Jun 3) | 4.9.135 (Nov 6) | 0 | Low | none |
+
+What this showed:
+
+- 4 of 6 land at Medium. These pairs are one to six months and several releases apart, so this is not the
+  calibration run in section 5, but it suggests the points run hot for a list that is checked rarely.
+- "New endpoints" fired on 2 of 6. On uBlock Origin the new domains are `doubleclick.net` and `google.com`, which
+  are strings in filter rules, not calls. At 10 points this rule alone sends a row to Review.
+- "First update in over a year" cannot work as written. Chrome gives one "updated" date, so the rule would fire
+  whenever nobody opened the list for a year, however many releases shipped in between. It needs a rethink or
+  should be dropped.
+- Layout: the version pair does not fit beside Reason and Date at 980 px. The mock moves Reason, Date and Remove
+  into the open row, and the row summary is the first line plus a count ("New endpoints, +1 more").
+- The app shows no icon for add-ons whose icon is an SVG (uBlock Origin, Multi-Account Containers). The mock
+  uses the store PNG for those two.
+
+New open questions:
+
+11. **New endpoints at 10 or 5?** At 5 it would need a second signal to reach Review.
+12. **Drop or rework the dormancy rule?**
+13. **Reason, Date and Remove in the open row?** The alternative is to keep them as columns and show only the new
+    version in the row.
