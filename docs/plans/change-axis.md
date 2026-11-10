@@ -167,8 +167,8 @@ New table `CHANGE_RULES` in `rules.ts`, rendered on the Method page like the oth
 | Contact email moved | 25 | Email domain differs. Same domain, new mailbox: 0, shown grey |
 | New code after publisher change | 25 | Any of the three publisher rules fired and `scriptsHash` differs |
 | Website moved | 15 | Publisher website domain differs |
-| New endpoints | 10 | The code names a domain it did not before. Evidence lists up to 5 |
 | First update in over a year | 10 | Listing "updated" date at approval is 365+ days before the new one |
+| New endpoints | 5 | The code names a domain it did not before. Evidence lists up to 5 |
 | New sites | 5 | New host names while the reach rule is unchanged |
 | Code grew by half | 5 | Script bytes up 50% or more, and by at least 100 KB |
 | Extension renamed | 5 | Listing name differs |
@@ -226,15 +226,17 @@ encode these.
 | Routine bug-fix release | Code only | none | 0 | Low |
 | Adds the Tabs permission | One permission | 5 | 5 | Low |
 | Adds Scripting | One permission | 10 | 10 | Medium |
-| Cyberhaven 24.10.4, phished account | New code, new exfiltration domain | 10 | 10 | Medium |
-| ShadyPanda 2024 update | Remote fetch then eval | 10 + 15 | 25 | High |
+| Cyberhaven 24.10.4, phished account | New code, new exfiltration domain | 5 | 5 | Low |
+| ShadyPanda 2024 update | Remote fetch then eval | 5 + 15 | 20 | Medium |
 | QuickLens after transfer, before the payload | New `.top` contact email | 25 | 25 | High |
-| QuickLens payload | Plus code, endpoint, header stripping | 25 + 25 + 10 + 50 | 110 | Critical, Deny by hard fail |
-| Great Suspender after sale | New owner, new code, new tracker host | 25 + 25 + 10 | 60 | Critical |
+| QuickLens payload | Plus code, endpoint, header stripping | 25 + 25 + 5 + 50 | 105 | Critical, Deny by hard fail |
+| Great Suspender after sale | New owner, new code, new tracker host | 25 + 25 + 5 | 55 | Critical |
 | Adds all sites and cookies | Reach jump | 25 + 15 + 10 | 50 | Critical |
 
-Cyberhaven lands at Medium on one line. That is the honest floor for a compromised account that adds no
-permissions: the tool sends it to Review, it does not catch it outright.
+Cyberhaven lands at Low. With "New endpoints" at 5 (decided 2026-11-09, to stop filter-list strings sending
+routine updates to Review), a compromised account that adds no permissions and trips no code rule shows as a
+Low row with one line, "New endpoints", and can be kept with one click. The line is still listed with the new
+domain, but nothing forces a look. See open question 14.
 
 ## 3. Verdict plumbing
 
@@ -283,8 +285,8 @@ Your list
 2 changed since review · 12 approved · 3 denied · checked 9:14
 
 Extension                          Decision   Since review                              Reason      Date
-QuickLens     v1.4.0 > 1.5.2       Approved   Critical 110  Contact email moved, +3     Design      Nov 2
-Grammarly     v14.1340 > 14.1346   Approved   Medium    10  New endpoints               Marketing   Oct 20
+QuickLens     v1.4.0 > 1.5.2       Approved   Critical 105  Contact email moved, +3     Design      Nov 2
+Grammarly     v14.1340 > 14.1346   Approved   Low        5  New endpoints               Marketing   Oct 20
 Dark Reader   v4.9.135 > 4.9.140   Approved   Low        0  New version, nothing scored Everyone    Oct 12
 Bitwarden     v2026.10.2           Approved   -             Same version                IT          Sep 30
 Old Tool      v2.1.0 > 2.3.0       Approved   -             No baseline                 Sales       Aug 4
@@ -298,9 +300,9 @@ Clicking a changed row opens the math, one line per item, total highlighted, sam
 ```
    25  Contact email moved               quicklens.app > doodlebuggle.top
    25  New code after publisher change
-   10  New endpoints                     doodlebuggle.top
+    5  New endpoints                     doodlebuggle.top
    50  New hard fail                     Strips page security headers
-  110  Critical                          Review v1.5.2
+  105  Critical                          Review v1.5.2
 ```
 
 - "Review v1.5.2" opens the report page with the Change row filled in, where Approve and Deny already live.
@@ -341,7 +343,7 @@ All engine tests sit next to the module, run offline, and use `__fixtures__/buil
 | New `_0x` obfuscated file | 20, plus New hard fail 50 when it calls the network |
 | jquery 3.4.1 to 3.5.0, both flawed, same severity | 0 |
 | New vulnerable library | its severity points |
-| New endpoint domain | 10; new subdomain of a known domain: 0 |
+| New endpoint domain | 5; new subdomain of a known domain: 0 |
 | Publisher renamed | 25 |
 | Email mailbox changed, same domain | 0 |
 | Email domain changed and scripts changed | 25 + 25 |
@@ -409,23 +411,24 @@ Each step ships on its own.
 
 Mock: `docs/mocks/change-axis.html`, published privately at https://claude.ai/artifact/7aBZgU4GPqEKQ2iQxSytRd.
 Six Firefox add-ons were run through the current engine at an older and the current version, then scored with
-the rules above by a scratch script. Publisher fields are the same on both sides, since stores keep no history.
+the rules above by a scratch script. The table shows the scores after "New endpoints" went from 10 to 5.
+Publisher fields are the same on both sides, since stores keep no history.
 
 | Add-on | Approved version | Current | Points | Tier | Lines |
 |---|---|---|---:|---|---|
-| Bitwarden | 2026.5.1 (Jun 8) | 2026.10.2 (Nov 2) | 18 | Medium | New endpoints 10, Privacy settings (optional) 8 |
+| Bitwarden | 2026.5.1 (Jun 8) | 2026.10.2 (Nov 2) | 13 | Medium | Privacy settings (optional) 8, New endpoints 5 |
 | Tampermonkey | 5.4.1 (Nov 20, 2025) | 5.5.0 (May 8) | 18 | Medium | Proxy (optional) 15, Containers 3 |
-| uBlock Origin | 1.71.0 (May 20) | 1.76.0 (Nov 8) | 10 | Medium | New endpoints 10 |
+| uBlock Origin | 1.71.0 (May 20) | 1.76.0 (Nov 8) | 5 | Low | New endpoints 5 |
 | Privacy Badger | 2026.8.7 (Aug 7) | 2026.9.15 (Sep 15) | 10 | Medium | Scripting 10 |
 | Multi-Account Containers | 8.3.8 (Jun 24) | 8.4.0 (Oct 26) | 0 | Low | none |
 | Dark Reader | 4.9.126 (Jun 3) | 4.9.135 (Nov 6) | 0 | Low | none |
 
 What this showed:
 
-- 4 of 6 land at Medium. These pairs are one to six months and several releases apart, so this is not the
-  calibration run in section 5, but it suggests the points run hot for a list that is checked rarely.
+- 3 of 6 land at Medium (4 of 6 before the endpoint change). These pairs are one to six months and several
+  releases apart, so this is not the calibration run in section 5. All three are permission adds.
 - "New endpoints" fired on 2 of 6. On uBlock Origin the new domains are `doubleclick.net` and `google.com`, which
-  are strings in filter rules, not calls. At 10 points this rule alone sends a row to Review.
+  are strings in filter rules, not calls. At 10 points this rule alone sent a row to Review; at 5 it does not.
 - "First update in over a year" cannot work as written. Chrome gives one "updated" date, so the rule would fire
   whenever nobody opened the list for a year, however many releases shipped in between. It needs a rethink or
   should be dropped.
@@ -436,7 +439,10 @@ What this showed:
 
 New open questions:
 
-11. **New endpoints at 10 or 5?** At 5 it would need a second signal to reach Review.
+11. ~~New endpoints at 10 or 5?~~ Decided: 5.
 12. **Drop or rework the dormancy rule?**
 13. **Reason, Date and Remove in the open row?** The alternative is to keep them as columns and show only the new
     version in the row.
+14. **A new endpoint alone is now Low.** That is the Cyberhaven pattern. Options: leave it; show Low rows that have
+    a line differently from Low rows with none, and leave them out of "Keep all"; or score 10 only when the new
+    domain is not one the listing, the publisher website or the old code already used.
