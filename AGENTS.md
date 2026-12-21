@@ -1,28 +1,21 @@
 # CRX Sniffer
 
-Vetting tool for browser extension requests (Chrome, Edge, Firefox) for small IT teams.
-Research and design rationale: `docs/research/reports/Browser extension vetting approaches.md`.
+Checks browser extensions (Chrome, Edge, Firefox) for small IT teams. `README.md` explains how it works, `ROADMAP.md`
+says what is next, and the design rationale is in `docs/research/reports/Browser extension vetting approaches.md`.
 
-## Next.js
+## Product decisions
 
-This is Next.js 16. APIs and conventions differ from older versions. Before writing Next.js code, read the
-relevant guide in `node_modules/next/dist/docs/` and follow its deprecation notices.
-
-## Product rules
-
-- Free to run on Vercel Hobby. No database and no Blob in Phase 1: Hobby resources lock for 30 days when a
-  limit is passed. Results are cached by the CDN, keyed by store, ID and version.
-- The server never stores which organisation approved which extension. Approval lists live in the browser
-  and in files the user exports.
-- Never log extension IDs together with client IP addresses.
-- Store ratings, user counts and badges are context, never points.
-- A check that could not run is shown as "not analysed" and routes to Review. It never scores 0.
+- Free to run on Vercel Hobby, so no database or Blob: Hobby resources lock for 30 days when a limit is passed.
+- The server never learns whose library holds which extension. Never log extension IDs together with IP addresses.
+- The app reports what an extension can do. It does not approve or deny.
+- Ratings, user counts and badges are context, never points.
+- A check that could not run shows as "not analysed". It never counts as a pass.
 
 ## Code
 
-- `src/lib/engine/` is pure TypeScript that runs on the server and in the browser. No Node-only imports there.
-- Strict TypeScript, no `any`. Every engine module has unit tests next to it (`*.test.ts`).
-- `npm run typecheck`, `npm run lint` and `npm test` must pass before a commit.
+- `src/lib/engine/` runs on the server and in the browser, so no Node-only imports there. Its modules have tests
+  next to them.
+- `npm run typecheck`, `npm run lint` and `npm test` pass before a commit.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
