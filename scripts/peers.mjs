@@ -1,0 +1,82 @@
+// Scores popular extensions so a report can say how one compares with the rest. Nothing downloaded is run or kept.
+//
+//   node scripts/peers.mjs list              finds popular extensions in the Chrome and Firefox stores
+//   node scripts/peers.mjs score 0/4         scores one share of them; run 0/4 to 3/4 side by side
+//
+// Results go to .cache/peers, one JSON line per extension, so a stopped run carries on where it left off.
+
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+/** Chrome extensions need this many users to count as popular. */
+const MIN_USERS = 100_000;
+const FIREFOX = 200;
+const DIR = fileURLToPath(new URL('../.cache/peers/', import.meta.url));
+const LIST = `${DIR}list.json`;
+const AGENT = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36', 'Accept-Language': 'en-US,en;q=0.9' };
+const CATEGORIES = [
+  '', 'category/extensions',
+  ...['communication', 'developer', 'education', 'tools', 'workflow'].map((c) => `category/extensions/productivity/${c}`),
+  ...['art', 'entertainment', 'games', 'household', 'fun', 'news', 'shopping', 'social', 'travel', 'well_being'].map((c) => `category/extensions/lifestyle/${c}`),
+  ...['accessibility', 'functionality', 'privacy'].map((c) => `category/extensions/make_chrome_yours/${c}`),
+];
+
+mkdirSync(DIR, { recursive: true });
+const [command, share = '0/1'] = process.argv.slice(2);
+if (command === 'list') await list();
+else if (command === 'score') await score(...share.split('/').map(Number));
+else console.log('Use "list" or "score 0/4".');
+
+async function list() {
+  const chrome = new Set();
+  for (const path of CATEGORIES) {
+    const res = await fetch(`https://chromewebstore.google.com/${path}`, { headers: AGENT });
+    if (!res.ok) continue;
+    for (const m of (await res.text()).matchAll(/detail\/[^/"]+\/([a-p]{32})/g)) chrome.add(m[1]);
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  const firefox = [];
+  for (let page = 1; firefox.length < FIREFOX; page++) {
+    const res = await fetch(`https://addons.mozilla.org/api/v5/addons/search/?app=firefox&type=extension&sort=users&page_size=50&page=${page}`);
+    firefox.push(...(await res.json()).results.map((r) => r.guid));
+  }
+  const all = [...[...chrome].map((id) => ['chrome', id]), ...firefox.map((id) => ['firefox', id])];
+  writeFileSync(LIST, JSON.stringify(all));
+  console.log(`${chrome.size} Chrome, ${firefox.length} Firefox`);
+}
+
+async function score(index, shares) {
+  const out = `${DIR}scores-${index}.jsonl`;
+  const done = new Set(existsSync(out) ? readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).id) : []);
+  const todo = JSON.parse(readFileSync(LIST, 'utf8')).filter((_, i) => i % shares === index).filter(([, id]) => !done.has(id));
+  const vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true }, resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } }, appType: 'custom' });
+  const { analyse } = await vite.ssrLoadModule('/src/lib/engine/analyse.ts');
+  const { badList, libraryDb } = await vite.ssrLoadModule('/src/lib/server/feeds.ts');
+  const { currentRelease, downloadPackage, fetchListing } = await vite.ssrLoadModule('/src/lib/server/stores.ts');
+  for (const [store, id] of todo) {
+    const line = await one(store, id).catch((e) => ({ store, id, error: e instanceof Error ? e.message : String(e) }));
+    appendFileSync(out, `${JSON.stringify(line)}\n`);
+  }
+  await vite.close();
+
+  async function one(store, id) {
+    const listing = store === 'chrome' ? await fetchListing(store, id) : null;
+    const users = listing?.status === 'ok' ? listing.listing.users : null;
+    if (store === 'chrome' && (users === null || users < MIN_USERS)) return { store, id, skipped: listing?.status === 'ok' ? `users ${users}` : `listing ${listing?.status}` };
+    const lookup = await currentRelease(store, id);
+    if (lookup.status !== 'ok') return { store, id, skipped: lookup.status };
+    const { release } = lookup;
+    const bytes = await downloadPackage(store, release.download, release.sha256);
+    const started = performance.now();
+    const report = await analyse({ bytes, store, id: release.id, libraries: await libraryDb(), badList: await badList(), listing: listing ?? release.listing ?? (await fetchListing(store, id)) });
+    const axes = Object.fromEntries(['capability', 'code', 'reputation'].map((n) => {
+      const a = report.axes[n];
+      return [n, { status: a.status, points: a.points, tier: a.tier, gaps: a.gaps, findings: a.findings.map((f) => [f.rule, f.points, f.label]) }];
+    }));
+    return {
+      store, id: release.id, name: report.package?.name ?? null, version: release.version, users: report.listing?.users ?? null, manifest: report.package?.manifestVersion ?? null,
+      megabytes: +(bytes.length / 1048576).toFixed(2), ms: Math.round(performance.now() - started), hardFails: report.hardFails.map((f) => [f.rule, f.detail]), axes,
+    };
+  }
+}

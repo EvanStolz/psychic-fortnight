@@ -96,7 +96,7 @@ Estimated from public reports, since the packages are gone. These become test fi
 | Adds all sites and cookies | 50 | Critical |
 
 **Known weak spot:** Cyberhaven scores Low. New domains stay at 5 because filter lists and similar strings trip the rule
-on routine updates. The row still names the new domain. Roadmap item 9 is the chance to do better.
+on routine updates. The row still names the new domain. The recreated attacks in the roadmap are the chance to do better.
 
 ## Screens
 

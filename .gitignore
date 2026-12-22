@@ -10,3 +10,5 @@ next-env.d.ts
 .DS_Store
 # Live-test downloads of real extensions; never committed
 test/live/.cache/
+# Working files of scripts/peers.mjs
+.cache/
