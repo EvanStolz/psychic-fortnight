@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { classic, dozedOff, noseDown } from '@/components/LabArt';
 import type { Axis, Report } from '@/lib/engine/types';
 import { toCsv, toMarkdown, toTxt } from './exports';
-import { axisNotes, axisSummary, compact, day, entryLine, findingTier, libraryCount, megabytes, metaLine, verdictWhy } from './format';
+import { axisNotes, axisSummary, compact, day, entryLine, findingTier, libraryCount, megabytes, metaLine, summaryLine } from './format';
 import type { Entry } from './list';
 import { keyOf, ListFileError, parseListFile, serialise, upsert } from './list';
 
@@ -45,7 +45,7 @@ describe('library lines', () => {
   });
 
   it('gives each finding the tier its points would earn on its axis', () => {
-    expect([5, 16, 36, 61].map((p) => findingTier(p, 'capability'))).toEqual(['low', 'medium', 'high', 'critical']);
+    expect(findingTier(61, 'reach')).toBeNull();
     expect([9, 10, 25, 50].map((p) => findingTier(p, 'code'))).toEqual(['low', 'medium', 'high', 'critical']);
     expect(findingTier(0, 'reputation')).toBeNull();
   });
@@ -82,19 +82,28 @@ describe('lab art', () => {
 });
 
 describe('format', () => {
-  const axis = (over: Partial<Axis>): Axis => ({ name: 'code', status: 'scored', points: 0, tier: 'low', findings: [], gaps: [], ...over });
+  const axis = (over: Partial<Axis>): Axis => ({ name: 'code', status: 'scored', points: 0, tier: 'low', share: 0, findings: [], gaps: [], ...over });
   const report = {
-    store: 'chrome', hardFails: [], reasons: ['Capability High, all else Low'],
+    store: 'chrome', hardFails: [],
     package: { name: 'Dark Reader', version: '4.9.135', manifestVersion: 3, bytes: 858_730, files: 90, scripts: 9, icon: null },
     listing: { publisher: { name: 'x', website: 'w', email: 'a@b.org', trader: true }, hasPrivacyPolicy: true },
   } as unknown as Report;
 
-  it('writes the meta line, verdict reason and numbers', () => {
+  it('writes the meta line and numbers', () => {
     expect(metaLine(report)).toBe('Chrome · v4.9.135 · 0.82 MB · 90 files');
-    expect(verdictWhy(report)).toBe('Capability High, all else Low');
     expect([compact(13_300), compact(1_200_000), compact(950)]).toEqual(['13.3K', '1.2M', '950']);
     expect([day('2026-11-06'), day('2026-11-06', true)]).toEqual(['Nov 6, 2026', 'Nov 6']);
     expect(megabytes(19.04 * 1024 * 1024)).toBe('19.0 MB');
+  });
+
+  it('sums a report up in one line and always names a check that did not finish', () => {
+    const line = (code: Partial<Axis>, reputation: Partial<Axis> = {}, reach: Partial<Axis> = {}) =>
+      summaryLine({ ...report, axes: { reach: axis({ name: 'reach', tier: null, share: 98, ...reach }), code: axis(code), reputation: axis({ name: 'reputation', ...reputation }) } } as unknown as Report);
+    expect(line({})).toBe('Wide reach, no warning signs');
+    expect(line({ tier: 'high' }, { tier: 'medium' }, { share: 45 })).toBe('Typical reach, Code High, Reputation Medium');
+    expect(line({ status: 'partial' }, {}, { share: 4 })).toBe('Narrow reach, Code partly analysed');
+    expect(line({}, { status: 'not-analysed', tier: null, share: null })).toBe('Wide reach, Reputation not analysed');
+    expect(line({}, {}, { status: 'partial' })).toBe('Wide reach, unknown permission, no warning signs');
   });
 
   it('summarises rows with findings, clean rows and gaps', () => {

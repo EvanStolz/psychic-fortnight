@@ -28,7 +28,7 @@ describe('MalExt list', () => {
     expect(check('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb').reputation).toEqual([
       { rule: 'listed-suspicious', points: 40, label: 'Listed suspicious', where: ['In store but Suspicious, listed 2026-01-02'] },
     ]);
-    expect(check('cccccccccccccccccccccccccccccccc').reputation[0]).toMatchObject({ points: 60, label: 'Removed from the store' });
+    expect(check('cccccccccccccccccccccccccccccccc').reputation[0]).toMatchObject({ points: 60, label: 'Once removed from the store' });
     expect(check('dddddddddddddddddddddddddddddddd')).toEqual({ reputation: [], hardFails: [] });
   });
 

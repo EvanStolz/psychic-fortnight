@@ -2,8 +2,10 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CAPABILITY_RULES, CODE_RULES, HARD_FAILS, LIBRARY_POINTS, PERMISSION_POINTS, REPUTATION_RULES, TIERS } from '@/lib/engine/rules';
+import { PEERS, reachBounds } from '@/lib/engine/peers';
+import { CODE_RULES, HARD_FAILS, LIBRARY_POINTS, PERMISSION_POINTS, REACH_RULES, REPUTATION_RULES, TIERS } from '@/lib/engine/rules';
 import { RULES_VERSION } from '@/lib/engine/types';
+import { day } from '@/lib/ui/format';
 
 export const metadata: Metadata = { title: 'Method · CRX Sniffer' };
 
@@ -21,7 +23,7 @@ function byPoints(items: { points: number; label: string }[]): Row[] {
 }
 
 function sentence(labels: string[]): string {
-  return labels.map((l, i) => (i === 0 ? l : l.charAt(0).toLowerCase() + l.slice(1))).join(', ');
+  return labels.map((l, i) => (i === 0 || /^[A-Z]{2}/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1))).join(', ');
 }
 
 function Rows({ rows }: { rows: Row[] }) {
@@ -45,11 +47,12 @@ function Rows({ rows }: { rows: Row[] }) {
 const range = (bounds: [number, number, number]) => [`0-${bounds[0]}`, `${bounds[0] + 1}-${bounds[1]}`, `${bounds[1] + 1}-${bounds[2]}`, `${bounds[2] + 1}+`];
 
 export default function MethodPage() {
-  const capability: Row[] = [
-    ...byPoints([...Object.values(PERMISSION_POINTS).filter((p) => p.points > 0), ...Object.values(CAPABILITY_RULES)]),
+  const reach: Row[] = [
+    ...byPoints([...Object.values(PERMISSION_POINTS).filter((p) => p.points > 0), ...Object.values(REACH_RULES)]),
     ['0', 'Storage, alarms, notifications, active tab, menus and other permissions with no reach'],
-    ['?', 'Unknown permission goes to Review'],
+    ['?', 'Unknown permission shows as not analysed'],
   ];
+  const [typical, wide] = reachBounds();
   const libs = Object.values(LIBRARY_POINTS);
   const code: Row[] = [...byPoints(Object.values(CODE_RULES)), [`${Math.min(...libs)}-${Math.max(...libs)}`, 'Library with a known flaw, by its worst flaw']];
 
@@ -58,22 +61,28 @@ export default function MethodPage() {
       <h1>Method</h1>
       <div className="meta">Rules v{RULES_VERSION}</div>
 
-      <h2>Tiers</h2>
-      {(
-        [
-          ['Capability', range(TIERS.capability)],
-          ['Other axes', range(TIERS.other)],
-        ] as const
-      ).map(([k, r]) => (
-        <div className="tiers" key={k}>
-          <span className="k">{k}</span>
-          {r.map((v, i) => (
-            <span key={v} className={`t${i + 2}`}>
-              {v}
-            </span>
-          ))}
-        </div>
-      ))}
+      <h2>
+        Ratings <span className="grey">by points</span>
+      </h2>
+      <div className="tiers three">
+        <span className="k">Reach</span>
+        <span>Narrow 0-{typical - 1}</span>
+        <span>
+          Typical {typical}-{wide - 1}
+        </span>
+        <span>Wide {wide}+</span>
+      </div>
+      <div className="tiers">
+        <span className="k">Warning signs</span>
+        {range(TIERS).map((v, i) => (
+          <span key={v} className={`t${i + 2}`}>
+            {v}
+          </span>
+        ))}
+      </div>
+      <p className="note">
+        Percentages compare with {PEERS.count} popular Chrome and Firefox extensions, scored {day(PEERS.date)}. Narrow is the bottom fifth and Wide the top fifth.
+      </p>
 
       <h2>Hard fails</h2>
       <div className="cols">
@@ -92,9 +101,9 @@ export default function MethodPage() {
       </div>
 
       <h2>
-        Capability <span className="grey">optional permissions count half</span>
+        Reach <span className="grey">optional permissions count half</span>
       </h2>
-      <Rows rows={capability} />
+      <Rows rows={reach} />
 
       <h2>Code</h2>
       <Rows rows={code} />
@@ -107,7 +116,7 @@ export default function MethodPage() {
       <h2>
         Change <span className="grey">coming later</span>
       </h2>
-      <p className="note">Each check is a first review for now. Later versions compare against the version you approved.</p>
+      <p className="note">Nothing to compare yet. Later this will compare with the version in your library.</p>
 
       <div className="foot spaced">
         <Link href="/">Back to Check</Link>

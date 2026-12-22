@@ -2,6 +2,7 @@
 // of a library never scores.
 
 import type { Tally } from './findings';
+import { Grams, requiredText } from './grams';
 import { LIBRARY_POINTS } from './rules';
 import { text } from './unzip';
 
@@ -10,8 +11,8 @@ export const RETIRE_URL = 'https://raw.githubusercontent.com/RetireJS/retire.js/
 
 const VERSION = '[0-9][0-9.a-z_\\-]+';
 const SEVERITY_ORDER = ['low', 'medium', 'high', 'critical'];
-/** Larger files are skipped for content matching; their file names are still checked. */
-const MAX_CONTENT_BYTES = 8 * 1024 * 1024;
+/** Same limit as the code checks, which report larger files as not read. Their file names are still checked. */
+const MAX_CONTENT_BYTES = 12 * 1024 * 1024;
 
 interface Vulnerability {
   below: string | null;
@@ -21,10 +22,16 @@ interface Vulnerability {
   cves: string[];
 }
 
+interface ContentPattern {
+  re: RegExp;
+  /** Text a file must hold for this to match, when known. */
+  needs: string | null;
+}
+
 interface Library {
   name: string;
   filename: RegExp[];
-  filecontent: RegExp[];
+  filecontent: ContentPattern[];
   vulnerabilities: Vulnerability[];
 }
 
@@ -54,7 +61,7 @@ export function parseRetire(json: unknown): LibraryDb {
     db.push({
       name,
       filename: compile(entry.extractors.filename),
-      filecontent: compile(entry.extractors.filecontent),
+      filecontent: compile(entry.extractors.filecontent).map((re) => ({ re, needs: requiredText(re.source) })),
       vulnerabilities,
     });
   }
@@ -87,12 +94,15 @@ export interface LibraryHit {
 /** Every bundled library copy whose version has a known flaw of medium severity or worse. */
 export function findLibraries(files: Map<string, Uint8Array>, db: LibraryDb): LibraryHit[] {
   const hits: LibraryHit[] = [];
+  const grams = new Grams();
   for (const [path, bytes] of files) {
     if (!/\.m?js$/i.test(path)) continue;
     const base = path.slice(path.lastIndexOf('/') + 1);
     const source = bytes.length <= MAX_CONTENT_BYTES ? text(bytes) : null;
+    // UTF-16 files are indexed by their text, since their bytes are spaced out.
+    if (source !== null) grams.load(bytes[0] === 0xff || bytes[0] === 0xfe ? new TextEncoder().encode(source) : bytes);
     for (const lib of db) {
-      const version = firstMatch(lib.filename, base) ?? (source === null ? null : firstMatch(lib.filecontent, source));
+      const version = firstMatch(lib.filename, base) ?? (source === null ? null : firstMatch(lib.filecontent.filter((p) => p.needs === null || grams.mayContain(p.needs)).map((p) => p.re), source));
       if (!version) continue;
       const vulnerabilities = lib.vulnerabilities.filter((v) => affects(v, version));
       const worst = vulnerabilities.reduce((w, v) => (rank(v.severity) > rank(w) ? v.severity : w), 'none');

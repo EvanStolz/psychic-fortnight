@@ -1,11 +1,10 @@
 // Reads every script as a syntax tree and scores what the code does. Strings and comments never match a rule.
 
 import type { AnyNode, Expression, Node, ObjectExpression, Options, SpreadElement, Super } from 'acorn';
-import { parse } from 'acorn';
-import type { SimpleVisitors } from 'acorn-walk';
-import { simple } from 'acorn-walk';
+import { Parser } from 'acorn';
 import { Tally } from './findings';
 import { isObject, parseLooseJson } from './manifest';
+import { needsParsing } from './prefilter';
 import { CODE_RULES, HARD_FAILS } from './rules';
 import type { HardFail } from './types';
 import { text } from './unzip';
@@ -44,22 +43,27 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
   const hardFails: HardFail[] = [];
   const unreadable: string[] = [];
   let scripts = 0;
+  const imports: RemoteImport[] = [];
 
   for (const [path, bytes] of files) {
     if (/\.wasm$/i.test(path)) code.add('binary', CODE_RULES.binaryCode.points, CODE_RULES.binaryCode.label, path);
-    if (!SCRIPT.test(path)) continue;
+    if (!SCRIPT.test(path) || isMacLeftover(bytes)) continue;
     scripts++;
     if (bytes.length > MAX_SCRIPT_BYTES) {
       unreadable.push(`${path} (too large)`);
       continue;
     }
     const source = text(bytes);
-    const ast = parseScript(source);
-    if (!ast) {
-      unreadable.push(path);
-      continue;
-    }
-    scanScript(path, source, ast, code, hardFails);
+    if (!needsParsing(source)) continue;
+    const nodes = parseScript(source);
+    if (nodes) scanScript(path, source, nodes, code, hardFails, imports);
+    // JSON saved as .js is a syntax error in a browser too, so it can only be read as data.
+    else if (!isJson(source)) unreadable.push(path);
+  }
+
+  // Firebase's push worker is often left in the package. Nothing runs it unless another file names it.
+  for (const { path, detail } of imports) {
+    if (isNamedElsewhere(path, files)) hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail });
   }
 
   for (const path of ruleFiles) {
@@ -70,19 +74,80 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
   return { code, hardFails: dedupe(hardFails), scripts, unreadable };
 }
 
-function parseScript(source: string): Node | null {
+interface RemoteImport {
+  path: string;
+  detail: string;
+}
+
+/** macOS adds `._name.js` files that hold folder settings, marked by these four bytes. */
+function isMacLeftover(bytes: Uint8Array): boolean {
+  return bytes[0] === 0 && bytes[1] === 5 && bytes[2] === 0x16 && bytes[3] === 7;
+}
+
+function isJson(source: string): boolean {
+  try {
+    parseLooseJson(source);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isNamedElsewhere(path: string, files: Map<string, Uint8Array>): boolean {
+  const base = path.slice(path.lastIndexOf('/') + 1);
+  for (const [other, bytes] of files) {
+    if (other !== path && /\.(m?js|cjs|json|html?)$/i.test(other) && text(bytes).includes(base)) return true;
+  }
+  return false;
+}
+
+/** The node types a rule reads. */
+const WANTED = new Set(['CallExpression', 'NewExpression', 'ImportExpression', 'AssignmentExpression', 'ObjectExpression', 'Identifier', 'Literal']);
+
+/** What acorn's parser has but its types leave out: the steps that complete a node. */
+interface NodeFinisher {
+  finishNode(node: Node, type: string): Node;
+  finishNodeAt(node: Node, type: string, pos: number, loc: unknown): Node;
+}
+
+let found: AnyNode[] = [];
+
+/** Collects nodes while acorn parses, which saves walking the whole tree again. */
+const CollectingParser = Parser.extend((Base) => {
+  const base = Base.prototype as unknown as NodeFinisher;
+  class Collecting extends Base {
+    finishNode(node: Node, type: string): Node {
+      const done = base.finishNode.call(this, node, type);
+      if (WANTED.has(type)) found.push(done as AnyNode);
+      return done;
+    }
+    finishNodeAt(node: Node, type: string, pos: number, loc: unknown): Node {
+      const done = base.finishNodeAt.call(this, node, type, pos, loc);
+      if (WANTED.has(type)) found.push(done as AnyNode);
+      return done;
+    }
+  }
+  return Collecting;
+});
+
+/** The nodes the rules read, or null when the source is not a script. */
+function parseScript(source: string): AnyNode[] | null {
   const base: Options = { ecmaVersion: 'latest', allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true };
   for (const sourceType of ['module', 'script'] as const) {
+    found = [];
     try {
-      return parse(source, { ...base, sourceType });
+      CollectingParser.parse(source, { ...base, sourceType });
+      return found;
     } catch {
       // Try the other source type.
+    } finally {
+      found = [];
     }
   }
   return null;
 }
 
-function scanScript(path: string, source: string, ast: Node, code: Tally, hardFails: HardFail[]): void {
+function scanScript(path: string, source: string, nodes: AnyNode[], code: Tally, hardFails: HardFail[], imports: RemoteImport[]): void {
   const at = (node: Node): string => `${path}:${lineOf(source, node.start)}`;
   let obfuscatedNames = 0;
   let network = false;
@@ -112,50 +177,45 @@ function scanScript(path: string, source: string, ast: Node, code: Tally, hardFa
       const codeProp = details && property(details, 'code');
       if (codeProp && !isStaticString(codeProp)) code.add('built-code', CODE_RULES.builtCode.points, CODE_RULES.builtCode.label, at(node));
     } else if (name === 'importScripts' && args.some((a) => isRemoteUrl(a))) {
-      hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail: `importScripts of a remote URL at ${at(node)}.` });
+      imports.push({ path, detail: `importScripts of a remote URL at ${at(node)}.` });
     }
   };
 
-  // acorn-walk reports declared names as VariablePattern, which its types leave out.
-  const visitors: SimpleVisitors<unknown> & { VariablePattern: (node: Node) => void } = {
-    CallExpression(node) {
-      call(node, node.callee, node.arguments);
-      if (node.callee.type === 'MemberExpression' && !node.callee.computed && node.callee.property.type === 'Identifier') countName(node.callee.property.name);
-    },
-    NewExpression(node) {
-      call(node, node.callee, node.arguments);
-    },
-    ImportExpression(node) {
-      if (isRemoteUrl(node.source)) hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail: `import() of a remote URL at ${at(node)}.` });
-    },
-    AssignmentExpression(node) {
-      if (createsScript && node.left.type === 'MemberExpression' && chain(node.left).endsWith('.src') && isRemoteUrl(node.right) && /\.m?js([?#]|$)/i.test(staticString(node.right) ?? '')) {
-        hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail: `Loads a remote script at ${at(node)}.` });
+  for (const node of nodes) {
+    switch (node.type) {
+      case 'CallExpression':
+      case 'NewExpression':
+        call(node, node.callee, node.arguments);
+        break;
+      case 'ImportExpression':
+        if (isRemoteUrl(node.source)) hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail: `import() of a remote URL at ${at(node)}.` });
+        break;
+      case 'AssignmentExpression':
+        if (createsScript && node.left.type === 'MemberExpression' && chain(node.left).endsWith('.src') && isRemoteUrl(node.right) && /\.m?js([?#]|$)/i.test(staticString(node.right) ?? '')) {
+          hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail: `Loads a remote script at ${at(node)}.` });
+        }
+        break;
+      case 'ObjectExpression': {
+        const header = property(node, 'header');
+        const operation = property(node, 'operation');
+        if (header && operation && SECURITY_HEADERS.test(staticString(header) ?? '') && staticString(operation) === 'remove') {
+          hardFails.push({ rule: 'strips-headers', label: HARD_FAILS.stripsHeaders, detail: `Removes ${staticString(header)} at ${at(node)}.` });
+        }
+        break;
       }
-    },
-    ObjectExpression(node) {
-      const header = property(node, 'header');
-      const operation = property(node, 'operation');
-      if (header && operation && SECURITY_HEADERS.test(staticString(header) ?? '') && staticString(operation) === 'remove') {
-        hardFails.push({ rule: 'strips-headers', label: HARD_FAILS.stripsHeaders, detail: `Removes ${staticString(header)} at ${at(node)}.` });
-      }
-    },
-    Identifier(node) {
-      countName(node.name);
-    },
-    VariablePattern(node) {
-      if (node.type === 'Identifier' && 'name' in node && typeof node.name === 'string') countName(node.name);
-    },
-    Literal(node) {
-      if (typeof node.value !== 'string') return;
-      if (NETWORK.has(node.value)) network = true;
-      if (node.value.length < 20) return;
-      for (const s of SECRETS) {
-        if (s.re.test(node.value)) code.add('secret', CODE_RULES.secret.points, CODE_RULES.secret.label, `${s.name} at ${at(node)}`);
-      }
-    },
-  };
-  simple(ast, visitors);
+      case 'Identifier':
+        countName(node.name);
+        break;
+      case 'Literal':
+        if (typeof node.value !== 'string') break;
+        if (NETWORK.has(node.value)) network = true;
+        if (node.value.length < 20) break;
+        for (const s of SECRETS) {
+          if (s.re.test(node.value)) code.add('secret', CODE_RULES.secret.points, CODE_RULES.secret.label, `${s.name} at ${at(node)}`);
+        }
+        break;
+    }
+  }
 
   if (obfuscatedNames >= OBFUSCATED_NAMES) {
     code.add('obfuscated', CODE_RULES.obfuscated.points, CODE_RULES.obfuscated.label, path);

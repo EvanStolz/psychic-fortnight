@@ -1,11 +1,10 @@
 // Shared result schema. The server returns it as JSON and the UI renders it, so it holds plain data only.
 
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
 
 export type Store = 'chrome' | 'edge' | 'firefox';
 export type Tier = 'low' | 'medium' | 'high' | 'critical';
-export type AxisName = 'capability' | 'code' | 'reputation' | 'change';
-export type VerdictName = 'approve' | 'review' | 'deny';
+export type AxisName = 'reach' | 'code' | 'reputation' | 'change';
 
 /** One line of an axis's math: the points it adds and where it came from. */
 export interface Finding {
@@ -21,9 +20,12 @@ export interface Axis {
   /** `scored`: every check on this axis ran. `partial`: some ran. `not-analysed`: none ran. */
   status: 'scored' | 'partial' | 'not-analysed' | 'first-review';
   points: number;
+  /** Null on Reach, which is not a fault, and when nothing ran. */
   tier: Tier | null;
+  /** Percent of popular extensions with fewer points. Null when nothing ran. */
+  share: number | null;
   findings: Finding[];
-  /** Why a check could not run, shown to the reviewer. */
+  /** Why a check could not run, shown in the report. */
   gaps: string[];
 }
 
@@ -86,9 +88,6 @@ export interface Report {
   id: string | null;
   package: PackageInfo | null;
   signature: Signature | null;
-  verdict: VerdictName;
-  /** Short reasons for the verdict, most important first. */
-  reasons: string[];
   hardFails: HardFail[];
   axes: Record<AxisName, Axis>;
   listing: Listing | null;

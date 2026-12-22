@@ -1,5 +1,6 @@
 // Runs every check on one package and returns the report. Shared by the server route and browser uploads.
 
+import { buildAxes } from './axes';
 import { analyseCode } from './code';
 import { PackageError, readContainer, verifyCrx } from './crx';
 import { Tally } from './findings';
@@ -15,7 +16,6 @@ import type { HardFail, ListingResult, Report, Signature, Store } from './types'
 import { RULES_VERSION } from './types';
 import type { Unpacked } from './unzip';
 import { unpack } from './unzip';
-import { buildAxis, decide } from './verdict';
 
 export const MAX_ICON_BYTES = 64 * 1024;
 
@@ -62,7 +62,7 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
     unpacked = unpack(archive);
     manifest = analyseManifest(parseManifest(unpacked.files), unpacked.files);
   } catch (e) {
-    // A package that fails its signature is denied even when its contents are unreadable.
+    // A package that fails its signature still gets a report, when its contents are unreadable.
     if (signature.status === 'failed') return unreadableReport(input, signature, hardFails, signedId);
     throw e;
   }
@@ -95,12 +95,11 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
     reputationGaps.push(input.listing.status === 'error' ? `Store listing did not load: ${input.listing.reason}` : 'Not listed in a store');
   }
 
-  const result = decide({
-    capability: { tally: manifest.capability, gaps: [] },
+  const unknown = manifest.unknown;
+  const axes = buildAxes({
+    reach: { tally: manifest.reach, gaps: unknown.length > 0 ? [`Unknown ${unknown.length > 1 ? 'permissions' : 'permission'}: ${unknown.join(', ')}`] : [] },
     code: { tally: code.code, gaps: codeGaps },
     reputation: { tally: reputation, gaps: reputationGaps, none: checks === 0 },
-    hardFails: dedupe(hardFails),
-    unknown: manifest.unknown,
   });
 
   return {
@@ -117,33 +116,30 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
       icon: manifest.info.icon ? iconDataUrl(manifest.info.icon.path, unpacked.files) : null,
     },
     signature,
-    verdict: result.verdict,
-    reasons: result.reasons,
     hardFails: dedupe(hardFails),
-    axes: result.axes,
+    axes,
     listing: input.listing.status === 'ok' ? input.listing.listing : null,
     analysedAt: (input.now ?? new Date()).toISOString(),
   };
 }
 
 function unreadableReport(input: AnalyseInput, signature: Signature, hardFails: HardFail[], signedId: string | null): Report {
-  const empty = (name: 'capability' | 'code' | 'reputation') => buildAxis(name, { tally: new Tally(), gaps: ['The package could not be read'], none: true });
+  const empty = { tally: new Tally(), gaps: ['The package could not be read'], none: true };
   return {
     rulesVersion: RULES_VERSION,
     store: input.store,
     id: input.id ?? signedId,
     package: null,
     signature,
-    verdict: 'deny',
-    reasons: hardFails.map((f) => f.label),
     hardFails,
-    axes: { capability: empty('capability'), code: empty('code'), reputation: empty('reputation'), change: { name: 'change', status: 'first-review', points: 0, tier: null, findings: [], gaps: [] } },
+    axes: buildAxes({ reach: empty, code: empty, reputation: empty }),
     listing: input.listing.status === 'ok' ? input.listing.listing : null,
     analysedAt: (input.now ?? new Date()).toISOString(),
   };
 }
 
-const ICON_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+/** Shown only in an <img>, where an SVG cannot run scripts or load anything. */
+const ICON_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
 
 function iconDataUrl(path: string, files: Map<string, Uint8Array>): string | null {
   const bytes = files.get(path);

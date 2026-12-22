@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { RULES_VERSION } from '@/lib/engine/types';
 import { useSniffing } from '@/lib/ui/sniff';
 import { classic, LabArt, noseDown } from './LabArt';
 
@@ -51,7 +52,7 @@ export function Foot({ extra, spaced = false }: { extra?: string; spaced?: boole
   return (
     <div className={spaced ? 'foot spaced' : 'foot'}>
       <Link href="/method">Method</Link>
-      <span>rules v1</span>
+      <span>rules v{RULES_VERSION}</span>
       {extra ? <span>{extra}</span> : null}
     </div>
   );

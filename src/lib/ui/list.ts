@@ -12,7 +12,7 @@ export interface Entry {
   name: string;
   version: string;
   icon: string | null;
-  /** The engine's summary when the extension was added, such as "Capability High, all else Low". */
+  /** The summary when the extension was added, such as "Wide reach, Code High". */
   summary: string;
   /** ISO date it was added. */
   date: string;
@@ -68,7 +68,7 @@ function readEntry(raw: unknown): Entry | null {
   if (store !== null && !(typeof store === 'string' && STORES.has(store))) return null;
   if (typeof id !== 'string' || !/^[\w@.{}~-]{1,200}$/.test(id)) return null;
   if (typeof name !== 'string' || typeof version !== 'string' || typeof summary !== 'string' || typeof date !== 'string') return null;
-  if (icon !== null && !(typeof icon === 'string' && /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(icon))) return null;
+  if (icon !== null && !(typeof icon === 'string' && /^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(icon))) return null;
   if (typeof rulesVersion !== 'number' || (publisher !== null && typeof publisher !== 'string')) return null;
   if (Number.isNaN(Date.parse(date))) return null;
   return {

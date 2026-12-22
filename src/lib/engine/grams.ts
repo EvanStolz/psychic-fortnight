@@ -1,0 +1,89 @@
+// A quick "could this text be in there?" index over a file, so slow patterns only run where they might match.
+
+const SLOTS = 1 << 20;
+
+/** Remembers every run of four bytes in one file at a time. It can say yes wrongly, but never no. */
+export class Grams {
+  private readonly seen = new Uint16Array(SLOTS);
+  private file = 0;
+
+  load(bytes: Uint8Array): void {
+    // Each file marks slots with its own number, so the table is cleared only when the numbers run out.
+    if (++this.file > 0xffff) {
+      this.seen.fill(0);
+      this.file = 1;
+    }
+    const { seen, file } = this;
+    let gram = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      gram = (gram << 8) | (bytes[i] as number);
+      seen[slot(gram)] = file;
+    }
+  }
+
+  mayContain(literal: string): boolean {
+    let gram = 0;
+    for (let i = 0; i < literal.length; i++) {
+      gram = (gram << 8) | literal.charCodeAt(i);
+      if (i >= 3 && this.seen[slot(gram)] !== this.file) return false;
+    }
+    return true;
+  }
+}
+
+function slot(gram: number): number {
+  return Math.imul(gram, 0x9e3779b1) >>> 12;
+}
+
+/** The longest plain ASCII text every match of a pattern must contain, or null when that is not certain. */
+export function requiredText(pattern: string): string | null {
+  let best = '';
+  let run = '';
+  const end = (): void => {
+    if (run.length > best.length) best = run;
+    run = '';
+  };
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i] as string;
+    let literal: string | null = null;
+    if (c === '|') return null;
+    if (c === '(') i = closing(pattern, i);
+    else if (c === '[') i = classEnd(pattern, i);
+    else if (c === '\\') {
+      const next = pattern[++i] ?? '';
+      if (/[^A-Za-z0-9]/.test(next)) literal = next;
+      // Escapes such as \x41 take more characters than this reads.
+      else if (!/[bBdDsSwWnrt]/.test(next)) return null;
+    } else if (!'^$.'.includes(c)) literal = c;
+
+    // A brace that is not a repeat count is ordinary text.
+    const repeat = /^(?:[?*+]|\{\d+(?:,\d*)?\})\??/.exec(pattern.slice(i + 1, i + 24))?.[0] ?? '';
+    if (literal !== null && /[ -~]/.test(literal) && (repeat === '' || repeat.startsWith('+'))) run += literal;
+    else end();
+    if (repeat) {
+      end();
+      i += repeat.length;
+    }
+  }
+  end();
+  return best.length >= 4 ? best : null;
+}
+
+function classEnd(pattern: string, from: number): number {
+  for (let i = from + 1; i < pattern.length; i++) {
+    if (pattern[i] === '\\') i++;
+    else if (pattern[i] === ']') return i;
+  }
+  return pattern.length;
+}
+
+function closing(pattern: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < pattern.length; i++) {
+    if (pattern[i] === '\\') i++;
+    else if (pattern[i] === '[') i = classEnd(pattern, i);
+    else if (pattern[i] === '(') depth++;
+    else if (pattern[i] === ')' && --depth === 0) return i;
+  }
+  return pattern.length;
+}

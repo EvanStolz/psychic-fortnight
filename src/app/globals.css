@@ -1,7 +1,6 @@
 /* Dark, plain and numbers-first. Color appears only in small marks: dots, tier bars, tier words and tinted tags. */
 
 :root {
-  --approve: #49cc2e;
   --low: #9af0b5;
   --medium: #fff0a6;
   --high: #ffb171;
@@ -90,6 +89,8 @@ h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
 /* Tier colors. Fills are for small marks only (dots, bar steps); words and tags carry the rest. */
 .bar { display: inline-flex; gap: 3px; flex: none; }
 .step { width: 16px; height: 6px; border-radius: 3px; background: var(--empty); }
+.meter { width: 73px; height: 6px; border-radius: 3px; background: var(--empty); overflow: hidden; flex: none; }
+.meter span { display: block; height: 100%; border-radius: 3px; background: #c9ccd0; }
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .f2 { background: var(--low); }
 .f3 { background: var(--medium); }
@@ -123,7 +124,7 @@ h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
 .vwhy { font-size: 13px; color: var(--muted); margin-top: 6px; }
 .addwrap .vwhy { margin-top: 0; }
 
-/* Score rows: name, tier word and bar, points, summary. */
+/* Score rows: name, tier word and bar, share of popular extensions, summary. */
 .ax, .li { display: grid; grid-template-columns: 130px 168px 104px minmax(0, 1fr) 40px; grid-template-areas: "name tier pts sum chev"; }
 .ax { width: 100%; height: 42px; background: transparent; border: 0; border-bottom: 1px solid var(--rowLine); color: inherit; font: inherit; text-align: left; padding: 0; }
 .axes { border-top: 1px solid var(--sectionLine); }
@@ -135,8 +136,7 @@ h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
 .ax .tier { grid-area: tier; gap: 10px; }
 .tw { width: 60px; flex: none; font-size: 14px; font-weight: 600; }
 .ax .pts { grid-area: pts; gap: 6px; }
-.num { display: inline-block; min-width: 3ch; text-align: right; font-weight: 600; }
-.unit { color: var(--muted); font-size: 13px; }
+.num { display: inline-block; min-width: 4ch; text-align: right; font-weight: 600; }
 .ax .sum { grid-area: sum; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 42px; }
 .ax .chev { grid-area: chev; justify-content: center; color: var(--muted); font-size: 18px; }
 .detail { background: var(--openRow); border-bottom: 1px solid var(--rowLine); padding: 4px 0 10px; }
@@ -154,8 +154,6 @@ h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
 .fig { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rowLine); min-width: 0; }
 .fig .k { font-size: 12px; color: var(--muted); }
 .fig .v { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.legend { margin: 40px 0 0; font-size: 12px; color: var(--muted); }
-.legend span { font-weight: 600; }
 .foot { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 12px; }
 .foot.spaced { margin-top: 40px; }
 
@@ -195,6 +193,7 @@ h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
 .tiers { display: grid; grid-template-columns: 140px repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--rowLine); }
 .tiers > * { height: 42px; display: flex; align-items: center; justify-content: center; font-weight: 600; }
 .tiers .k { justify-content: flex-start; padding-left: 12px; }
+.tiers.three { grid-template-columns: 140px repeat(3, minmax(0, 1fr)); }
 .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
 
 @media (max-width: 640px) {
@@ -207,12 +206,11 @@ h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
   .logo { width: 40px; height: 40px; }
   .vbox { grid-column: 1 / -1; text-align: left; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .vwhy { margin-top: 0; }
-  .decide { margin-top: 0; justify-content: flex-start; flex-basis: 100%; }
-  .ax, .li { grid-template-columns: minmax(0, 1fr) 150px 44px 24px; grid-template-areas: "name tier pts chev"; }
+  .ax, .li { grid-template-columns: minmax(0, 1fr) 150px 52px 24px; grid-template-areas: "name tier pts chev"; }
   .ax > * { padding: 0 8px; }
   .ax .tier { gap: 8px; }
   .tw { width: 56px; }
-  .unit, .ax .sum { display: none; }
+  .ax .sum { display: none; }
   .ax .chev { padding: 0; }
   .li { grid-template-areas: "lab lab pts ."; }
   .li .n { padding: 0 8px; }
@@ -225,6 +223,7 @@ h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
   .when { min-width: 0; }
   .cols { grid-template-columns: minmax(0, 1fr); }
   .tiers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tiers.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tiers .k { grid-column: 1 / -1; }
   .tabbar { display: flex; position: sticky; bottom: 0; background: var(--inputs); border-top: 1px solid var(--rowLine); }
   .tabbar a { flex: 1; text-align: center; padding: 14px 0; color: var(--muted); text-decoration: none; font-weight: 500; }

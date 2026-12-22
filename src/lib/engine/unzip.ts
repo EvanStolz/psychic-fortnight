@@ -59,7 +59,11 @@ export function isSafePath(name: string): boolean {
 }
 
 const decoder = new TextDecoder('utf-8', { fatal: false });
+const utf16le = new TextDecoder('utf-16le');
+const utf16be = new TextDecoder('utf-16be');
 
 export function text(bytes: Uint8Array): string {
-  return decoder.decode(bytes).replace(/^﻿/, '');
+  // A byte order mark decides the encoding, as it does in a browser.
+  const from = bytes[0] === 0xff && bytes[1] === 0xfe ? utf16le : bytes[0] === 0xfe && bytes[1] === 0xff ? utf16be : decoder;
+  return from.decode(bytes).replace(/^﻿/, '');
 }
