@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { classic, dozedOff, noseDown } from '@/components/LabArt';
+import { ATTACKS, checkPackage } from '@/lib/engine/attacks';
 import type { Axis, Report } from '@/lib/engine/types';
+import type { UpdateResult } from '@/lib/update';
+import { canUpdate, changeRow, checkEntry, entryOf, updateLine } from './compare';
 import { toCsv, toMarkdown, toTxt } from './exports';
-import { axisNotes, axisSummary, compact, day, entryLine, findingTier, libraryCount, megabytes, metaLine, summaryLine } from './format';
+import { axisNotes, axisSummary, compact, day, entryLine, findingTier, libraryCount, megabytes, metaLine, summaryLine, updateCount } from './format';
 import type { Entry } from './list';
 import { keyOf, ListFileError, parseListFile, serialise, upsert } from './list';
 
 const entry = (over: Partial<Entry>): Entry => ({
   store: 'chrome', id: 'eimadpbcbfnmbkopoojfekhnkhdbieeh', name: 'Dark Reader', version: '4.9.135', icon: null,
-  summary: 'All axes Low', date: '2026-11-09', rulesVersion: 1, publisher: 'Dark Reader Ltd', ...over,
+  summary: 'All axes Low', date: '2026-11-09', rulesVersion: 1, publisher: 'Dark Reader Ltd', baseline: null, ...over,
 });
 
 describe('library file', () => {
@@ -32,6 +35,15 @@ describe('library file', () => {
     const v1 = { format: 'crx-sniffer-list', version: 1, entries: [{ ...entry({}), decision: 'approved', verdict: 'approve', reason: 'Dark mode', summary: undefined }] };
     expect(parseListFile(JSON.stringify(v1))).toEqual([entry({ summary: '' })]);
   });
+
+  it('keeps the details to compare with, and drops bad ones without losing the entry', async () => {
+    const { snapshot: baseline } = await checkPackage(ATTACKS.quickLens.update.before);
+    const list = [entry({ baseline })];
+    expect(baseline).not.toBeNull();
+    expect(parseListFile(serialise(list))).toEqual(list);
+    const bad = serialise(list).replace('"scriptsHash":"', '"scriptsHash":5,"x":"');
+    expect(parseListFile(bad)).toEqual([entry({})]);
+  });
 });
 
 describe('library lines', () => {
@@ -48,6 +60,66 @@ describe('library lines', () => {
     expect(findingTier(61, 'reach')).toBeNull();
     expect([9, 10, 25, 50].map((p) => findingTier(p, 'code'))).toEqual(['low', 'medium', 'high', 'critical']);
     expect(findingTier(0, 'reputation')).toBeNull();
+  });
+});
+
+describe('update check', async () => {
+  const { before, after } = ATTACKS.quickLens.update;
+  const old: Report = { ...(await checkPackage(before)), store: 'chrome', id: 'a'.repeat(32) };
+  const now: Report = { ...(await checkPackage({ ...after, manifest: { ...after.manifest, version: '2' } })), store: 'chrome', id: 'a'.repeat(32) };
+  const saved = entryOf(old, null)!;
+  const same = (over: object = {}): UpdateResult => ({ status: 'same', listing: old.listing, findings: old.axes.reputation.findings, hardFails: [], gaps: [], ...over });
+
+  it('says so when nothing changed, without fetching the report', async () => {
+    const asked: boolean[] = [];
+    expect(await checkEntry(saved, async (full) => (asked.push(full), same()))).toEqual({ kind: 'same' });
+    expect(asked).toEqual([false]);
+  });
+
+  it('scores a new version and names both', async () => {
+    const u = await checkEntry(saved, async () => ({ status: 'report', report: now }));
+    if (u.kind !== 'changed') throw new Error(u.kind);
+    expect(u).toMatchObject({ version: '2', change: { points: 110, tier: 'critical' } });
+    expect(updateLine(u, saved)).toMatch(/, \+\d more$/);
+  });
+
+  it('fetches the full report when only the listing changed, and copes without it', async () => {
+    const sold = { ...old, listing: now.listing, snapshot: { ...old.snapshot!, listing: now.snapshot!.listing } };
+    const news = same({ listing: now.listing });
+    expect(await checkEntry(saved, async (full) => (full ? { status: 'report', report: sold } : news))).toMatchObject({ kind: 'changed', version: '1', change: { points: 25 }, report: sold });
+    expect(await checkEntry(saved, async (full) => (full ? Promise.reject(new Error('x')) : news))).toMatchObject({ kind: 'changed', change: { points: 25 }, report: null });
+  });
+
+  it('never reads a check that did not run as unchanged', async () => {
+    const failed = 'Store listing did not load: x';
+    expect(await checkEntry(saved, async () => same({ listing: null, findings: [], gaps: [failed] }))).toEqual({ kind: 'failed', reason: failed });
+    expect(await checkEntry(saved, async () => same({ gaps: ['Malware list did not load'] }))).toMatchObject({ kind: 'failed' });
+    expect(await checkEntry(saved, async () => Promise.reject(new Error('down')))).toEqual({ kind: 'failed', reason: 'down' });
+    expect(await checkEntry({ ...saved, store: null }, async () => same())).toMatchObject({ kind: 'failed' });
+    expect(await checkEntry({ ...saved, baseline: null }, async () => same())).toMatchObject({ kind: 'unsaved', alert: null });
+  });
+
+  it('shows an extension that left the store, with details saved or not', async () => {
+    const gone = same({ status: 'gone', listing: null, findings: [{ rule: 'gone', points: 30, label: 'Gone from the store', where: [] }] });
+    expect(await checkEntry(saved, async () => gone)).toMatchObject({ kind: 'changed', version: null, change: { points: 30, tier: 'high' } });
+    expect(await checkEntry({ ...saved, baseline: null }, async () => gone)).toMatchObject({ kind: 'unsaved', alert: 'Gone from the store' });
+  });
+
+  it('fills in the Change row of a report', () => {
+    expect(changeRow(saved, now)).toMatchObject({ axis: { status: 'scored', points: 110, tier: 'critical' } });
+    expect(changeRow(saved, old).summary).toMatch(/^Same as v1, saved /);
+    expect(changeRow({ ...saved, baseline: null }, now)).toMatchObject({ axis: { status: 'not-analysed', tier: null }, summary: 'No earlier details saved' });
+  });
+
+  it('offers to save again only when there is something new, and keeps a listing that did not load', () => {
+    expect([canUpdate(saved, old), canUpdate(saved, now), canUpdate({ ...saved, baseline: null }, old)]).toEqual([false, true, true]);
+    const blind: Report = { ...now, listing: null, snapshot: { ...now.snapshot!, listing: null } };
+    expect(entryOf(blind, null, saved)?.baseline?.listing).toEqual(saved.baseline?.listing);
+  });
+
+  it('counts the results in words', () => {
+    expect(updateCount({ changed: 0, unsaved: 0, failed: 0 })).toBe('Nothing changed.');
+    expect(updateCount({ changed: 1, unsaved: 2, failed: 1 })).toBe('One changed since you saved it. Two have no earlier details to compare. One could not be checked.');
   });
 });
 

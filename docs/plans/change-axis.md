@@ -1,6 +1,6 @@
 # Change: what is different since you saved it
 
-Status: the snapshot and the comparison are built and tested. The screens are not. Rewritten 2026-12-21 for the library; the November version, with
+Status: built. Rewritten 2026-12-21 for the library; the November version, with
 approvals and verdicts, is on the branch `claude/elastic-bose-2d7f87`.
 
 ## What it does
@@ -13,8 +13,8 @@ saved, because Chrome and Edge only serve the current version. The server never 
 
 ## Snapshot
 
-Built. `Report.snapshot`, from `src/lib/engine/snapshot.ts`, to be copied into `Entry.baseline`. It holds the name,
-version, permissions, hosts, points per finding, hard fails, domains the code names, bundled libraries, script size, one
+Built. `Report.snapshot`, from `src/lib/engine/snapshot.ts`, copied into `Entry.baseline`. It holds the name,
+version, permissions, hosts, points per finding and axis, hard fails, domains the code names, bundled libraries, script size, one
 hash over every script, and the listing's contact details.
 
 - **Domains** are quoted addresses in the scripts, cut to the registered part (`example.co.uk`, `name.workers.dev`). Large
@@ -23,9 +23,10 @@ hash over every script, and the listing's contact details.
 - **Size:** 0.7 KB typical and 3.2 KB at most on 194 real versions. Lists stop at 150 entries. Past that a hash says
   whether the full list changed, and a changed one is a gap.
 - **Cost:** under 0.1 seconds on 74 MB of scripts.
-- **Storage:** browsers allow about 5 MB. Icons are the real cost at about 10 KB each. Shrinking them to 48px and saving
-  compact JSON should fit about 1,000 extensions instead of 520 (the icon size is an estimate; measure it).
-- **Files:** saved libraries go to version 3. Version 1 and 2 files still open, without baselines.
+- **Storage:** icons are the real cost, so they are redrawn at 72px when an extension is saved. A saved extension then
+  takes about 5 KB, so about 1,000 fit where a browser allows 5 MB.
+- **Files:** saved libraries are version 3. Version 1 and 2 files still open, without baselines. A malformed baseline is
+  dropped and the entry kept.
 
 ## Points
 
@@ -83,7 +84,7 @@ Medium, and so would many routine updates: 31 of the 194 (16%) would land above 
 
 ## Screens
 
-Mock: `docs/mocks/change.html`, with six real Firefox updates.
+Built from the mock in `docs/mocks/change.html`.
 
 - **Library:** a "Check for updates" button. Changed extensions rise to the top, highest points first, with tier, points
   and the first lines. Opening one shows the math, "Open report", "Save new version" and "Remove". Saving moves the
@@ -92,12 +93,17 @@ Mock: `docs/mocks/change.html`, with six real Firefox updates.
 
 ## Checking for updates
 
-`GET /api/release/{store}/{id}` returns the current version and listing, cached for 10 minutes. No download.
+`POST /api/update` with `{store, id, version}`, one extension per request, 4 at a time. It is a POST because Vercel's
+request logs record addresses: with IDs in the path, a library check would leave a list of what one visitor uses. The
+cost is that these answers are not cached by the CDN.
 
-The button checks the library's store entries, 4 at a time. Same version: compare the listing only, which can catch a
-sale before new code ships. New version: fetch the normal cached report and compare. Results stay in the browser.
+- **Same version:** returns the listing and the malware list's answer, with no download. That can catch a sale, a removal
+  or a malware listing before new code ships. The full report is fetched only when something looks different.
+- **New version:** returns the full report.
+- **Gone from the store:** scores as it does on a first check.
 
-Before building this, look at what Vercel's own request logs record, since the lookups name extension IDs.
+The comparison runs in the browser and the results stay in the tab. A check that did not run shows as "Not checked" with
+the reason.
 
 ## Tests
 

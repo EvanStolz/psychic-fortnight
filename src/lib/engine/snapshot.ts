@@ -3,6 +3,8 @@
 import { sha256 } from './hash';
 import type { Axis, AxisName, HardFail, Listing } from './types';
 
+type Scored = Exclude<AxisName, 'change'>;
+
 export interface Snapshot {
   v: 1;
   rulesVersion: number;
@@ -14,6 +16,8 @@ export interface Snapshot {
   /** `*` stands for every site. */
   hosts: string[];
   optionalHosts: string[];
+  /** Each axis's total. Null when nothing on it ran. */
+  points: Record<Scored, number | null>;
   findings: [rule: string, points: number][];
   hardFails: string[];
   /** Domains the code names. */
@@ -28,7 +32,9 @@ export interface Snapshot {
   cut: Partial<Record<Capped, string>>;
 }
 
-type Capped = 'permissions' | 'optional' | 'hosts' | 'optionalHosts' | 'domains' | 'libraries';
+const CAPPED = ['permissions', 'optional', 'hosts', 'optionalHosts', 'domains', 'libraries'] as const;
+const LISTS = [...CAPPED, 'hardFails'] as const;
+type Capped = (typeof CAPPED)[number];
 
 export const MAX_LIST = 150;
 const MAX_TEXT = 200;
@@ -53,6 +59,7 @@ export async function takeSnapshot(input: SnapshotInput): Promise<Snapshot> {
   };
   const bodies = await Promise.all(input.scripts.map(async ([path, body]) => `${path} ${await sha256(body)}`));
   const { listing } = input;
+  const total = (axis: Scored): number | null => (input.axes[axis].status === 'not-analysed' ? null : input.axes[axis].points);
   return {
     v: 1,
     rulesVersion: input.rulesVersion,
@@ -62,20 +69,76 @@ export async function takeSnapshot(input: SnapshotInput): Promise<Snapshot> {
     optional: await list('optional'),
     hosts: await list('hosts'),
     optionalHosts: await list('optionalHosts'),
+    points: { reach: total('reach'), code: total('code'), reputation: total('reputation') },
     findings: (['reach', 'code', 'reputation'] as const).flatMap((a) => input.axes[a].findings.map((f): [string, number] => [f.rule.slice(0, 100), f.points])).slice(0, MAX_LIST),
     hardFails: input.hardFails.map((f) => f.rule),
     domains: await list('domains'),
     libraries: await list('libraries'),
     scriptBytes: input.scripts.reduce((sum, [, body]) => sum + body.length, 0),
     scriptsHash: (await sha256(bodies.sort().join('\n'))).slice(0, 32),
-    listing: listing && {
-      publisher: clip(listing.publisher.name),
-      email: clip(listing.publisher.email),
-      website: clip(listing.publisher.website),
-      privacyPolicy: clip(listing.privacyPolicy),
-    },
+    listing: listing && contacts(listing),
     cut,
   };
+}
+
+/** The listing facts worth comparing. */
+export function contacts(listing: Listing): NonNullable<Snapshot['listing']> {
+  return {
+    publisher: clip(listing.publisher.name),
+    email: clip(listing.publisher.email),
+    website: clip(listing.publisher.website),
+    privacyPolicy: clip(listing.privacyPolicy),
+  };
+}
+
+/** Reads a snapshot from a saved library file, which may come from anyone. Null when anything about it is off. */
+export function readSnapshot(raw: unknown): Snapshot | null {
+  if (!isRecord(raw) || raw.v !== 1) return null;
+  const { rulesVersion, name, version, points, findings, scriptBytes, scriptsHash, listing, cut } = raw;
+  if (!isCount(rulesVersion) || !isText(name) || !isText(version) || !isCount(scriptBytes) || !isText(scriptsHash)) return null;
+  if (!isRecord(points) || !isRecord(cut) || !Array.isArray(findings) || findings.length > MAX_LIST) return null;
+  const totals = [points.reach, points.code, points.reputation];
+  if (!totals.every((p) => p === null || isCount(p))) return null;
+  if (!findings.every((f) => Array.isArray(f) && f.length === 2 && isText(f[0]) && isCount(f[1]))) return null;
+  const [reach, code, reputation] = totals as (number | null)[];
+
+  const lists: Partial<Record<(typeof LISTS)[number], string[]>> = {};
+  for (const key of LISTS) {
+    const list = raw[key];
+    if (!Array.isArray(list) || list.length > MAX_LIST || !list.every(isText)) return null;
+    lists[key] = list;
+  }
+  const hashes: Snapshot['cut'] = {};
+  for (const key of CAPPED) {
+    if (cut[key] === undefined) continue;
+    if (!isText(cut[key])) return null;
+    hashes[key] = cut[key];
+  }
+  let kept: Snapshot['listing'] = null;
+  if (listing !== null) {
+    if (!isRecord(listing)) return null;
+    const fields = [listing.publisher, listing.email, listing.website, listing.privacyPolicy];
+    if (!fields.every((f) => f === null || isText(f))) return null;
+    const [publisher = null, email = null, website = null, privacyPolicy = null] = fields as (string | null)[];
+    kept = { publisher, email, website, privacyPolicy };
+  }
+  return {
+    v: 1, rulesVersion, name, version, ...(lists as Record<(typeof LISTS)[number], string[]>),
+    points: { reach: reach ?? null, code: code ?? null, reputation: reputation ?? null },
+    findings: findings as [string, number][], scriptBytes, scriptsHash, listing: kept, cut: hashes,
+  };
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function isText(v: unknown): v is string {
+  return typeof v === 'string' && v.length <= MAX_TEXT;
+}
+
+function isCount(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0;
 }
 
 function clip(s: string | null): string | null {

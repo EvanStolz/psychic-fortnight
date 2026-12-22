@@ -91,11 +91,7 @@ export function headline(report: Report): string {
 export function axisSummary(axis: Axis, report: Report): string {
   if (axis.status === 'first-review') return 'First review, nothing to compare yet';
   if (axis.status === 'not-analysed') return axis.gaps[0] ?? 'Not analysed';
-  if (axis.findings.length > 0) {
-    const labels = axis.findings.map((f) => f.label);
-    const head = labels.slice(0, 2).join(', ');
-    return labels.length > 2 ? `${head}, +${labels.length - 2} more` : head;
-  }
+  if (axis.findings.length > 0) return firstTwo(axis.findings.map((f) => f.label));
   if (axis.gaps.length > 0) return axis.gaps[0] ?? '';
   if (axis.name === 'reach') return 'No permissions that reach pages or data';
   if (axis.name === 'code') return `Nothing found in ${thousands(report.package?.scripts ?? 0)} scripts`;
@@ -127,6 +123,12 @@ export function entryLine(e: Entry): string {
   return e.summary ? `${e.summary} · v${e.version}` : `v${e.version}`;
 }
 
+/** "All sites, Cookies, +6 more". */
+export function firstTwo(labels: string[]): string {
+  const head = labels.slice(0, 2).join(', ');
+  return labels.length > 2 ? `${head}, +${labels.length - 2} more` : head;
+}
+
 const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
 /** "Three extensions, kept only in this browser." */
@@ -134,3 +136,18 @@ export function libraryCount(count: number, keep: boolean): string {
   const n = `${WORDS[count] ?? thousands(count)} ${count === 1 ? 'extension' : 'extensions'}`;
   return keep ? `${n}, kept only in this browser.` : `${n}, kept in this tab only.`;
 }
+
+/** After an update check: "Two changed since you saved them. One could not be checked." */
+export function updateCount(n: { changed: number; unsaved: number; failed: number }): string {
+  const word = (count: number) => WORDS[count] ?? thousands(count);
+  const parts: string[] = [];
+  if (n.changed > 0) parts.push(`${word(n.changed)} changed since you saved ${n.changed === 1 ? 'it' : 'them'}.`);
+  if (n.unsaved > 0) parts.push(`${word(n.unsaved)} ${n.unsaved === 1 ? 'has' : 'have'} no earlier details to compare.`);
+  if (n.failed > 0) parts.push(`${word(n.failed)} could not be checked.`);
+  return parts.length > 0 ? parts.join(' ') : 'Nothing changed.';
+}
+
+export const STORAGE_ERROR: Record<'full' | 'blocked', string> = {
+  full: 'This browser has no room left for the library. Save it as JSON, then remove some extensions.',
+  blocked: 'This browser is blocking storage.',
+};

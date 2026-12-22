@@ -3,7 +3,7 @@ import { zip } from './__fixtures__/build';
 import { analyse } from './analyse';
 import { addDomains, domainOf, registeredDomain } from './domains';
 import type { Snapshot } from './snapshot';
-import { MAX_LIST } from './snapshot';
+import { MAX_LIST, readSnapshot } from './snapshot';
 
 async function snap(manifest: object, files: Record<string, string>): Promise<Snapshot> {
   const bytes = zip({ 'manifest.json': JSON.stringify({ manifest_version: 3, name: 'T', version: '1', ...manifest }), ...files });
@@ -41,6 +41,7 @@ describe('snapshot', () => {
     );
     expect(s).toMatchObject({
       name: 'T', version: '1', permissions: ['storage', 'tabs'], optional: ['cookies'], hosts: ['a.example', 'b.example'], domains: ['c.example'],
+      points: { reach: 18, code: 0, reputation: null },
       findings: [['perm:cookies:optional', 8], ['perm:tabs', 5], ['host:some', 5]], hardFails: [], scriptBytes: 30, listing: null, cut: {},
     });
     expect((await snap({ content_scripts: [{ matches: ['<all_urls>'] }] }, {})).hosts).toEqual(['*']);
@@ -60,5 +61,14 @@ describe('snapshot', () => {
     expect(s.hosts).toHaveLength(MAX_LIST);
     expect(Object.keys(s.cut).sort()).toEqual(['domains', 'hosts', 'permissions']);
     expect(JSON.stringify(s).length).toBeLessThan(20_000);
+  });
+
+  it('reads itself back from a file, and refuses anything malformed', async () => {
+    const s = await snap({ permissions: ['tabs'] }, { 'a.js': 'fetch("https://a.example")' });
+    const raw = (): Record<string, unknown> => JSON.parse(JSON.stringify(s)) as Record<string, unknown>;
+    expect(readSnapshot(raw())).toEqual(s);
+    const bad: Record<string, unknown>[] = [{ v: 2 }, { domains: 'x' }, { domains: [1] }, { findings: [['a']] }, { points: null }, { scriptBytes: -1 }, { listing: { publisher: 1 } }, { cut: { hosts: 5 } }, { hosts: Array(MAX_LIST + 1).fill('a') }];
+    for (const over of bad) expect(readSnapshot({ ...raw(), ...over })).toBeNull();
+    expect(readSnapshot(null)).toBeNull();
   });
 });

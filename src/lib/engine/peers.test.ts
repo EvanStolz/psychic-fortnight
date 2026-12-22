@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PEERS, reachBounds, reachWord, shareBelow } from './peers';
 import data from './peers.json';
+import proof from './proof.json';
+import { RULES_VERSION } from './types';
 
 describe('popular extensions', () => {
   it('holds one score per extension on every axis', () => {
@@ -19,5 +21,9 @@ describe('popular extensions', () => {
     expect([0, 19, 20, 79, 80, 99].map(reachWord)).toEqual(['Narrow', 'Narrow', 'Typical', 'Typical', 'Wide', 'Wide']);
     const [typical, wide] = reachBounds();
     expect([typical - 1, typical, wide - 1, wide].map((p) => reachWord(shareBelow('reach', p)))).toEqual(['Narrow', 'Typical', 'Typical', 'Wide']);
+  });
+
+  it('were scored with the current rules, so the Proof page is not out of date', () => {
+    expect(proof).toMatchObject({ rulesVersion: RULES_VERSION, count: PEERS.count, date: PEERS.date });
   });
 });

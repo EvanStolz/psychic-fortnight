@@ -9,7 +9,8 @@ Add the extensions you use to a library kept in your browser, and save it as CSV
 Reach (permissions and sites) is rated against 610 popular extensions: Narrow, Typical or Wide. It has no color, since
 wide reach is normal for useful extensions. Warning signs have points and a tier: Code (what the scripts do, read as
 syntax trees, plus bundled libraries with known flaws from retire.js), Reputation (the Malicious Extension Sentry list
-and the publisher's contact details) and Change (coming later).
+and the publisher's contact details) and Change (what is new since the version in your library, such as added
+permissions, a new owner or new domains).
 
 Hard fails are flagged in red whatever the points say: known malware, updates from outside the store, running downloaded
 code, stripping page security headers on every site, obfuscated code that talks to the network, and a CRX signature that
@@ -22,6 +23,8 @@ page and in `src/lib/engine/rules.ts`.
 - Store lookups are cached by the CDN per store, ID and version. The server keeps no database.
 - Your library lives only in your browser and in files you save. Turn off "Remember in this browser" and nothing is
   stored at all.
+- "Check for updates" asks the server about one extension at a time, with its ID in the request body, so the host's
+  request logs never hold a list of what you use. The comparison itself runs in your browser.
 - Uploaded files are analysed in your browser and never sent anywhere.
 
 ## Layout
@@ -30,8 +33,8 @@ page and in `src/lib/engine/rules.ts`.
 | --- | --- |
 | `src/lib/engine/` | The analysis: CRX signatures, safe unzip, manifest, code, libraries, lists, listing parsers, comparison data. Pure TypeScript that runs on the server and in the browser. |
 | `src/lib/server/` | Store downloads, version lookups and the two data feeds. |
-| `src/app/api/` | `check` (link to current version), `analysis/{store}/{id}/{version}` (cached report), `listing/{store}/{id}`. |
-| `src/lib/ui/`, `src/components/` | The Check, Library and Method pages. |
+| `src/app/api/` | `check` (link to current version), `analysis/{store}/{id}/{version}` (cached report), `listing/{store}/{id}`, `update` (has a saved extension changed?). |
+| `src/lib/ui/`, `src/components/` | The Check, Library, Method and Proof pages. |
 
 ## Develop
 
@@ -43,6 +46,7 @@ npm run dev
 Before a commit, `npm run typecheck`, `npm run lint` and `npm test` must pass. `npm run test:live` downloads real
 extensions from all three stores to check the integration end to end.
 
-`node scripts/peers.mjs` refreshes the popular extensions that reports compare with. Run it again after changing points.
+`node scripts/peers.mjs` refreshes the popular extensions that reports compare with. Run it again after changing points: it
+also writes the totals on the Proof page, and a test fails while they are out of date.
 
 Research and design rationale: `docs/research/reports/Browser extension vetting approaches.md`.

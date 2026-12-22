@@ -1,6 +1,8 @@
 // The reviewer's library of checked extensions. It lives only in this browser (and only if they allow it) and in
 // files they save; the server never sees it.
 
+import type { Snapshot } from '@/lib/engine/snapshot';
+import { readSnapshot } from '@/lib/engine/snapshot';
 import type { Store } from '@/lib/engine/types';
 
 export const STORAGE_KEY = 'crx-sniffer:list:v1';
@@ -18,7 +20,12 @@ export interface Entry {
   date: string;
   rulesVersion: number;
   publisher: string | null;
+  /** What a later version is compared with. Null for entries saved before the app kept it. */
+  baseline: Snapshot | null;
 }
+
+/** `full`: the browser has no room left. `blocked`: it does not allow storage at all. */
+export type SaveResult = 'ok' | 'full' | 'blocked';
 
 export class ListFileError extends Error {}
 
@@ -39,12 +46,12 @@ export function remove(list: Entry[], key: string): Entry[] {
 }
 
 export function serialise(list: Entry[]): string {
-  return `${JSON.stringify({ format: FILE_FORMAT, version: 2, entries: list }, null, 2)}\n`;
+  return `${JSON.stringify({ format: FILE_FORMAT, version: 3, entries: list })}\n`;
 }
 
 /**
  * Reads a saved library file. Every field is checked, since the file may come from anyone. Version 1 files also
- * carried an approve or deny decision; those fields are ignored.
+ * carried an approve or deny decision; those fields are ignored. Versions 1 and 2 have no baseline.
  */
 export function parseListFile(text: string): Entry[] {
   let data: unknown;
@@ -64,7 +71,7 @@ export function parseListFile(text: string): Entry[] {
 
 function readEntry(raw: unknown): Entry | null {
   if (!isRecord(raw)) return null;
-  const { store, id, name, version, icon, summary = '', date, rulesVersion, publisher } = raw;
+  const { store, id, name, version, icon, summary = '', date, rulesVersion, publisher, baseline } = raw;
   if (store !== null && !(typeof store === 'string' && STORES.has(store))) return null;
   if (typeof id !== 'string' || !/^[\w@.{}~-]{1,200}$/.test(id)) return null;
   if (typeof name !== 'string' || typeof version !== 'string' || typeof summary !== 'string' || typeof date !== 'string') return null;
@@ -81,6 +88,8 @@ function readEntry(raw: unknown): Entry | null {
     date,
     rulesVersion,
     publisher: publisher === null ? null : publisher.slice(0, 200),
+    // A bad baseline costs only the comparison, not the whole library.
+    baseline: readSnapshot(baseline),
   };
 }
 
@@ -94,12 +103,12 @@ export function load(): Entry[] {
   }
 }
 
-export function save(list: Entry[]): boolean {
+export function save(list: Entry[]): SaveResult {
   try {
     window.localStorage.setItem(STORAGE_KEY, serialise(list));
-    return true;
-  } catch {
-    return false;
+    return 'ok';
+  } catch (e) {
+    return e instanceof DOMException && /quota/i.test(e.name) ? 'full' : 'blocked';
   }
 }
 
