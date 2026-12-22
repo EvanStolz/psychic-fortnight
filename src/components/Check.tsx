@@ -17,7 +17,7 @@ const EXAMPLES = [
 type State = { kind: 'idle' } | { kind: 'loading'; what: string } | { kind: 'error'; message: string } | { kind: 'done'; report: Report };
 
 function isReport(v: unknown): v is Report {
-  return typeof v === 'object' && v !== null && 'verdict' in v && 'axes' in v;
+  return typeof v === 'object' && v !== null && 'axes' in v && 'hardFails' in v;
 }
 
 export function Check() {

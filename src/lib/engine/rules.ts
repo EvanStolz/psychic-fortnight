@@ -2,7 +2,7 @@
 
 import type { Tier } from './types';
 
-/** Points per API permission. Anything not listed is unknown and sends the verdict to Review. */
+/** Points per API permission. Anything not listed is unknown and shows as not analysed. */
 export const PERMISSION_POINTS: Record<string, { points: number; label: string }> = {
   proxy: { points: 30, label: 'Proxy' },
   debugger: { points: 30, label: 'Debugger' },
@@ -57,8 +57,10 @@ export const PERMISSION_POINTS: Record<string, { points: number; label: string }
   background: { points: 0, label: 'Background' },
   captivePortal: { points: 0, label: 'Captive portal' },
   clipboardWrite: { points: 0, label: 'Clipboard write' },
+  commands: { points: 0, label: 'Keyboard shortcuts' },
   contextMenus: { points: 0, label: 'Menus' },
   declarativeContent: { points: 0, label: 'Page rules' },
+  'downloads.shelf': { points: 0, label: 'Downloads bar' },
   documentScan: { points: 0, label: 'Scanning' },
   'enterprise.deviceAttributes': { points: 0, label: 'Device attributes' },
   'enterprise.hardwarePlatform': { points: 0, label: 'Hardware platform' },
@@ -79,6 +81,7 @@ export const PERMISSION_POINTS: Record<string, { points: number; label: string }
   printerProvider: { points: 0, label: 'Printers' },
   printing: { points: 0, label: 'Printing' },
   printingMetrics: { points: 0, label: 'Printing' },
+  publicSuffix: { points: 0, label: 'Domain endings' },
   runtime: { points: 0, label: 'Runtime' },
   sidePanel: { points: 0, label: 'Side panel' },
   storage: { points: 0, label: 'Storage' },
@@ -86,15 +89,17 @@ export const PERMISSION_POINTS: Record<string, { points: number; label: string }
   'system.display': { points: 0, label: 'System info' },
   'system.memory': { points: 0, label: 'System info' },
   'system.storage': { points: 0, label: 'System info' },
+  tabHide: { points: 0, label: 'Hides tabs' },
   theme: { points: 0, label: 'Theme' },
   tts: { points: 0, label: 'Speech' },
   ttsEngine: { points: 0, label: 'Speech engine' },
   unlimitedStorage: { points: 0, label: 'Unlimited storage' },
   wallpaper: { points: 0, label: 'Wallpaper' },
   webRequestBlocking: { points: 0, label: 'Blocking requests' },
+  windows: { points: 0, label: 'Windows' },
 };
 
-export const CAPABILITY_RULES = {
+export const REACH_RULES = {
   allSites: { points: 30, label: 'All sites' },
   manySites: { points: 15, label: 'Many sites' },
   someSites: { points: 5, label: 'Some sites' },
@@ -123,7 +128,8 @@ export const CODE_RULES = {
 export const LIBRARY_POINTS: Record<string, number> = { medium: 5, high: 10, critical: 15 };
 
 export const REPUTATION_RULES = {
-  removed: { points: 60, label: 'Removed from the store' },
+  /** The list keeps extensions that came back, so a listed one can be in the store today. */
+  removed: { points: 60, label: 'Once removed from the store' },
   suspicious: { points: 40, label: 'Listed suspicious' },
   gone: { points: 30, label: 'Gone from the store' },
   noPrivacyPolicy: { points: 10, label: 'No privacy policy' },
@@ -141,14 +147,11 @@ export const HARD_FAILS = {
   signature: 'Signature fails',
 };
 
-/** Upper bounds of Low, Medium and High. Anything above the last is Critical. */
-export const TIERS: { capability: [number, number, number]; other: [number, number, number] } = {
-  capability: [15, 35, 60],
-  other: [9, 24, 49],
-};
+/** Upper bounds of Low, Medium and High for warning signs. Anything above the last is Critical. */
+export const TIERS: [number, number, number] = [9, 24, 49];
 
-export function tierFor(points: number, capability: boolean): Tier {
-  const [low, medium, high] = capability ? TIERS.capability : TIERS.other;
+export function tierFor(points: number): Tier {
+  const [low, medium, high] = TIERS;
   if (points <= low) return 'low';
   if (points <= medium) return 'medium';
   if (points <= high) return 'high';

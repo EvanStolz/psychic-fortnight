@@ -66,7 +66,7 @@ export async function downloadPackage(store: Store, url: string, sha256: string 
   if (store === 'edge') {
     // Edge hands out a plain-http CDN link, and that CDN's https certificate does not match its name. The package is
     // accepted anyway because analyse() verifies every CRX signature and that the signed ID is the one requested, so a
-    // tampered download is denied, never approved.
+    // tampered download is flagged, never passed.
     const hop = await fetchLimited(url, 64 * 1024, { redirect: 'manual' });
     const location = hop.headers.get('location');
     if (hop.status === 204 || !location) throw new FetchError('Edge Add-ons has no package for this extension.', hop.status);

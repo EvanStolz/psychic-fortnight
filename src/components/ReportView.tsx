@@ -1,7 +1,8 @@
 'use client';
 
-import { Fragment, useState } from 'react';
-import type { Axis, Report, Tier } from '@/lib/engine/types';
+import { useState } from 'react';
+import { PEERS, reachWord } from '@/lib/engine/peers';
+import type { Axis, AxisName, Report, Tier } from '@/lib/engine/types';
 import {
   AXIS_NAME,
   axisNotes,
@@ -9,20 +10,19 @@ import {
   compact,
   day,
   findingTier,
+  headline,
   metaLine,
   thousands,
   TIER_NAME,
   TIER_STEPS,
   tierFill,
   tierText,
-  verdictWhy,
 } from '@/lib/ui/format';
 import { AddToLibrary } from './AddToLibrary';
 
-const ORDER: Axis['name'][] = ['capability', 'code', 'reputation', 'change'];
+const WARNING_SIGNS: AxisName[] = ['code', 'reputation', 'change'];
 
 export function ReportView({ report }: { report: Report }) {
-  const [open, setOpen] = useState<Partial<Record<Axis['name'], boolean>>>({});
   const pkg = report.package;
 
   return (
@@ -58,71 +58,25 @@ export function ReportView({ report }: { report: Report }) {
         </div>
         <div className="vbox">
           <AddToLibrary report={report} />
-          <div className="vwhy">{verdictWhy(report)}</div>
+          <div className="vwhy">{headline(report)}</div>
         </div>
       </div>
 
+      <h2 className="first">What it can reach</h2>
       <div className="axes">
-        {ORDER.map((name) => {
-          const axis = report.axes[name];
-          const notes = axisNotes(axis);
-          const expandable = axis.findings.length > 0 || notes.length > 0;
-          const isOpen = expandable && !!open[name];
-          const scored = axis.status !== 'not-analysed' && axis.status !== 'first-review';
-          return (
-            <Fragment key={name}>
-              <button
-                type="button"
-                className={!expandable ? 'ax flat' : isOpen ? 'ax open' : 'ax'}
-                onClick={() => expandable && setOpen((o) => ({ ...o, [name]: !o[name] }))}
-                aria-expanded={expandable ? isOpen : undefined}
-              >
-                <span className="name">{AXIS_NAME[name]}</span>
-                <span className="tier">
-                  <span className={`tw ${tierText(axis.tier)}`}>{axis.tier ? TIER_NAME[axis.tier] : '-'}</span>
-                  <TierBar tier={axis.tier} />
-                </span>
-                <span className="pts">
-                  <span className="num">{scored ? axis.points : '-'}</span>
-                  {scored ? <span className="unit">points</span> : null}
-                </span>
-                <span className="sum">{axisSummary(axis, report)}</span>
-                <span className="chev" aria-hidden="true">
-                  {!expandable ? '' : isOpen ? '−' : '+'}
-                </span>
-              </button>
-              {isOpen ? (
-                <div className="detail">
-                  {axis.findings.map((f) => (
-                    <div className="li" key={f.rule}>
-                      <span className="n">
-                        <span className="num">{f.points}</span>
-                      </span>
-                      <span className="l">
-                        <span className={`dot ${tierFill(findingTier(f.points, name))}`} aria-hidden="true" />
-                        <span className="lt">{f.label}</span>
-                      </span>
-                    </div>
-                  ))}
-                  {axis.findings.length > 0 ? (
-                    <div className="li total">
-                      <span className="n">
-                        <span className={`num ${tierText(axis.tier)}`}>{axis.points}</span>
-                      </span>
-                      <span className="l">Total</span>
-                    </div>
-                  ) : null}
-                  {notes.map((n) => (
-                    <div className="where" key={n}>
-                      {n}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </Fragment>
-          );
-        })}
+        <AxisRow axis={report.axes.reach} report={report} />
       </div>
+
+      <h2>Warning signs</h2>
+      <div className="axes">
+        {WARNING_SIGNS.map((name) => (
+          <AxisRow key={name} axis={report.axes[name]} report={report} />
+        ))}
+      </div>
+      <p className="note">
+        Percent is the share of {PEERS.count} popular extensions with fewer points, not a safety grade. Wide reach is normal for password managers and ad
+        blockers, so it has no color.
+      </p>
 
       <h2>
         Store listing <span className="grey">not scored</span>
@@ -157,11 +111,77 @@ export function ReportView({ report }: { report: Report }) {
           ) : null}
         </div>
       ) : null}
+    </>
+  );
+}
 
-      <p className="legend">
-        Tiers run <span className="t2">Low</span>, <span className="t3">Medium</span>, <span className="t4">High</span> and <span className="t5">Critical</span>;
-        each dot shows the tier a finding&apos;s points would earn on their own.
-      </p>
+/** One row with its result. It opens to the points behind it and where each was found. */
+function AxisRow({ axis, report }: { axis: Axis; report: Report }) {
+  const [open, setOpen] = useState(false);
+  const { name, share, tier } = axis;
+  const notes = axisNotes(axis);
+  const expandable = axis.findings.length > 0 || notes.length > 0;
+  const isOpen = expandable && open;
+  return (
+    <>
+      <button
+        type="button"
+        className={!expandable ? 'ax flat' : isOpen ? 'ax open' : 'ax'}
+        onClick={() => expandable && setOpen(!open)}
+        aria-expanded={expandable ? isOpen : undefined}
+      >
+        <span className="name">{AXIS_NAME[name]}</span>
+        <span className="tier">
+          {name === 'reach' && share !== null ? (
+            <>
+              <span className="tw">{reachWord(share)}</span>
+              <span className="meter" aria-hidden="true">
+                <span style={{ width: `${Math.max(share, 3)}%` }} />
+              </span>
+            </>
+          ) : (
+            <>
+              <span className={`tw ${tierText(tier)}`}>{tier ? TIER_NAME[tier] : '-'}</span>
+              <TierBar tier={tier} />
+            </>
+          )}
+        </span>
+        <span className="pts">
+          <span className="num">{share === null ? '-' : `${share}%`}</span>
+        </span>
+        <span className="sum">{axisSummary(axis, report)}</span>
+        <span className="chev" aria-hidden="true">
+          {!expandable ? '' : isOpen ? '−' : '+'}
+        </span>
+      </button>
+      {isOpen ? (
+        <div className="detail">
+          {axis.findings.map((f) => (
+            <div className="li" key={f.rule}>
+              <span className="n">
+                <span className="num">{f.points}</span>
+              </span>
+              <span className="l">
+                <span className={`dot ${tierFill(findingTier(f.points, name))}`} aria-hidden="true" />
+                <span className="lt">{f.label}</span>
+              </span>
+            </div>
+          ))}
+          {axis.findings.length > 0 ? (
+            <div className="li total">
+              <span className="n">
+                <span className={tier ? `num ${tierText(tier)}` : 'num'}>{axis.points}</span>
+              </span>
+              <span className="l">{share === null ? 'Total' : `Total, above ${share}%`}</span>
+            </div>
+          ) : null}
+          {notes.map((n) => (
+            <div className="where" key={n}>
+              {n}
+            </div>
+          ))}
+        </div>
+      ) : null}
     </>
   );
 }

@@ -2,10 +2,11 @@
 //
 //   node scripts/peers.mjs list              finds popular extensions in the Chrome and Firefox stores
 //   node scripts/peers.mjs score 0/4         scores one share of them; run 0/4 to 3/4 side by side
+//   node scripts/peers.mjs save              writes the points the app compares with, without names
 //
 // Results go to .cache/peers, one JSON line per extension, so a stopped run carries on where it left off.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 
@@ -26,7 +27,8 @@ mkdirSync(DIR, { recursive: true });
 const [command, share = '0/1'] = process.argv.slice(2);
 if (command === 'list') await list();
 else if (command === 'score') await score(...share.split('/').map(Number));
-else console.log('Use "list" or "score 0/4".');
+else if (command === 'save') save();
+else console.log('Use "list", "score 0/4" or "save".');
 
 async function list() {
   const chrome = new Set();
@@ -44,6 +46,22 @@ async function list() {
   const all = [...[...chrome].map((id) => ['chrome', id]), ...firefox.map((id) => ['firefox', id])];
   writeFileSync(LIST, JSON.stringify(all));
   console.log(`${chrome.size} Chrome, ${firefox.length} Firefox`);
+}
+
+function save() {
+  const scored = readdirSync(DIR)
+    .filter((f) => f.startsWith('scores-'))
+    .flatMap((f) => readFileSync(DIR + f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)))
+    .filter((x) => x.axes);
+  // [points, how many extensions have them], lowest first.
+  const counts = (axis) => {
+    const by = new Map();
+    for (const x of scored) by.set(x.axes[axis].points, (by.get(x.axes[axis].points) ?? 0) + 1);
+    return [...by].sort((a, b) => a[0] - b[0]);
+  };
+  const data = { date: new Date().toLocaleDateString('sv'), count: scored.length, reach: counts('reach'), code: counts('code'), reputation: counts('reputation') };
+  writeFileSync(new URL('../src/lib/engine/peers.json', import.meta.url), `${JSON.stringify(data)}\n`);
+  console.log(`${scored.length} extensions saved`);
 }
 
 async function score(index, shares) {
@@ -70,7 +88,7 @@ async function score(index, shares) {
     const bytes = await downloadPackage(store, release.download, release.sha256);
     const started = performance.now();
     const report = await analyse({ bytes, store, id: release.id, libraries: await libraryDb(), badList: await badList(), listing: listing ?? release.listing ?? (await fetchListing(store, id)) });
-    const axes = Object.fromEntries(['capability', 'code', 'reputation'].map((n) => {
+    const axes = Object.fromEntries(['reach', 'code', 'reputation'].map((n) => {
       const a = report.axes[n];
       return [n, { status: a.status, points: a.points, tier: a.tier, gaps: a.gaps, findings: a.findings.map((f) => [f.rule, f.points, f.label]) }];
     }));

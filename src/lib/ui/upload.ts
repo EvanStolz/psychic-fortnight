@@ -69,8 +69,7 @@ export async function analyseUpload(file: File): Promise<Report> {
     feed(MALEXT_URL, parseMalExt),
     listingFor(target),
   ]);
-  // Analysed as an upload (no store signature is assumed), then tagged with the store that lists it, so a decision
-  // on it lands in the right policy file.
+  // Analysed as an upload (no store signature is assumed), then tagged with the store that lists it.
   const report = await analyse({ bytes, store: null, id: null, libraries, badList, listing: found.listing });
   return { ...report, store: found.store };
 }

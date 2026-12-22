@@ -44,7 +44,7 @@ describe('popular extensions', () => {
     ]);
     const report = await analyse({ bytes, store, id: release.id, libraries, badList: list, listing });
     expect(report.package).not.toBeNull();
-    for (const axis of ['capability', 'code', 'reputation'] as const) expect(report.axes[axis]).toMatchObject({ status: 'scored', gaps: [] });
+    for (const axis of ['reach', 'code', 'reputation'] as const) expect(report.axes[axis]).toMatchObject({ status: 'scored', gaps: [] });
     expect(report.listing).toMatchObject({ users: NO_COUNT.has(name) ? null : expect.any(Number), rating: expect.any(Number), updated: expect.any(String) });
     expect(report.listing?.publisher.name).toBeTruthy();
   });

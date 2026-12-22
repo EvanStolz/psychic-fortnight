@@ -4,7 +4,7 @@ import type { Store } from '@/lib/engine/types';
 import { badList, libraryDb } from './feeds';
 import { currentRelease, downloadPackage, fetchListing } from './stores';
 
-// Dark Reader in each store. The verdict should stay Approve and every signature should verify.
+// Dark Reader in each store. It should show no warning signs, and every signature should verify.
 const CASES: [Store, string][] = [
   ['chrome', 'eimadpbcbfnmbkopoojfekhnkhdbieeh'],
   ['edge', 'ifoakfbpdcdoeenechcleahebpibofpc'],
@@ -12,7 +12,7 @@ const CASES: [Store, string][] = [
 ];
 
 describe.each(CASES)('%s %s', (store, id) => {
-  it('downloads, verifies and approves the current version', async () => {
+  it('downloads, verifies and scores the current version', async () => {
     const lookup = await currentRelease(store, id);
     if (lookup.status !== 'ok') throw new Error('not in the store');
     const { release } = lookup;
@@ -28,7 +28,8 @@ describe.each(CASES)('%s %s', (store, id) => {
     const report = await analyse({ bytes, store, id: release.id, libraries, badList: list, listing });
     expect(report.package?.version).toBe(release.version);
     expect(report.signature?.status).toBe(store === 'firefox' ? 'store-delivered' : 'verified');
-    expect(report.verdict).toBe('approve');
+    expect(report.hardFails).toEqual([]);
+    expect([report.axes.code.tier, report.axes.reputation.tier]).toEqual(['low', 'low']);
   });
 });
 

@@ -1,12 +1,13 @@
 // Turns a report into the short strings the pages show.
 
+import { reachWord } from '@/lib/engine/peers';
 import { tierFor } from '@/lib/engine/rules';
 import type { Axis, Report, Store, Tier } from '@/lib/engine/types';
 import type { Entry } from './list';
 
 export const STORE_NAME: Record<Store, string> = { chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox' };
 export const TIER_NAME: Record<Tier, string> = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' };
-export const AXIS_NAME: Record<Axis['name'], string> = { capability: 'Capability', code: 'Code', reputation: 'Reputation', change: 'Change' };
+export const AXIS_NAME: Record<Axis['name'], string> = { reach: 'Reach', code: 'Code', reputation: 'Reputation', change: 'Change' };
 
 /** Background class for a tier, from the five-step scale. Used only for small marks: dots and bar segments. */
 export function tierFill(tier: Tier | null): string {
@@ -22,11 +23,11 @@ export function tierText(tier: Tier | null): string {
 export const TIER_STEPS: Record<Tier, number> = { low: 1, medium: 2, high: 3, critical: 4 };
 
 /**
- * The tier a single finding's points would earn on its own axis. Findings carry no severity of their own, so a
- * finding's dot uses the same thresholds as the axis total. Zero or fewer points earn no tier.
+ * The tier a single warning sign's points would earn on their own, for its dot. Reach is not a fault, so its
+ * findings have none.
  */
 export function findingTier(points: number, axis: Axis['name']): Tier | null {
-  return points > 0 ? tierFor(points, axis === 'capability') : null;
+  return axis !== 'reach' && points > 0 ? tierFor(points) : null;
 }
 
 export function megabytes(bytes: number): string {
@@ -68,10 +69,22 @@ export function metaLine(report: Report): string {
   return parts.join(' · ');
 }
 
-/** The grey line under the title. A hard fail is explained in its own section below. */
-export function verdictWhy(report: Report): string {
-  if (report.hardFails.length > 0) return report.hardFails.length === 1 ? 'Hard fail' : `${report.hardFails.length} hard fails`;
-  return report.reasons.join(', ');
+/** The report in one line, such as "Wide reach, Code High". A check that did not finish is always named. */
+export function summaryLine(report: Report): string {
+  const { reach, code, reputation } = report.axes;
+  const parts = [reach.share === null ? 'Reach not analysed' : `${reachWord(reach.share)} reach`];
+  if (reach.status === 'partial') parts.push('unknown permission');
+  const signs = [code, reputation].flatMap((a) => [
+    ...(a.tier && a.tier !== 'low' ? [`${AXIS_NAME[a.name]} ${TIER_NAME[a.tier]}`] : []),
+    ...(a.status === 'not-analysed' ? [`${AXIS_NAME[a.name]} not analysed`] : a.status === 'partial' ? [`${AXIS_NAME[a.name]} partly analysed`] : []),
+  ]);
+  return [...parts, ...(signs.length > 0 ? signs : ['no warning signs'])].join(', ');
+}
+
+/** The grey line beside the title. A hard fail is explained in its own section. */
+export function headline(report: Report): string {
+  const n = report.hardFails.length;
+  return n === 0 ? summaryLine(report) : n === 1 ? 'Hard fail' : `${n} hard fails`;
 }
 
 /** The collapsed row's summary: the first findings, or what was checked when nothing was found. */
@@ -84,7 +97,7 @@ export function axisSummary(axis: Axis, report: Report): string {
     return labels.length > 2 ? `${head}, +${labels.length - 2} more` : head;
   }
   if (axis.gaps.length > 0) return axis.gaps[0] ?? '';
-  if (axis.name === 'capability') return 'No permissions that reach pages or data';
+  if (axis.name === 'reach') return 'No permissions that reach pages or data';
   if (axis.name === 'code') return `Nothing found in ${thousands(report.package?.scripts ?? 0)} scripts`;
   return reputationClean(report);
 }
@@ -104,9 +117,9 @@ export function axisNotes(axis: Axis): string[] {
   return [...notes, ...axis.gaps];
 }
 
-/** The engine's short summary of a report, saved with a library entry. */
+/** The short summary saved with a library entry. */
 export function reportSummary(report: Report): string {
-  return report.hardFails.length > 0 ? report.hardFails.map((f) => f.label).join(', ') : report.reasons.join(', ');
+  return report.hardFails.length > 0 ? report.hardFails.map((f) => f.label).join(', ') : summaryLine(report);
 }
 
 /** A library row's grey line: the summary, then the version. */

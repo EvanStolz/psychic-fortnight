@@ -1,12 +1,13 @@
 # CRX Sniffer
 
-Vets browser extension requests for small IT teams. Paste a Chrome Web Store, Edge Add-ons or Firefox Add-ons link
+Checks browser extensions for small IT teams. Paste a Chrome Web Store, Edge Add-ons or Firefox Add-ons link
 (or open a `.crx`, `.zip` or `.xpi` file) and see what it can reach and what its code does, with the math behind it.
 Add the extensions you use to a library kept in your browser, and save it as CSV, TXT, JSON or Markdown.
 
 ## How it scores
 
-Four axes, each with points and a tier: Capability (permissions and site reach), Code (what the scripts do, read as
+Reach (permissions and sites) is rated against 610 popular extensions: Narrow, Typical or Wide. It has no color, since
+wide reach is normal for useful extensions. Warning signs have points and a tier: Code (what the scripts do, read as
 syntax trees, plus bundled libraries with known flaws from retire.js), Reputation (the Malicious Extension Sentry list
 and the publisher's contact details) and Change (coming later). Hard fails are flagged in red whatever the points say: known malware, updates from
 outside the store, running downloaded code, stripping page security headers, obfuscated code that talks to the
@@ -25,7 +26,7 @@ could not run is shown as not analysed; it never counts as a pass. The full rule
 
 | Path | What it holds |
 | --- | --- |
-| `src/lib/engine/` | The analysis: CRX signatures, safe unzip, manifest, code, libraries, lists, listing parsers, verdict. Pure TypeScript that runs on the server and in the browser. |
+| `src/lib/engine/` | The analysis: CRX signatures, safe unzip, manifest, code, libraries, lists, listing parsers, comparison data. Pure TypeScript that runs on the server and in the browser. |
 | `src/lib/server/` | Store downloads, version lookups and the two data feeds. |
 | `src/app/api/` | `check` (link to current version), `analysis/{store}/{id}/{version}` (cached report), `listing/{store}/{id}`. |
 | `src/lib/ui/`, `src/components/` | The Check, Library and Method pages. |
@@ -39,5 +40,7 @@ npm run dev
 
 Before a commit, `npm run typecheck`, `npm run lint` and `npm test` must pass. `npm run test:live` downloads real
 extensions from all three stores to check the integration end to end.
+
+`node scripts/peers.mjs` refreshes the popular extensions that reports compare with. Run it again after changing points.
 
 Research and design rationale: `docs/research/reports/Browser extension vetting approaches.md`.

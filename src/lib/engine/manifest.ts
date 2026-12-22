@@ -2,7 +2,7 @@
 
 import { Tally } from './findings';
 import {
-  CAPABILITY_RULES,
+  REACH_RULES,
   CODE_RULES,
   HARD_FAILS,
   MANY_SITES,
@@ -26,7 +26,7 @@ export interface ManifestInfo {
 
 export interface ManifestResult {
   info: ManifestInfo;
-  capability: Tally;
+  reach: Tally;
   code: Tally;
   hardFails: HardFail[];
   /** Permissions the rules do not know. */
@@ -81,7 +81,7 @@ export function parseLooseJson(source: string): Json {
 
 export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Array>): ManifestResult {
   const mv = typeof manifest.manifest_version === 'number' ? manifest.manifest_version : 2;
-  const capability = new Tally();
+  const reach = new Tally();
   const code = new Tally();
   const hardFails: HardFail[] = [];
   const unknown: string[] = [];
@@ -94,35 +94,35 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
   const contentScripts = objects(manifest.content_scripts);
   for (const cs of contentScripts) hosts.push(...strings(cs.matches));
 
-  for (const perm of required.filter((p) => !isHostPattern(p))) scorePermission(capability, perm, false, unknown);
+  for (const perm of required.filter((p) => !isHostPattern(p))) scorePermission(reach, perm, false, unknown);
   for (const perm of optional.filter((p) => !isHostPattern(p))) {
-    if (!required.includes(perm)) scorePermission(capability, perm, true, unknown);
+    if (!required.includes(perm)) scorePermission(reach, perm, true, unknown);
   }
 
-  const reach = hostReach(hosts);
+  const hostsReached = hostReach(hosts);
   const optionalReach = hostReach(optionalHosts);
-  if (reach.all) capability.add('host:all', CAPABILITY_RULES.allSites.points, CAPABILITY_RULES.allSites.label);
-  else if (reach.count >= MANY_SITES) capability.add('host:many', CAPABILITY_RULES.manySites.points, CAPABILITY_RULES.manySites.label, `${reach.count} sites`);
-  else if (reach.count > 0) capability.add('host:some', CAPABILITY_RULES.someSites.points, CAPABILITY_RULES.someSites.label, `${reach.count} sites`);
-  if (!reach.all && optionalReach.all) {
-    capability.add('host:all:optional', half(CAPABILITY_RULES.allSites.points), `${CAPABILITY_RULES.allSites.label} (optional)`);
+  if (hostsReached.all) reach.add('host:all', REACH_RULES.allSites.points, REACH_RULES.allSites.label);
+  else if (hostsReached.count >= MANY_SITES) reach.add('host:many', REACH_RULES.manySites.points, REACH_RULES.manySites.label, `${hostsReached.count} sites`);
+  else if (hostsReached.count > 0) reach.add('host:some', REACH_RULES.someSites.points, REACH_RULES.someSites.label, `${hostsReached.count} sites`);
+  if (!hostsReached.all && optionalReach.all) {
+    reach.add('host:all:optional', half(REACH_RULES.allSites.points), `${REACH_RULES.allSites.label} (optional)`);
   }
 
   const cookies = required.includes('cookies');
-  if (cookies && reach.all) capability.add('combo:cookies-all', CAPABILITY_RULES.cookiesAllSites.points, CAPABILITY_RULES.cookiesAllSites.label);
+  if (cookies && hostsReached.all) reach.add('combo:cookies-all', REACH_RULES.cookiesAllSites.points, REACH_RULES.cookiesAllSites.label);
 
   for (const cs of contentScripts) {
     if (cs.world === 'MAIN' && cs.run_at === 'document_start' && hostReach(strings(cs.matches)).all) {
-      capability.add('early-page-script', CAPABILITY_RULES.earlyPageScript.points, CAPABILITY_RULES.earlyPageScript.label, strings(cs.js).join(', '));
+      reach.add('early-page-script', REACH_RULES.earlyPageScript.points, REACH_RULES.earlyPageScript.label, strings(cs.js).join(', '));
     }
   }
 
   const ext = manifest.externally_connectable;
   if (isObject(ext) && (strings(ext.ids).includes('*') || hostReach(strings(ext.matches)).all)) {
-    capability.add('external-any', CAPABILITY_RULES.externalAny.points, CAPABILITY_RULES.externalAny.label);
+    reach.add('external-any', REACH_RULES.externalAny.points, REACH_RULES.externalAny.label);
   }
 
-  if (mv < 3) capability.add('mv2', CAPABILITY_RULES.mv2.points, CAPABILITY_RULES.mv2.label);
+  if (mv < 3) reach.add('mv2', REACH_RULES.mv2.points, REACH_RULES.mv2.label);
 
   // Updates served from anywhere but the store let the publisher ship unreviewed code.
   for (const url of updateUrls(manifest)) {
@@ -151,7 +151,7 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
       geckoId: geckoId(manifest),
       icon: pickIcon(manifest.icons),
     },
-    capability,
+    reach,
     code,
     hardFails,
     unknown,

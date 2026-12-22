@@ -11,7 +11,7 @@ function run(manifest: Record<string, Json>, extra: Record<string, string> = {})
 
 const base = { manifest_version: 3, name: 'T', version: '1.0' };
 
-describe('capability points', () => {
+describe('reach points', () => {
   it('scores Dark Reader the way the mock shows: 45 High', () => {
     const r = run({
       ...base,
@@ -19,8 +19,8 @@ describe('capability points', () => {
       host_permissions: ['*://*/*'],
       content_scripts: [{ matches: ['<all_urls>'], js: ['inject/proxy.js'], run_at: 'document_start', world: 'MAIN' }],
     });
-    expect(r.capability.total()).toBe(45);
-    expect(r.capability.findings().map((f) => f.label)).toEqual(['All sites', 'Scripting', 'Early page script']);
+    expect(r.reach.total()).toBe(45);
+    expect(r.reach.findings().map((f) => f.label)).toEqual(['All sites', 'Scripting', 'Early page script']);
     expect(r.unknown).toEqual([]);
   });
 
@@ -31,7 +31,7 @@ describe('capability points', () => {
       optional_permissions: ['nativeMessaging', 'clipboardRead'],
       host_permissions: ['<all_urls>'],
     });
-    const byLabel = Object.fromEntries(r.capability.findings().map((f) => [f.label, f.points]));
+    const byLabel = Object.fromEntries(r.reach.findings().map((f) => [f.label, f.points]));
     expect(byLabel).toEqual({
       'All sites': 30,
       Cookies: 15,
@@ -43,19 +43,19 @@ describe('capability points', () => {
   });
 
   it('counts a single proxy permission as high reach', () => {
-    expect(run({ ...base, permissions: ['proxy'] }).capability.total()).toBe(30);
+    expect(run({ ...base, permissions: ['proxy'] }).reach.total()).toBe(30);
   });
 
   it('separates some sites from many sites', () => {
     const some = run({ ...base, host_permissions: ['https://a.com/*', 'https://*.b.com/*'] });
-    expect(some.capability.findings()[0]).toMatchObject({ label: 'Some sites', points: 5 });
+    expect(some.reach.findings()[0]).toMatchObject({ label: 'Some sites', points: 5 });
     const many = run({ ...base, host_permissions: ['a', 'b', 'c', 'd', 'e'].map((h) => `https://${h}.com/*`) });
-    expect(many.capability.findings()[0]).toMatchObject({ label: 'Many sites', points: 15 });
+    expect(many.reach.findings()[0]).toMatchObject({ label: 'Many sites', points: 15 });
   });
 
   it('scores MV2 host patterns in permissions and the MV2 itself', () => {
     const r = run({ ...base, manifest_version: 2, permissions: ['http://*/*', 'webRequest', 'webRequestBlocking'] });
-    expect(r.capability.total()).toBe(30 + 10 + 5);
+    expect(r.reach.total()).toBe(30 + 10 + 5);
   });
 
   it('reports permissions the rules do not know', () => {
@@ -64,7 +64,7 @@ describe('capability points', () => {
 
   it('flags messaging from any extension', () => {
     const r = run({ ...base, externally_connectable: { ids: ['*'] } });
-    expect(r.capability.findings()[0]?.label).toBe('Any site can message it');
+    expect(r.reach.findings()[0]?.label).toBe('Any site can message it');
   });
 });
 

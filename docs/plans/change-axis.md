@@ -24,7 +24,7 @@ export interface Snapshot {
   optional: string[];
   hosts: string[];            // from host permissions and content scripts; "*" for all sites
   optionalHosts: string[];
-  findings: [rule: string, points: number][];   // capability, code, reputation
+  findings: [rule: string, points: number][];   // reach, code, reputation
   hardFails: string[];
   domains: string[];          // domains the code names
   libraries: string[];        // "jquery@3.4.1", with or without a known flaw
