@@ -73,6 +73,33 @@ describe('hard fails', () => {
     expect(json.hardFails[0]?.detail).toBe('Removes x-frame-options in rules.json.');
   });
 
+  it('scores stripped headers on a few pages, and fails them once any rule covers every site', () => {
+    const strip = (condition: string) => `chrome.declarativeNetRequest.updateSessionRules({addRules:[{id:1,action:{type:"modifyHeaders",responseHeaders:[{header:"X-Frame-Options",operation:"remove"}]},condition:${condition}}]});`;
+    const few = run({ 'a.js': strip('{tabIds:[t],resourceTypes:["sub_frame"]}'), 'b.js': strip('{initiatorDomains:[chrome.runtime.id]}') });
+    expect(few.hardFails).toEqual([]);
+    expect(few.code.findings()).toEqual([
+      { rule: 'strips-some', points: 15, label: 'Strips headers on a few pages', where: ['X-Frame-Options on chosen tabs at a.js:1', 'X-Frame-Options on its own pages at b.js:1'] },
+    ]);
+    const marker = 'const FRAME_MARKER = "myDebugFrameMarker=1";';
+    expect(run({ 'a.js': marker + strip('{urlFilter:FRAME_MARKER}') }).hardFails).toEqual([]);
+
+    for (const all of ['{}', '{tabIds:[]}', '{urlFilter:"*"}', '{urlFilter:pattern}', 'made', '{requestDomains:sites}', '{requestDomains:[...sites]}', '{excludedRequestDomains:["a.com"]}']) {
+      expect(run({ 'a.js': strip(all) }).hardFails[0]?.rule).toBe('strips-headers');
+    }
+    // A name set twice could hold anything.
+    expect(run({ 'a.js': `${marker} FRAME_MARKER = "*";${strip('{urlFilter:FRAME_MARKER}')}` }).hardFails).toHaveLength(1);
+    // One narrow rule does not excuse a wide one.
+    const mixed = run({ 'a.js': strip('{tabIds:[t]}') + strip('{}') });
+    expect(mixed.hardFails).toHaveLength(1);
+    expect(labels(mixed)).toEqual([]);
+  });
+
+  it('fails stripped headers on many named sites', () => {
+    const rules = (n: number) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ id: i + 1, action: { type: 'modifyHeaders', responseHeaders: [{ header: 'content-security-policy', operation: 'remove' }] }, condition: { urlFilter: `||bank${i}.example^` } })));
+    expect(run({ 'r.json': rules(4) }, ['r.json']).hardFails).toEqual([]);
+    expect(run({ 'r.json': rules(5) }, ['r.json']).hardFails[0]?.detail).toBe('Removes them on 5 sites.');
+  });
+
   it('scores obfuscation, and fails it with network calls', () => {
     const names = Array.from({ length: OBFUSCATED_NAMES }, (_, i) => `var _0x${(0xa000 + i).toString(16)} = ${i};`).join('\n');
     const quiet = run({ 'o.js': names });

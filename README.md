@@ -9,11 +9,13 @@ Add the extensions you use to a library kept in your browser, and save it as CSV
 Reach (permissions and sites) is rated against 610 popular extensions: Narrow, Typical or Wide. It has no color, since
 wide reach is normal for useful extensions. Warning signs have points and a tier: Code (what the scripts do, read as
 syntax trees, plus bundled libraries with known flaws from retire.js), Reputation (the Malicious Extension Sentry list
-and the publisher's contact details) and Change (coming later). Hard fails are flagged in red whatever the points say: known malware, updates from
-outside the store, running downloaded code, stripping page security headers, obfuscated code that talks to the
-network, and a CRX signature that fails. Store ratings, user counts and badges are shown but never score. A check that
-could not run is shown as not analysed; it never counts as a pass. The full rules are on the Method page and in
-`src/lib/engine/rules.ts`.
+and the publisher's contact details) and Change (coming later).
+
+Hard fails are flagged in red whatever the points say: known malware, updates from outside the store, running downloaded
+code, stripping page security headers on every site, obfuscated code that talks to the network, and a CRX signature that
+fails. Stripping headers on a few pages scores points instead. Store ratings, user counts and badges are shown but never
+score. A check that could not run is shown as not analysed; it never counts as a pass. The full rules are on the Method
+page and in `src/lib/engine/rules.ts`.
 
 ## Privacy
 

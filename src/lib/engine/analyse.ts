@@ -1,9 +1,10 @@
 // Runs every check on one package and returns the report. Shared by the server route and browser uploads.
 
 import { buildAxes } from './axes';
-import { analyseCode } from './code';
+import { analyseCode, SCRIPT } from './code';
 import { PackageError, readContainer, verifyCrx } from './crx';
 import { Tally } from './findings';
+import { sha256 } from './hash';
 import type { LibraryDb } from './libs';
 import { findLibraries, scoreLibraries } from './libs';
 import type { BadList } from './lists';
@@ -12,6 +13,7 @@ import { scoreListing } from './listing';
 import type { ManifestResult } from './manifest';
 import { analyseManifest, parseManifest } from './manifest';
 import { HARD_FAILS } from './rules';
+import { takeSnapshot } from './snapshot';
 import type { HardFail, ListingResult, Report, Signature, Store } from './types';
 import { RULES_VERSION } from './types';
 import type { Unpacked } from './unzip';
@@ -74,7 +76,8 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
   hardFails.push(...code.hardFails);
   if (code.unreadable.length > 0) codeGaps.push(`${plural(code.unreadable.length, 'script')} could not be read: ${code.unreadable.slice(0, 3).join(', ')}`);
   if (unpacked.unsafePaths.length > 0) codeGaps.push(`${plural(unpacked.unsafePaths.length, 'file')} with unsafe paths skipped`);
-  if (input.libraries) scoreLibraries(findLibraries(unpacked.files, input.libraries), code.code);
+  const libraries = new Set<string>();
+  if (input.libraries) scoreLibraries(findLibraries(unpacked.files, input.libraries, libraries), code.code);
   else codeGaps.push('Library check did not run');
 
   // Reputation: the bad-extension list, then the store listing.
@@ -83,7 +86,7 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
   const reputationGaps: string[] = [];
   let checks = 0;
   if (input.badList) {
-    checkLists(input.badList, id, await sha256(input.bytes), reputation, hardFails);
+    checkLists(input.badList, id, await sha256(input.bytes), input.listing.status === 'ok', reputation, hardFails);
     checks++;
   } else {
     reputationGaps.push('Malware list did not load');
@@ -102,6 +105,19 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
     reputation: { tally: reputation, gaps: reputationGaps, none: checks === 0 },
   });
 
+  const listing = input.listing.status === 'ok' ? input.listing.listing : null;
+  const failed = dedupe(hardFails);
+  const snapshot = await takeSnapshot({
+    rulesVersion: RULES_VERSION,
+    name: manifest.info.name,
+    version: manifest.info.version,
+    lists: { ...manifest.asks, domains: code.domains, libraries },
+    axes,
+    hardFails: failed,
+    scripts: [...unpacked.files].filter(([path]) => SCRIPT.test(path)),
+    listing,
+  });
+
   return {
     rulesVersion: RULES_VERSION,
     store: input.store,
@@ -116,9 +132,10 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
       icon: manifest.info.icon ? iconDataUrl(manifest.info.icon.path, unpacked.files) : null,
     },
     signature,
-    hardFails: dedupe(hardFails),
+    hardFails: failed,
     axes,
-    listing: input.listing.status === 'ok' ? input.listing.listing : null,
+    listing,
+    snapshot,
     analysedAt: (input.now ?? new Date()).toISOString(),
   };
 }
@@ -134,6 +151,7 @@ function unreadableReport(input: AnalyseInput, signature: Signature, hardFails: 
     hardFails,
     axes: buildAxes({ reach: empty, code: empty, reputation: empty }),
     listing: input.listing.status === 'ok' ? input.listing.listing : null,
+    snapshot: null,
     analysedAt: (input.now ?? new Date()).toISOString(),
   };
 }
@@ -148,13 +166,6 @@ function iconDataUrl(path: string, files: Map<string, Uint8Array>): string | nul
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return `data:${type};base64,${btoa(binary)}`;
-}
-
-async function sha256(bytes: Uint8Array): Promise<string> {
-  const copy = new Uint8Array(bytes.length);
-  copy.set(bytes);
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', copy));
-  return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function plural(n: number, word: string): string {
