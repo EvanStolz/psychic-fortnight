@@ -1,55 +1,68 @@
 # Roadmap
 
-Status: approved by Evan 2026-12-21. Written against `phase-1` (da8ab98).
+Approved by Evan 2026-12-21, reordered the same day to put trust in the results first.
 
-Evan orders this list. Claude works from the top, one item a night. Move, cut or reword anything.
+Evan orders this list. Claude works from the top, two or three related items a night. Move, cut or reword anything.
 
 ## Goal
 
-Someone on a small IT team pastes an extension, understands what it can do in a minute, and later sees what changed.
+A simple, fast, reliable tool that IT people recommend to each other. Someone pastes an extension, understands what it
+can do in a minute, believes the answer, and later sees what changed.
+
+## The bar
+
+Every change keeps these true. `npm run test:live` checks the first.
+
+- Popular extensions give a complete report: every check ran and the listing was read.
+- A check takes under 3 seconds.
+- Ratings tell extensions apart. If most of them get the same tier, the rating is wrong.
+- Someone new can finish a check on a phone without help.
 
 ## Decided
 
 - 1.0 (`main`) is live and stays as it is. This roadmap is 2.0, on `phase-1`.
+- Results are rated against other popular extensions, not by points alone.
 - The library checks for new versions on a button, not by itself.
-- A publisher rename or a new contact email domain scores 25 until item 9 shows real data.
+- A publisher rename or a new contact email domain scores 25 until the comparison data says otherwise.
 
-## Next: show what changed
+## 1. Results people can believe
+
+| # | Item | Done when |
+| --- | --- | --- |
+| 1 | Built, waiting for Evan. Score several hundred popular extensions and mock the new rating | Evan approves the mock and the cutoffs |
+| 2 | Build the rating against other extensions, on reports and the Method page | Matches the mock; the data ships as a plain file |
+| 3 | Go through the odd results listed in `docs/plans/rating.md` and fix false alarms | Each fix has a test; point changes go to Evan as a short list |
+| 4 | Speed: get large extensions such as Grammarly and MetaMask under 3 seconds | Measured before and after |
+| 5 | Build harmless test packages that copy known attacks (Cyberhaven, QuickLens, ShadyPanda) | Each is flagged, or the miss is written down |
+| 6 | Proof page: how popular extensions and the recreated attacks score, with what the tool misses | Built from the same data, so it cannot drift |
+| 7 | Remove the leftover approve, review and deny code | No verdict in the report data; no visible change |
+| 8 | Show icons for extensions that ship an SVG icon, such as uBlock Origin | The icon shows, and an SVG cannot run code or load anything |
+
+## 2. See what changed
 
 The design is in `docs/plans/change-axis.md`, with a mock in `docs/mocks/change.html`.
 
-| # | Item | Done when | Needs |
-| --- | --- | --- | --- |
-| 1 | Done. Safety net: update Next.js past 16.4.4 and semver past 7.8.5 (both have known flaws), and run the checks on GitHub for every pull request | No known flaws in the shipped packages; checks run on a pull request | - |
-| 2 | Done. Plan rewritten for the library, without approvals or verdicts | The plan matches today's app | - |
-| 3 | Built, waiting for Evan. Mock the Change row on a report and the change line in the library, desktop and phone | Evan approves the mock | 2 |
-| 4 | Snapshot: each report carries the facts to compare later (permissions, sites, domains, libraries, publisher) | Tests in the plan pass; a snapshot stays under 8 KB | 2 |
-| 5 | Compare two snapshots and score the difference; show the rules on the Method page | The plan's example cases give the expected tiers | 4 |
-| 6 | Save the snapshot in the library, shrink saved icons, and fix the full-storage message | Old library files still open; about 1,000 extensions fit | 4 |
-| 7 | Fill in the Change row on reports | Matches the approved mock at desktop and 390px | 3, 5, 6 |
-| 8 | "Check for updates" in the library | Changed extensions rise to the top with what changed | 7 |
+| # | Item | Done when |
+| --- | --- | --- |
+| 9 | Snapshot: each report carries the facts to compare later | Tests in the plan pass; a snapshot stays under 8 KB |
+| 10 | Compare two snapshots and score the difference; show the rules on the Method page | The plan's example cases give the expected tiers |
+| 11 | Save the snapshot in the library, shrink saved icons, and fix the full-storage message | Old library files still open; about 1,000 extensions fit |
+| 12 | Fill in the Change row on reports | Matches the mock at desktop and 390px |
+| 13 | "Check for updates" in the library | Changed extensions rise to the top with what changed |
 
-## Then: make the results trustworthy
+## 3. In front of people
 
 | # | Item | Done when |
 | --- | --- | --- |
-| 9 | Score about 50 popular extensions and list the surprising results | A short report with the false alarms and suggested point changes. Evan decides the points |
-| 10 | Build harmless test packages that copy known attacks (Cyberhaven, QuickLens, ShadyPanda) | Each is flagged, or the miss is written on the Method page |
-| 11 | Show icons for extensions that ship an SVG icon (uBlock Origin has none today) | The icon shows, and an SVG cannot run code or load anything |
-| 12 | Remove the leftover approve, review and deny code | No verdict in the report data; no visible change |
-
-## Then: put it in front of people
-
-| # | Item | Done when |
-| --- | --- | --- |
-| 13 | First-visit pass: page title, link preview, error messages, slow and failed lookups | A new visitor can finish a check on a phone without help |
-| 14 | Limit repeated requests so one visitor cannot use up the free Vercel plan | Works without storing IP addresses with extension IDs |
-| 15 | Evan: ask three IT people to check an extension they use | Their notes are added here |
+| 14 | First-visit pass: page title, link preview, error messages, slow and failed lookups | A new visitor can finish a check on a phone without help |
+| 15 | Limit repeated requests so one visitor cannot use up the free Vercel plan | Works without storing IP addresses with extension IDs |
+| 16 | Evan: ask three IT people to check an extension they use | Their notes are added here |
 
 ## Later, not for nights
 
 Each needs Evan to say yes first.
 
+- Compare within a kind: password managers against password managers.
 - AI summary of whether an extension does what it claims. Costs money per check.
 - Sandbox that runs extensions in real Chrome. Needs hosting beyond Vercel Hobby.
 - Alerts while the page is closed. Needs the server to know what is in a library, which the product rules forbid.
@@ -60,15 +73,14 @@ Each needs Evan to say yes first.
 For every third night, or when nothing above can start. Pick one.
 
 - Security: known flaws in packages, unsafe handling of uploaded or downloaded files, anything that logs an ID.
-- Speed: time a check on large extensions (Grammarly has 42 MB of scripts) and fix the slowest part.
 - Stores: run `npm run test:live` and fix whatever a store changed.
 - Simplify one file that has grown hard to follow, with no change in behaviour.
 - Add tests where a bug could hide.
 
 ## How a night works
 
-Take the first item that can start, build it on its own branch, check it properly, and open one pull request with
-screenshots of anything visible. Update this file in the same pull request. End with a short summary and any question
+Take the first items that can start and belong together, build them on one branch, check the work properly, and open one
+pull request with screenshots of anything visible. Update this file in the same pull request. End with a short summary and any question
 for Evan. If two pull requests are already waiting for him, do upkeep checks and report instead of building more.
 
 Use judgement on the rest. The firm limits:
@@ -81,12 +93,13 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 
 ## Ideas from nights
 
-- Grammarly and MetaMask take 6 to 7 seconds to check on Evan's PC, against a middle time of 2 (20 extensions, 2026-12-21).
+None waiting.
 
 ## Log
 
-| Date | Item | Pull request | Result |
+| Date | Work | Pull request | Result |
 | --- | --- | --- | --- |
-| 2026-12-21 | 1 | `claude/safety-net` | No known flaws left, checks run on GitHub, shorter instruction files |
-| 2026-12-21 | 2, 3 | `claude/change-plan` | Plan rewritten and mock built. The mock needs Evan's yes before item 7 |
-| 2026-12-21 | - | `claude/reliable-lookups` | Chrome user counts, Wappalyzer and a false secret flag fixed; live test of 20 popular extensions |
+| 2026-12-21 | Safety net | `claude/safety-net` | No known flaws left, checks run on GitHub, shorter instruction files |
+| 2026-12-21 | Change plan | `claude/change-plan` | Plan rewritten and mock built. |
+| 2026-12-21 | Lookups | `claude/reliable-lookups` | Chrome user counts, Wappalyzer and a false secret flag fixed; live test of 20 popular extensions |
+| 2026-12-21 | Rating | `claude/peer-rating` | 610 popular extensions scored, rating mocked in two versions, roadmap reordered |
