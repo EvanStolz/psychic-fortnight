@@ -5,37 +5,49 @@ import type { Store } from './types';
 export interface Target {
   store: Store;
   id: string;
+  /** True for a bare ID, which does not say whether it is from Chrome or Edge. */
+  assumed?: true;
 }
 
 const CRX_ID = /^[a-p]{32}$/;
 /** Firefox add-on IDs are an email-like string or a braced GUID. */
 const GECKO_ID = /^(\{[0-9a-f-]{36}\}|[^\s@/]+@[^\s@/]+)$/i;
-const AMO_SLUG = /^[\w.~-]{1,200}$/;
+/** Firefox allows names in any script. */
+const AMO_SLUG = /^[\p{L}\p{M}\p{N}_.~-]{1,200}$/u;
+/** What the browsers' own extension pages show in the address bar. */
+const BROWSER_PAGE = /^(chrome|edge|chrome-extension|extension):\/\/\S*?([a-p]{32})(?![a-z])/i;
 
 export class InputError extends Error {}
 
+const NOT_A_LINK = "That is not a store link or an extension ID. Names do not work here, so copy the link from the extension's store page.";
+
 /**
- * A bare 32-letter ID is assumed to be Chrome, since Edge IDs differ; prefix with `edge:` to check Edge.
+ * A bare 32-letter ID is assumed to be Chrome, and the server tries Edge when Chrome does not have it.
  * Firefox add-ons need a link, an add-on ID, or `firefox:<slug>`.
  */
 export function parseTarget(raw: string): Target {
-  const input = raw.trim();
+  // Sharing from a phone often puts the extension's name in front of its link.
+  const input = (/https?:\/\/\S+/i.exec(raw)?.[0] ?? raw).trim();
   if (!input) throw new InputError('Paste a store link or an extension ID.');
 
-  const prefixed = /^(chrome|edge|firefox):(.+)$/i.exec(input);
+  const page = BROWSER_PAGE.exec(input);
+  if (page?.[2]) return page[1]?.toLowerCase() === 'edge' ? { store: 'edge', id: page[2] } : { store: 'chrome', id: page[2], assumed: true };
+  const prefixed = /^(chrome|edge|firefox):(?!\/\/)(.+)$/i.exec(input);
   if (prefixed?.[1] && prefixed[2]) return checked(prefixed[1].toLowerCase() as Store, prefixed[2].trim());
 
-  if (CRX_ID.test(input)) return { store: 'chrome', id: input };
+  if (CRX_ID.test(input)) return { store: 'chrome', id: input, assumed: true };
   if (GECKO_ID.test(input)) return { store: 'firefox', id: input };
 
-  let url: URL;
+  let host: string;
+  let parts: string[];
   try {
-    url = new URL(/^https?:\/\//i.test(input) ? input : `https://${input}`);
+    const url = new URL(/^https?:\/\//i.test(input) ? input : `https://${input}`);
+    host = url.hostname.toLowerCase();
+    parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
   } catch {
-    throw new InputError('That is not a store link or an extension ID.');
+    throw new InputError(NOT_A_LINK);
   }
-  const host = url.hostname.toLowerCase();
-  const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  if (!host.includes('.')) throw new InputError(NOT_A_LINK);
 
   if (host === 'chromewebstore.google.com' || host === 'chrome.google.com') {
     const id = parts.find((p) => CRX_ID.test(p));
@@ -48,9 +60,9 @@ export function parseTarget(raw: string): Target {
     const slug = at >= 0 ? parts[at + 1] : undefined;
     if (slug) return checked('firefox', slug);
   } else {
-    throw new InputError('Only Chrome Web Store, Edge Add-ons and Firefox Add-ons links are supported.');
+    throw new InputError('Only links from the Chrome Web Store, Edge Add-ons and Firefox Add-ons work here.');
   }
-  throw new InputError('That store link has no extension in it.');
+  throw new InputError("That link is not an extension's own page. Open the extension in the store and copy the link from there.");
 }
 
 function checked(store: Store, id: string): Target {

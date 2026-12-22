@@ -24,12 +24,12 @@ Every change keeps these true. `npm run test:live` checks the first.
 - Results are rated against other popular extensions, with reach kept apart from warning signs.
 - The library checks for new versions on a button, not by itself.
 - A publisher rename or a new contact email domain scores 25 until the comparison data says otherwise.
+- A new domain in the code scores 5.
 
 ## 1. Results people can believe
 
-| # | Item | Done when |
-| --- | --- | --- |
-| 4 | Speed: the very largest extensions, such as Sider, still take well over 3 seconds | Measured before and after |
+Done, except that a few of the very largest extensions still take more than 3 seconds to read: 4 of the 75 slowest and
+most varied ones, with Sider the worst at about 7. Reading less of their code would mean checking less of it.
 
 ## 2. See what changed
 
@@ -39,8 +39,7 @@ Done. The design is in `docs/plans/change-axis.md`.
 
 | # | Item | Done when |
 | --- | --- | --- |
-| 10 | First-visit pass: page title, link preview, error messages, slow and failed lookups | A new visitor can finish a check on a phone without help |
-| 11 | Limit repeated requests so one visitor cannot use up the free Vercel plan | Works without storing IP addresses with extension IDs |
+| 11 | Evan: turn on a request limit in Vercel, so one visitor cannot use up the free plan. Firewall, new rule, path starts with `/api/`, 120 requests a minute per IP | The rule is published. The library already waits and carries on when it reaches a limit |
 | 12 | Evan: ask three IT people to check an extension they use | Their notes are added here |
 
 ## Later, not for nights
@@ -80,6 +79,8 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 
 - Libraries saved before version 3 have no details to compare with, and each entry has to be saved again by hand. One
   button for all of them would help anyone moving from 1.0.
+- The code rules miss indirect eval, `(0,eval)(code)`, which Sider and MetaMask use. Catching it changes scores, so it is
+  Evan's call.
 
 ## Log
 
@@ -92,3 +93,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-21 | Reach | `claude/reach-rating` | New rating built, false alarms fixed, checks faster, three known attacks recreated |
 | 2026-12-21 | Point changes | `claude/point-changes` | Two point changes, popular extensions scored again, proof page mocked, versions can be compared (nothing visible yet) |
 | 2026-12-21 | Proof and change | `claude/proof-and-change` | Proof page built, library checks for updates and shows what changed, saved icons shrunk |
+| 2026-12-22 | Speed and first visit | `claude/speed-and-first-visit` | Large extensions read about a third faster with the same results, checks explain themselves, an endless loop on some Edge extensions fixed |

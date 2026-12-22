@@ -12,17 +12,24 @@ export const LIMITS = {
   fileBytes: 128 * 1024 * 1024,
 };
 
+/** Types no check reads. Source maps alone can be most of a package. */
+const NEVER_READ = /\.(map|css|scss|tsx?|woff2?|ttf|otf|eot|mp4|webm|mp3|ogg|wav|m4a)$/i;
+
 export interface Unpacked {
   files: Map<string, Uint8Array>;
+  /** Files left packed because no check reads their type. */
+  skipped: Set<string>;
   /** Entries skipped because their path tried to leave the package. */
   unsafePaths: string[];
   bytes: number;
 }
 
-export function unpack(archive: Uint8Array, limits = LIMITS): Unpacked {
+/** Files of a type no check reads stay packed, unless `named` lists them. */
+export function unpack(archive: Uint8Array, limits = LIMITS, named?: Set<string>): Unpacked {
   let count = 0;
   let total = 0;
   const unsafePaths: string[] = [];
+  const skipped = new Set<string>();
   let entries: Record<string, Uint8Array>;
   try {
     entries = unzipSync(archive, {
@@ -36,7 +43,11 @@ export function unpack(archive: Uint8Array, limits = LIMITS): Unpacked {
           unsafePaths.push(file.name);
           return false;
         }
-        return true;
+        const path = file.name.replace(/\\/g, '/');
+        if (named) return named.has(path);
+        if (!NEVER_READ.test(path)) return true;
+        skipped.add(path);
+        return false;
       },
     });
   } catch (e) {
@@ -49,7 +60,7 @@ export function unpack(archive: Uint8Array, limits = LIMITS): Unpacked {
     files.set(name.replace(/\\/g, '/'), data);
     bytes += data.length;
   }
-  return { files, unsafePaths, bytes };
+  return { files, skipped, unsafePaths, bytes };
 }
 
 export function isSafePath(name: string): boolean {

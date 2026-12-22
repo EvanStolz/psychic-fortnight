@@ -19,18 +19,26 @@ export interface Fetched {
 const TIMEOUT_MS = 25_000;
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36';
 
+/** One dropped connection should not fail a whole check, so that gets a second try. Refusals and timeouts do not. */
 export async function fetchLimited(url: string, maxBytes: number, init: RequestInit = {}): Promise<Fetched> {
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      ...init,
-      cache: 'no-store',
-      headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'en-US,en;q=0.9', ...init.headers },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch (e) {
-    throw new FetchError(e instanceof Error && e.name === 'TimeoutError' ? 'The store took too long to answer.' : 'The store could not be reached.');
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  for (let last = false; ; last = true) {
+    try {
+      return await fetchOnce(url, maxBytes, { ...init, signal });
+    } catch (e) {
+      if (e instanceof FetchError) throw e;
+      if (signal.aborted) throw new FetchError('The store took too long to answer.');
+      if (last) throw new FetchError('The store could not be reached.');
+    }
   }
+}
+
+async function fetchOnce(url: string, maxBytes: number, init: RequestInit): Promise<Fetched> {
+  const res = await fetch(url, {
+    ...init,
+    cache: 'no-store',
+    headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'en-US,en;q=0.9', ...init.headers },
+  });
   const declared = Number(res.headers.get('content-length'));
   if (declared > maxBytes) {
     await res.body?.cancel();

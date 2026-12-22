@@ -7,7 +7,7 @@ import { CHANGE_RULES, CODE_RULES, HARD_FAILS, LIBRARY_POINTS, PERMISSION_POINTS
 import { RULES_VERSION } from '@/lib/engine/types';
 import { day } from '@/lib/ui/format';
 
-export const metadata: Metadata = { title: 'Method · CRX Sniffer' };
+export const metadata: Metadata = { title: 'Method' };
 
 type Row = [points: string, text: string];
 

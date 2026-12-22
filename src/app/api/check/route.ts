@@ -2,8 +2,9 @@
 
 import type { NextRequest } from 'next/server';
 import { InputError, parseTarget } from '@/lib/engine/input';
-import { analysisPath, CACHE_SHORT, failure, fromError, redirect } from '@/lib/server/http';
-import { currentRelease } from '@/lib/server/stores';
+import type { Store } from '@/lib/engine/types';
+import { analysisPath, CACHE_SHORT, failure, fromError, gone, redirect } from '@/lib/server/http';
+import { currentRelease, STORE_TITLE } from '@/lib/server/stores';
 
 export async function GET(request: NextRequest): Promise<Response> {
   const q = request.nextUrl.searchParams.get('q') ?? '';
@@ -15,9 +16,13 @@ export async function GET(request: NextRequest): Promise<Response> {
     throw e;
   }
   try {
-    const lookup = await currentRelease(target.store, target.id);
-    if (lookup.status === 'gone') return failure('This extension is not in the store. If you have the file, upload it instead.', 404, CACHE_SHORT);
-    return redirect(analysisPath(target.store, lookup.release.id, lookup.release.version));
+    // Chrome and Edge IDs look the same, so a bare one that Chrome does not have may be Edge's.
+    const stores: Store[] = target.assumed ? ['chrome', 'edge'] : [target.store];
+    for (const store of stores) {
+      const lookup = await currentRelease(store, target.id);
+      if (lookup.status === 'ok') return redirect(analysisPath(store, lookup.release.id, lookup.release.version));
+    }
+    return gone(stores.map((s) => STORE_TITLE[s]).join(' or '));
   } catch (e) {
     return fromError(e);
   }

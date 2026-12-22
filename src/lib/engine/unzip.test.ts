@@ -18,6 +18,14 @@ describe('unpack', () => {
     expect(out.unsafePaths).toEqual(['../evil.js']);
   });
 
+  it('leaves types no check reads packed, unless they are named', () => {
+    const z = zipSync({ 'a.js': strToU8('1'), 'a.js.map': strToU8('{}'), 'font.woff2': strToU8('x') });
+    const out = unpack(z);
+    expect([...out.files.keys()]).toEqual(['a.js']);
+    expect([...out.skipped]).toEqual(['a.js.map', 'font.woff2']);
+    expect([...unpack(z, undefined, new Set(['a.js.map'])).files.keys()]).toEqual(['a.js.map']);
+  });
+
   it('stops at the file count limit', () => {
     const z = zipSync({ a: strToU8('1'), b: strToU8('2'), c: strToU8('3') });
     expect(() => unpack(z, { files: 2, bytes: 1e9, fileBytes: 1e9 })).toThrow(PackageError);

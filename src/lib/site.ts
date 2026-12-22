@@ -1,0 +1,5 @@
+// The words that describe the site, on the page, in search results and in link previews.
+
+export const SITE = 'CRX Sniffer';
+export const TAGLINE = 'Check a browser extension';
+export const PITCH = 'See what it can reach, what its code does and what changed since you last looked.';

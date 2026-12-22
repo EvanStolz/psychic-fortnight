@@ -65,6 +65,8 @@ h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-lef
 .lab { margin: 0; white-space: pre; line-height: 1; letter-spacing: 0; color: var(--text); font-family: Consolas, "DejaVu Sans Mono", Menlo, ui-monospace, monospace; }
 
 /* Controls */
+.intro { margin-bottom: 20px; }
+.intro p { margin: 6px 0 0; color: var(--muted); }
 .search { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
 .sbox { flex: 1 1 420px; min-width: 0; display: flex; }
 .sniff { display: grid; flex: none; align-items: end; }
@@ -246,6 +248,8 @@ button.lib .nm, button.lib .why { display: block; }
   .head .tabs { display: none; }
   .wrap { padding: 32px 16px 88px; }
   h1 { font-size: 20px; }
+  /* An iPhone zooms the page when a smaller box is tapped. */
+  .input { font-size: 16px; }
   .top h1 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .top { grid-template-columns: 40px minmax(0, 1fr); gap: 8px 12px; margin-top: 28px; }
   .logo { width: 40px; height: 40px; }

@@ -12,10 +12,23 @@ describe('parseTarget', () => {
   });
 
   it('reads bare and prefixed IDs', () => {
-    expect(parseTarget(` ${ID} `)).toEqual({ store: 'chrome', id: ID });
+    expect(parseTarget(` ${ID} `)).toEqual({ store: 'chrome', id: ID, assumed: true });
     expect(parseTarget(`edge:${ID}`)).toEqual({ store: 'edge', id: ID });
     expect(parseTarget('addon@darkreader.org')).toEqual({ store: 'firefox', id: 'addon@darkreader.org' });
     expect(parseTarget('firefox:ublock-origin')).toEqual({ store: 'firefox', id: 'ublock-origin' });
+  });
+
+  it('reads what a phone or a browser puts on the clipboard', () => {
+    expect(parseTarget(`Dark Reader\nhttps://chromewebstore.google.com/detail/dark-reader/${ID}?utm_source=share`)).toEqual({ store: 'chrome', id: ID });
+    expect(parseTarget(`chrome://extensions/?id=${ID}`)).toEqual({ store: 'chrome', id: ID, assumed: true });
+    expect(parseTarget(`chrome-extension://${ID}/popup.html`)).toEqual({ store: 'chrome', id: ID, assumed: true });
+    expect(parseTarget(`edge://extensions/?id=${ID}`)).toEqual({ store: 'edge', id: ID });
+    expect(parseTarget('https://addons.mozilla.org/ru/firefox/addon/%D1%82%D0%B5%D1%81%D1%82/')).toEqual({ store: 'firefox', id: 'тест' });
+  });
+
+  it.each(['dark reader', 'grammarly', 'chrome://extensions', 'https://addons.mozilla.org/addon/%zz/'])('explains what to paste instead of %s', (typed) => {
+    expect(() => parseTarget(typed)).toThrow(InputError);
+    expect(() => parseTarget(typed)).toThrow(/copy the link/);
   });
 
   it('rejects other sites and malformed IDs', () => {
