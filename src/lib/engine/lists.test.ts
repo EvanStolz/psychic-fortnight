@@ -9,10 +9,10 @@ const CSV =
   'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,Shady,In store but Suspicious,Store Monitoring,2026-01-02,false,Google Chrome,1,\n' +
   'cccccccccccccccccccccccccccccccc,Gone,Policy Violation,Store Monitoring,2026-03-04,false,Google Chrome,1,\n';
 
-function check(id: string | null, sha?: string) {
+function check(id: string | null, sha?: string, inStore = false) {
   const reputation = new Tally();
   const hardFails: HardFail[] = [];
-  checkLists(parseMalExt(CSV), id, sha ?? null, reputation, hardFails);
+  checkLists(parseMalExt(CSV), id, sha ?? null, inStore, reputation, hardFails);
   return { reputation: reputation.findings(), hardFails };
 }
 
@@ -30,6 +30,12 @@ describe('MalExt list', () => {
     ]);
     expect(check('cccccccccccccccccccccccccccccccc').reputation[0]).toMatchObject({ points: 60, label: 'Once removed from the store' });
     expect(check('dddddddddddddddddddddddddddddddd')).toEqual({ reputation: [], hardFails: [] });
+  });
+
+  it('scores a removed extension less once its store shows it again', () => {
+    expect(check('cccccccccccccccccccccccccccccccc', undefined, true).reputation[0]).toMatchObject({ points: 20, label: 'Once removed, now back in the store' });
+    expect(check('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', undefined, true).reputation[0]).toMatchObject({ points: 40 });
+    expect(check('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', undefined, true).hardFails).toHaveLength(1);
   });
 
   it('rejects a file without the expected columns', () => {

@@ -109,13 +109,14 @@ export const REACH_RULES = {
   mv2: { points: 5, label: 'Manifest V2' },
 };
 
-/** Host patterns on this many distinct sites count as "many sites". */
+/** This many distinct sites count as "many sites", for host patterns and for stripped headers. */
 export const MANY_SITES = 5;
 
 export const CODE_RULES = {
   obfuscated: { points: 20, label: 'Obfuscated code' },
   builtCode: { points: 15, label: 'Code built from data' },
   disablesExtensions: { points: 15, label: 'Turns off extensions' },
+  stripsSome: { points: 15, label: 'Strips headers on a few pages' },
   remoteScriptsCsp: { points: 15, label: 'Allows remote scripts' },
   setsProxy: { points: 10, label: 'Sets the proxy' },
   readsAllCookies: { points: 10, label: 'Reads all cookies' },
@@ -128,14 +129,30 @@ export const CODE_RULES = {
 export const LIBRARY_POINTS: Record<string, number> = { medium: 5, high: 10, critical: 15 };
 
 export const REPUTATION_RULES = {
-  /** The list keeps extensions that came back, so a listed one can be in the store today. */
+  /** The store has it gone, or could not be asked. */
   removed: { points: 60, label: 'Once removed from the store' },
   suspicious: { points: 40, label: 'Listed suspicious' },
   gone: { points: 30, label: 'Gone from the store' },
+  /** The list keeps extensions that came back, so a listed one can be in the store today. */
+  returned: { points: 20, label: 'Once removed, now back in the store' },
   noPrivacyPolicy: { points: 10, label: 'No privacy policy' },
   notTrader: { points: 5, label: 'Not a trader' },
   freeEmail: { points: 5, label: 'Free email' },
   noWebsite: { points: 5, label: 'No website' },
+};
+
+/** Compared with the version saved in the library. New findings also score their own points. */
+export const CHANGE_RULES = {
+  hardFail: { points: 50, label: 'New hard fail' },
+  publisherRenamed: { points: 25, label: 'Publisher renamed' },
+  emailMoved: { points: 25, label: 'Contact email moved' },
+  codeAfterPublisher: { points: 25, label: 'New code after publisher change' },
+  websiteMoved: { points: 15, label: 'Website moved' },
+  newDomains: { points: 5, label: 'New domains' },
+  newSites: { points: 5, label: 'New sites' },
+  codeGrew: { points: 5, label: 'Code grew by half' },
+  renamed: { points: 5, label: 'Extension renamed' },
+  policyMoved: { points: 5, label: 'Privacy policy moved' },
 };
 
 export const HARD_FAILS = {

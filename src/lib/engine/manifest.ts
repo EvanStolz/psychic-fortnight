@@ -33,6 +33,8 @@ export interface ManifestResult {
   unknown: string[];
   /** Files holding declarativeNetRequest rules, to check for header stripping. */
   ruleFiles: string[];
+  /** What the manifest asks for, with hosts as names and `*` for every site. */
+  asks: { permissions: string[]; optional: string[]; hosts: string[]; optionalHosts: string[] };
 }
 
 export class ManifestError extends Error {}
@@ -156,6 +158,12 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
     hardFails,
     unknown,
     ruleFiles,
+    asks: {
+      permissions: required.filter((p) => !isHostPattern(p)),
+      optional: optional.filter((p) => !isHostPattern(p)),
+      hosts: hostNames(hosts),
+      optionalHosts: hostNames(optionalHosts),
+    },
   };
 }
 
@@ -179,6 +187,10 @@ function half(points: number): number {
 
 export function isHostPattern(p: string): boolean {
   return p === '<all_urls>' || p.includes('://');
+}
+
+function hostNames(patterns: string[]): string[] {
+  return hostReach(patterns).all ? ['*'] : patterns.flatMap((p) => /^[a-z*-]+:\/\/(?:\*\.)?([^/]+)/i.exec(p)?.[1]?.toLowerCase() ?? []);
 }
 
 /** How far a set of match patterns reaches: everywhere, or how many distinct hosts. */

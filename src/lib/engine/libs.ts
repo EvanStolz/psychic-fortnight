@@ -91,8 +91,8 @@ export interface LibraryHit {
   vulnerabilities: Vulnerability[];
 }
 
-/** Every bundled library copy whose version has a known flaw of medium severity or worse. */
-export function findLibraries(files: Map<string, Uint8Array>, db: LibraryDb): LibraryHit[] {
+/** Every bundled library copy whose version has a known flaw of medium severity or worse. `seen` collects them all. */
+export function findLibraries(files: Map<string, Uint8Array>, db: LibraryDb, seen?: Set<string>): LibraryHit[] {
   const hits: LibraryHit[] = [];
   const grams = new Grams();
   for (const [path, bytes] of files) {
@@ -104,6 +104,7 @@ export function findLibraries(files: Map<string, Uint8Array>, db: LibraryDb): Li
     for (const lib of db) {
       const version = firstMatch(lib.filename, base) ?? (source === null ? null : firstMatch(lib.filecontent.filter((p) => p.needs === null || grams.mayContain(p.needs)).map((p) => p.re), source));
       if (!version) continue;
+      seen?.add(`${lib.name}@${version}`);
       const vulnerabilities = lib.vulnerabilities.filter((v) => affects(v, version));
       const worst = vulnerabilities.reduce((w, v) => (rank(v.severity) > rank(w) ? v.severity : w), 'none');
       if (!LIBRARY_POINTS[worst]) continue;

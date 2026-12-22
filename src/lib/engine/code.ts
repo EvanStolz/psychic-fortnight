@@ -2,10 +2,13 @@
 
 import type { AnyNode, Expression, Node, ObjectExpression, Options, SpreadElement, Super } from 'acorn';
 import { Parser } from 'acorn';
+import { addDomains } from './domains';
 import { Tally } from './findings';
+import type { Condition } from './headers';
+import { limitedTo, OWN_PAGES } from './headers';
 import { isObject, parseLooseJson } from './manifest';
 import { needsParsing } from './prefilter';
-import { CODE_RULES, HARD_FAILS } from './rules';
+import { CODE_RULES, HARD_FAILS, MANY_SITES } from './rules';
 import type { HardFail } from './types';
 import { text } from './unzip';
 
@@ -20,9 +23,11 @@ export interface CodeResult {
   scripts: number;
   /** Scripts that could not be parsed or were too large. */
   unreadable: string[];
+  /** Domains the scripts name. */
+  domains: Set<string>;
 }
 
-const SCRIPT = /\.(m|c)?js$/i;
+export const SCRIPT = /\.(m|c)?js$/i;
 const NETWORK = new Set(['fetch', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'EventSource']);
 const SECURITY_HEADERS = /^(content-security-policy|x-frame-options)$/i;
 const REMOTE_URL = /^(https?:)?\/\//i;
@@ -44,6 +49,8 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
   const unreadable: string[] = [];
   let scripts = 0;
   const imports: RemoteImport[] = [];
+  const removals: Removal[] = [];
+  const domains = new Set<string>();
 
   for (const [path, bytes] of files) {
     if (/\.wasm$/i.test(path)) code.add('binary', CODE_RULES.binaryCode.points, CODE_RULES.binaryCode.label, path);
@@ -54,9 +61,10 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
       continue;
     }
     const source = text(bytes);
+    addDomains(source, domains);
     if (!needsParsing(source)) continue;
     const nodes = parseScript(source);
-    if (nodes) scanScript(path, source, nodes, code, hardFails, imports);
+    if (nodes) scanScript(path, source, nodes, code, hardFails, imports, removals);
     // JSON saved as .js is a syntax error in a browser too, so it can only be read as data.
     else if (!isJson(source)) unreadable.push(path);
   }
@@ -68,10 +76,28 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
 
   for (const path of ruleFiles) {
     const raw = files.get(path);
-    if (raw) scanRuleFile(path, text(raw), hardFails);
+    if (raw) scanRuleFile(path, text(raw), removals);
   }
+  scoreRemovals(removals, code, hardFails);
 
-  return { code, hardFails: dedupe(hardFails), scripts, unreadable };
+  return { code, hardFails: dedupe(hardFails), scripts, unreadable, domains };
+}
+
+/** One place that removes a page security header. */
+interface Removal {
+  header: string;
+  where: string;
+  /** From `limitedTo`: null when it covers every site or cannot be read. */
+  sites: string[] | null;
+}
+
+/** A hard fail on every site or on many of them, and points when it stays on a few. */
+function scoreRemovals(removals: Removal[], code: Tally, hardFails: HardFail[]): void {
+  const everywhere = removals.find((r) => r.sites === null);
+  const sites = new Set(removals.flatMap((r) => r.sites ?? []));
+  if (everywhere) hardFails.push({ rule: 'strips-headers', label: HARD_FAILS.stripsHeaders, detail: `Removes ${everywhere.header} ${everywhere.where}.` });
+  else if (sites.size >= MANY_SITES) hardFails.push({ rule: 'strips-headers', label: HARD_FAILS.stripsHeaders, detail: `Removes them on ${sites.size} sites.` });
+  else for (const { header, where, sites: on } of removals) code.add('strips-some', CODE_RULES.stripsSome.points, CODE_RULES.stripsSome.label, `${header} on ${on?.join(', ') || 'chosen tabs'} ${where}`);
 }
 
 interface RemoteImport {
@@ -147,10 +173,12 @@ function parseScript(source: string): AnyNode[] | null {
   return null;
 }
 
-function scanScript(path: string, source: string, nodes: AnyNode[], code: Tally, hardFails: HardFail[], imports: RemoteImport[]): void {
+function scanScript(path: string, source: string, nodes: AnyNode[], code: Tally, hardFails: HardFail[], imports: RemoteImport[], removals: Removal[]): void {
   const at = (node: Node): string => `${path}:${lineOf(source, node.start)}`;
   let obfuscatedNames = 0;
   let network = false;
+  const removed: { node: Node; header: string }[] = [];
+  const rules: { node: Node; sites: string[] }[] = [];
   const createsScript = /createElement\(\s*["'`]script["'`]\s*\)/.test(source);
 
   const countName = (name: string): void => {
@@ -198,9 +226,11 @@ function scanScript(path: string, source: string, nodes: AnyNode[], code: Tally,
       case 'ObjectExpression': {
         const header = property(node, 'header');
         const operation = property(node, 'operation');
-        if (header && operation && SECURITY_HEADERS.test(staticString(header) ?? '') && staticString(operation) === 'remove') {
-          hardFails.push({ rule: 'strips-headers', label: HARD_FAILS.stripsHeaders, detail: `Removes ${staticString(header)} at ${at(node)}.` });
-        }
+        const name = header && staticString(header);
+        if (name && operation && SECURITY_HEADERS.test(name) && staticString(operation) === 'remove') removed.push({ node, header: name });
+        const condition = property(node, 'condition');
+        const sites = condition?.type === 'ObjectExpression' && property(node, 'action') ? limitedTo(readCondition(condition, source)) : null;
+        if (sites) rules.push({ node, sites });
         break;
       }
       case 'Identifier':
@@ -217,6 +247,11 @@ function scanScript(path: string, source: string, nodes: AnyNode[], code: Tally,
     }
   }
 
+  for (const { node, header } of removed) {
+    const rule = rules.find((r) => r.node.start <= node.start && node.end <= r.node.end);
+    removals.push({ header, where: `at ${at(node)}`, sites: rule?.sites ?? null });
+  }
+
   if (obfuscatedNames >= OBFUSCATED_NAMES) {
     code.add('obfuscated', CODE_RULES.obfuscated.points, CODE_RULES.obfuscated.label, path);
     if (network) hardFails.push({ rule: 'obfuscated-network', label: HARD_FAILS.obfuscatedNetwork, detail: `${path} hides its code and talks to the network.` });
@@ -224,7 +259,7 @@ function scanScript(path: string, source: string, nodes: AnyNode[], code: Tally,
 }
 
 /** declarativeNetRequest rule files that remove page security headers. */
-function scanRuleFile(path: string, source: string, hardFails: HardFail[]): void {
+function scanRuleFile(path: string, source: string, removals: Removal[]): void {
   let rules;
   try {
     rules = parseLooseJson(source);
@@ -238,10 +273,47 @@ function scanRuleFile(path: string, source: string, hardFails: HardFail[]): void
     if (!Array.isArray(headers)) continue;
     for (const h of headers) {
       if (isObject(h) && typeof h.header === 'string' && SECURITY_HEADERS.test(h.header) && h.operation === 'remove') {
-        hardFails.push({ rule: 'strips-headers', label: HARD_FAILS.stripsHeaders, detail: `Removes ${h.header} in ${path}.` });
+        removals.push({ header: h.header, where: `in ${path}`, sites: isObject(rule.condition) ? limitedTo(conditionFrom(rule.condition)) : null });
       }
     }
   }
+}
+
+const DOMAIN_LISTS = ['requestDomains', 'initiatorDomains', 'domains'];
+
+function conditionFrom(c: Record<string, unknown>): Condition {
+  const string = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+  return {
+    tabs: Array.isArray(c.tabIds) && c.tabIds.length > 0,
+    domains: DOMAIN_LISTS.map((k) => (Array.isArray(c[k]) ? c[k].map(string) : null)),
+    urlFilter: string(c.urlFilter),
+    regexFilter: string(c.regexFilter),
+  };
+}
+
+function readCondition(c: ObjectExpression, source: string): Condition {
+  const tabs = property(c, 'tabIds');
+  const string = (key: string): string | null => {
+    const value = property(c, key);
+    return value && (staticString(value) ?? constant(value, source));
+  };
+  return {
+    tabs: tabs !== null && !(tabs.type === 'ArrayExpression' && tabs.elements.length === 0),
+    domains: DOMAIN_LISTS.map((k) => {
+      const list = property(c, k);
+      if (list?.type !== 'ArrayExpression' || list.elements.some((e) => !e || e.type === 'SpreadElement')) return null;
+      return list.elements.map((e) => (e && e.type !== 'SpreadElement' && chain(e).endsWith('runtime.id') ? OWN_PAGES : e && staticString(e)));
+    }),
+    urlFilter: string('urlFilter'),
+    regexFilter: string('regexFilter'),
+  };
+}
+
+/** The text of a constant set once in the same file. Short names are skipped, since minified code reuses them. */
+function constant(node: Expression, source: string): string | null {
+  if (node.type !== 'Identifier' || !/^\w{6,}$/.test(node.name)) return null;
+  const set = [...source.matchAll(new RegExp(`\\b${node.name}\\s*=(?![=>])\\s*(?:(["'])([^"'\\\\\\n]*)\\1)?`, 'g'))];
+  return set.length === 1 ? (set[0]?.[2] ?? null) : null;
 }
 
 /** `chrome.cookies.getAll({})` or with only a store ID reads every cookie in the browser. */

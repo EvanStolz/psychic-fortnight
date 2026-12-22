@@ -1,6 +1,8 @@
 // Shared result schema. The server returns it as JSON and the UI renders it, so it holds plain data only.
 
-export const RULES_VERSION = 2;
+import type { Snapshot } from './snapshot';
+
+export const RULES_VERSION = 3;
 
 export type Store = 'chrome' | 'edge' | 'firefox';
 export type Tier = 'low' | 'medium' | 'high' | 'critical';
@@ -91,5 +93,7 @@ export interface Report {
   hardFails: HardFail[];
   axes: Record<AxisName, Axis>;
   listing: Listing | null;
+  /** What a later version is compared with. Null when the package could not be read. */
+  snapshot: Snapshot | null;
   analysedAt: string;
 }

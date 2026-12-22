@@ -29,9 +29,7 @@ Every change keeps these true. `npm run test:live` checks the first.
 
 | # | Item | Done when |
 | --- | --- | --- |
-| 1 | Built. Rating against other extensions, false alarms, speed, recreated attacks, SVG icons, no approve or deny code | Evan merges it |
-| 2 | Point changes in `docs/plans/rating.md` | Evan decides; then the popular extensions are scored again |
-| 3 | Proof page: how popular extensions and the recreated attacks score, with what the tool misses | Built from the same data, so it cannot drift |
+| 3 | Proof page: how popular extensions and the recreated attacks score, with what the tool misses. Mock in `docs/mocks/proof.html` | Evan approves the mock; then it is built from the same data, so it cannot drift |
 | 4 | Speed: the very largest extensions, such as Sider, still take well over 3 seconds | Measured before and after |
 
 ## 2. See what changed
@@ -40,10 +38,8 @@ The design is in `docs/plans/change-axis.md`, with a mock in `docs/mocks/change.
 
 | # | Item | Done when |
 | --- | --- | --- |
-| 5 | Snapshot: each report carries the facts to compare later | Tests in the plan pass; a snapshot stays under 8 KB |
-| 6 | Compare two snapshots and score the difference; show the rules on the Method page | The plan's example cases give the expected tiers |
 | 7 | Save the snapshot in the library, shrink saved icons, and fix the full-storage message | Old library files still open; about 1,000 extensions fit |
-| 8 | Fill in the Change row on reports | Matches the mock at desktop and 390px |
+| 8 | Fill in the Change row on reports, and show its rules on the Method page | Matches the mock at desktop and 390px |
 | 9 | "Check for updates" in the library | Changed extensions rise to the top with what changed |
 
 ## 3. In front of people
@@ -100,3 +96,4 @@ None waiting.
 | 2026-12-21 | Lookups | `claude/reliable-lookups` | Chrome user counts, Wappalyzer and a false secret flag fixed; live test of 20 popular extensions |
 | 2026-12-21 | Rating | `claude/peer-rating` | 610 popular extensions scored, rating mocked in two versions, roadmap reordered |
 | 2026-12-21 | Reach | `claude/reach-rating` | New rating built, false alarms fixed, checks faster, three known attacks recreated |
+| 2026-12-21 | Point changes | `claude/point-changes` | Two point changes, popular extensions scored again, proof page mocked, versions can be compared (nothing visible yet) |

@@ -1,6 +1,6 @@
 # Rating against other extensions
 
-Status: built with reach apart from warning signs, which Evan picked on 2026-12-21. The point changes below wait for him.
+Status: built with reach apart from warning signs, which Evan picked on 2026-12-21. He approved the point changes below the same day.
 
 Mock: `docs/mocks/rating.html`, with six real reports in two versions.
 
@@ -52,13 +52,19 @@ Scoring all 610 again gave the same points for 608. The other two are Teleparty 
   over 3 seconds fell from 43 to 13, with four running at once. Scripts with none of the words a rule looks for are no
   longer parsed. The very largest, such as Sider with 59 MB of script, are still slow.
 
-## Point changes for Evan to decide
+## Point changes Evan approved on 2026-12-21
 
-1. **Header stripping on a few pages: 15 points instead of a hard fail.** 15 popular extensions get this hard fail. In
-   11 the code limits it to one tab, one site or the extension's own pages (AIPRM, Sider, Ghostery, both Pie
-   extensions). The hard fail would stay when it covers every site, as in QuickLens.
-2. **Once removed, now back in the store: 20 points instead of 60.** Six popular extensions, which would go from Critical
-   to Medium or High.
+1. **Stripped headers on a few pages: 15 points instead of a hard fail.** A rule counts as limited only when it is tied
+   to certain tabs, named sites or the extension's own pages. It stays a hard fail when it covers every site, five or
+   more named sites, or cannot be read.
+2. **Once removed, now back in the store: 20 points instead of 60.** Only when the store shows a listing for that ID.
+
+Scoring all 610 again: 594 gave the same points, and the 16 that moved are the ones these two rules are about.
+
+- Header rule: 12 extensions lose the hard fail (SBlock too, limited to LinkedIn). Tampermonkey, FetchV and Responsive
+  Viewer keep it. With the 15 points, Sider and RSS Feed Reader go from Code High to Critical.
+- Removal rule: 6 extensions go from Critical to High, or Medium for Sider.
+- Hard fails among popular extensions: 8 of 610, down from 20.
 
 Looked at and not recommended: fewer points for "Code built from data" on Manifest V3, where Chrome blocks most of it. It
 would move 136 extensions down a tier, but an attack like ShadyPanda would then show as Low.

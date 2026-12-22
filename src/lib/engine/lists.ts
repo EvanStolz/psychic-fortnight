@@ -62,9 +62,13 @@ function isHostile(e: ListEntry): boolean {
   return HOSTILE.has(e.reason.toLowerCase());
 }
 
-/** Looks the extension up by ID and by package hash, then adds a hard fail or reputation points. */
-export function checkLists(list: BadList, id: string | null, sha256: string | null, reputation: Tally, hardFails: HardFail[]): void {
-  const entry = (id && list.byId.get(id.toLowerCase())) || (sha256 && list.bySha256.get(sha256.toLowerCase())) || null;
+/**
+ * Looks the extension up by ID and by package hash, then adds a hard fail or reputation points. `inStore` is true only
+ * when the store showed a listing for this ID.
+ */
+export function checkLists(list: BadList, id: string | null, sha256: string | null, inStore: boolean, reputation: Tally, hardFails: HardFail[]): void {
+  const byId = id && list.byId.get(id.toLowerCase());
+  const entry = byId || (sha256 && list.bySha256.get(sha256.toLowerCase())) || null;
   if (!entry) return;
   const where = `${entry.reason}${entry.date ? `, listed ${entry.date}` : ''}`;
   if (isHostile(entry)) {
@@ -72,7 +76,8 @@ export function checkLists(list: BadList, id: string | null, sha256: string | nu
   } else if (/^in store but/i.test(entry.reason)) {
     reputation.add('listed-suspicious', REPUTATION_RULES.suspicious.points, REPUTATION_RULES.suspicious.label, where);
   } else {
-    reputation.add('listed-removed', REPUTATION_RULES.removed.points, REPUTATION_RULES.removed.label, where);
+    const rule = byId && inStore ? REPUTATION_RULES.returned : REPUTATION_RULES.removed;
+    reputation.add('listed-removed', rule.points, rule.label, where);
   }
 }
 

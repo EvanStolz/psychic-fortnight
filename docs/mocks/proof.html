@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRX Sniffer proof mock</title>
+<meta name="claude:search" content="Design mock of the proof page for a browser extension checker. Shows how the checker does on three recreated attacks, including one it misses, and how hundreds of popular extensions score. Dark, plain, numbers first.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=Inter:wght@400..700&display=swap">
+<style>
+:root { --font-sans: Inter; --font-mono: "IBM Plex Mono"; }
+/* Dark, plain and numbers-first. Color appears only in small marks: dots, tier bars, tier words and tinted tags. */
+
+:root {
+  --low: #9af0b5;
+  --medium: #fff0a6;
+  --high: #ffb171;
+  --critical: #ea7b77;
+  --background: #15171a;
+  --text: #e8e8e3;
+  --muted: #9da2a8;
+  --faint: #8a8f96;
+  --accent: #1b6879;
+  --links: #aab0ff;
+  --sectionLine: #4a4e56;
+  --rowLine: #2c2f35;
+  --border: #3a3e45;
+  --inputs: #1e2125;
+  --openRow: #1b1e22;
+  --card: #1c1f23;
+  --cardInner: #17191c;
+  --empty: #33373e;
+  --white: #f4f3ee;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--background); }
+body {
+  color: var(--text);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+main { flex: 1; }
+a { color: var(--links); }
+a:hover { color: #ffffff; }
+button { cursor: pointer; }
+.mono { font-family: var(--font-mono), ui-monospace, monospace; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Header: the lab dog at the left, tabs centered on the same line. The selected tab is simply brighter. */
+.head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 12px 24px; gap: 16px; border-bottom: 1px solid var(--rowLine); }
+.home { display: block; width: max-content; text-decoration: none; }
+.tabs { display: flex; gap: 8px; justify-content: center; }
+.tab { color: var(--faint); text-decoration: none; padding: 10px 14px; font-weight: 500; }
+.tab:hover { color: var(--text); }
+.tab.on { color: #ffffff; }
+.tabbar { display: none; }
+
+.wrap { max-width: 980px; margin: 0 auto; padding: 56px 32px 96px; }
+h1 { margin: 0; font-size: 24px; font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
+h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin: 36px 0 0; padding-bottom: 8px; border-bottom: 1px solid var(--sectionLine); }
+h2 .grey { text-transform: none; letter-spacing: 0; font-weight: 500; margin-left: 6px; }
+.meta { color: var(--faint); font-size: 13px; margin-top: 2px; }
+.muted { color: var(--muted); }
+.grey { color: var(--faint); font-weight: 500; }
+.error { color: var(--critical); margin-top: 16px; }
+.note { color: var(--muted); font-size: 14px; margin-top: 16px; }
+
+/* Lab art: drawn in text, sized only by font size. */
+.lab { margin: 0; white-space: pre; line-height: 1; letter-spacing: 0; color: var(--text); font-family: Consolas, "DejaVu Sans Mono", Menlo, ui-monospace, monospace; }
+
+/* Controls */
+.search { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+.sbox { flex: 1 1 420px; min-width: 0; display: flex; }
+.sniff { display: grid; flex: none; align-items: end; }
+.sniff > .lab { grid-area: 1 / 1; }
+.sniff > .lab.off { visibility: hidden; }
+.input { flex: 1 1 auto; min-width: 0; height: 44px; background: var(--inputs); border: 1px solid var(--border); color: var(--white); padding: 0 12px; font: inherit; border-radius: 3px; }
+.btn { background: var(--text); color: var(--background); border: 1px solid var(--text); padding: 0 20px; font: inherit; font-weight: 600; height: 44px; border-radius: 3px; }
+.btn.ghost { background: transparent; color: var(--text); border-color: var(--border); font-weight: 500; }
+.btn.wide { width: 100%; border-radius: 6px; margin-top: 18px; }
+.btn:disabled { opacity: .6; cursor: default; }
+.tryrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; font-size: 13px; }
+.tryrow > .muted { margin-right: 2px; }
+.try { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-size: 13px; }
+.try:hover { border-color: #5a5f67; }
+.try.on { border-color: var(--text); }
+.try:disabled { opacity: .5; cursor: default; }
+.lock { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; font-size: 13px; color: var(--muted); }
+.lock svg { flex: none; }
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--links); text-decoration: underline; }
+.linkbtn:hover { color: #ffffff; }
+
+/* Tier colors. Fills are for small marks only (dots, bar steps); words and tags carry the rest. */
+.bar { display: inline-flex; gap: 3px; flex: none; }
+.step { width: 16px; height: 6px; border-radius: 3px; background: var(--empty); }
+.meter { width: 73px; height: 6px; border-radius: 3px; background: var(--empty); overflow: hidden; flex: none; }
+.meter span { display: block; height: 100%; border-radius: 3px; background: #c9ccd0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.f2 { background: var(--low); }
+.f3 { background: var(--medium); }
+.f4 { background: var(--high); }
+.f5 { background: var(--critical); }
+.nofill { background: var(--empty); }
+.t1 { color: #8fe07a; }
+.t2 { color: var(--low); }
+.t3 { color: var(--medium); }
+.t4 { color: var(--high); }
+.t5 { color: #f29a96; }
+.tag { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; line-height: 1; }
+.k1 { background: rgba(73, 204, 46, .15); color: #8fe07a; }
+.k2 { background: rgba(154, 240, 181, .13); color: var(--low); }
+.k3 { background: rgba(255, 240, 166, .13); color: var(--medium); }
+.k4 { background: rgba(255, 177, 113, .15); color: var(--high); }
+.k5 { background: rgba(234, 123, 119, .17); color: #f29a96; }
+
+/* Check page */
+.hard { display: grid; grid-template-columns: 96px minmax(0, 1fr); border-bottom: 1px solid var(--rowLine); }
+.hard > * { padding: 10px 12px; }
+.hard > :first-child { display: flex; align-items: center; justify-content: center; }
+.top { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 16px; align-items: center; margin: 40px 0 16px; }
+.logo { width: 48px; height: 48px; display: block; }
+.logo.blank { background: var(--inputs); border-radius: 6px; }
+.vbox { text-align: right; }
+.addwrap { display: inline-flex; gap: 10px; align-items: center; }
+.addlib { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; }
+.addlib:hover { border-color: #5a5f67; }
+.addlib.on { border-color: transparent; background: rgba(73, 204, 46, .15); color: #8fe07a; }
+.vwhy { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.addwrap .vwhy { margin-top: 0; }
+
+/* Score rows: name, tier word and bar, share of popular extensions, summary. */
+.ax, .li { display: grid; grid-template-columns: 130px 168px 104px minmax(0, 1fr) 40px; grid-template-areas: "name tier pts sum chev"; }
+.ax { width: 100%; height: 42px; background: transparent; border: 0; border-bottom: 1px solid var(--rowLine); color: inherit; font: inherit; text-align: left; padding: 0; }
+.axes { border-top: 1px solid var(--sectionLine); }
+.ax:hover, .ax.open { background: var(--openRow); }
+.ax.flat { cursor: default; }
+.ax.flat:hover { background: transparent; }
+.ax > * { display: flex; align-items: center; padding: 0 12px; min-width: 0; }
+.ax .name { grid-area: name; font-weight: 600; }
+.ax .tier { grid-area: tier; gap: 10px; }
+.tw { width: 60px; flex: none; font-size: 14px; font-weight: 600; }
+.ax .pts { grid-area: pts; gap: 6px; }
+.num { display: inline-block; min-width: 4ch; text-align: right; font-weight: 600; }
+.ax .sum { grid-area: sum; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 42px; }
+.ax .chev { grid-area: chev; justify-content: center; color: var(--muted); font-size: 18px; }
+.detail { background: var(--openRow); border-bottom: 1px solid var(--rowLine); padding: 4px 0 10px; }
+.li { grid-template-areas: ". . pts lab lab"; height: 32px; align-items: center; }
+.li .n { grid-area: pts; padding: 0 12px; }
+.li .n .num { font-weight: 500; }
+.li .l { grid-area: lab; display: flex; align-items: center; gap: 10px; padding: 0 12px; min-width: 0; }
+.lt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.li.total { border-top: 1px solid var(--border); margin-top: 4px; }
+.li.total .n .num { font-weight: 700; }
+.li.total .l { color: var(--muted); padding-left: 30px; }
+.where { font-family: var(--font-mono), monospace; font-size: 12px; color: #b9bdc2; padding: 8px 12px 0 432px; word-break: break-all; }
+
+.strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fig { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rowLine); min-width: 0; }
+.fig .k { font-size: 12px; color: var(--muted); }
+.fig .v { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 12px; }
+.foot.spaced { margin-top: 40px; }
+
+/* Library page: one list card with the save buttons above it. */
+.libhead { display: flex; align-items: flex-end; gap: 16px; justify-content: space-between; }
+.libtools { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-top: 28px; }
+.saveas { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.saveas > .muted { margin-right: 2px; }
+.keep { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); cursor: pointer; }
+.card { background: var(--card); border: 1px solid var(--rowLine); border-radius: 10px; box-shadow: 0 1px 2px rgba(0, 0, 0, .25); min-width: 0; }
+.libcard { margin-top: 14px; overflow: hidden; }
+.lib { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 10px 0 18px; border-top: 1px solid var(--rowLine); }
+.lib:first-child { border-top: 0; }
+.ico { width: 36px; height: 36px; flex: none; border-radius: 8px; display: block; }
+.ico.letter { background: var(--inputs); border: 1px solid var(--rowLine); display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--muted); }
+.who { flex: 1; min-width: 0; }
+.who .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who .nm a { color: inherit; text-decoration: none; }
+.who .nm a:hover { text-decoration: underline; }
+.why { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.when { font-size: 13px; color: var(--muted); min-width: 48px; text-align: right; flex: none; white-space: nowrap; }
+.x { width: 28px; height: 28px; flex: none; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 6px; color: var(--faint); }
+.x:hover { color: var(--text); background: var(--inputs); }
+.empty { padding: 40px 16px 44px; display: flex; flex-direction: column; align-items: center; gap: 18px; overflow: hidden; }
+.empty p { margin: 0; font-size: 14px; color: var(--muted); text-align: center; }
+.switch { appearance: none; margin: 0; flex: none; position: relative; width: 38px; height: 22px; border-radius: 999px; background: var(--empty); cursor: pointer; transition: background .15s; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--white); transition: left .15s; }
+.switch:checked { background: var(--accent); }
+.switch:checked::after { left: 19px; }
+.switch:focus-visible { outline: 2px solid var(--links); outline-offset: 2px; }
+
+/* Method page */
+.r { display: grid; grid-template-columns: 96px minmax(0, 1fr); border-bottom: 1px solid var(--rowLine); }
+.r > * { padding: 0 12px; min-height: 42px; display: flex; align-items: center; }
+.r .p { justify-content: center; }
+.p { text-align: center; font-weight: 700; }
+.tiers { display: grid; grid-template-columns: 140px repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--rowLine); }
+.tiers > * { height: 42px; display: flex; align-items: center; justify-content: center; font-weight: 600; }
+.tiers .k { justify-content: flex-start; padding-left: 12px; }
+.tiers.three { grid-template-columns: 140px repeat(3, minmax(0, 1fr)); }
+.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+
+@media (max-width: 640px) {
+  .head { grid-template-columns: auto 1fr; padding: 10px 16px; }
+  .head .tabs { display: none; }
+  .wrap { padding: 32px 16px 88px; }
+  h1 { font-size: 20px; }
+  .top h1 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .top { grid-template-columns: 40px minmax(0, 1fr); gap: 8px 12px; margin-top: 28px; }
+  .logo { width: 40px; height: 40px; }
+  .vbox { grid-column: 1 / -1; text-align: left; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .vwhy { margin-top: 0; }
+  .ax, .li { grid-template-columns: minmax(0, 1fr) 150px 52px 24px; grid-template-areas: "name tier pts chev"; }
+  .ax > * { padding: 0 8px; }
+  .ax .tier { gap: 8px; }
+  .tw { width: 56px; }
+  .ax .sum { display: none; }
+  .ax .chev { padding: 0; }
+  .li { grid-template-areas: "lab lab pts ."; }
+  .li .n { padding: 0 8px; }
+  .li .l { padding: 0 8px; }
+  .li.total .l { padding-left: 26px; }
+  .where { padding: 8px 12px 0; }
+  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hide-sm { display: none; }
+  .lib { padding: 0 6px 0 12px; gap: 10px; }
+  .when { min-width: 0; }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .tiers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tiers.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tiers .k { grid-column: 1 / -1; }
+  .tabbar { display: flex; position: sticky; bottom: 0; background: var(--inputs); border-top: 1px solid var(--rowLine); }
+  .tabbar a { flex: 1; text-align: center; padding: 14px 0; color: var(--muted); text-decoration: none; font-weight: 500; }
+  .tabbar a.on { color: var(--white); box-shadow: inset 0 2px 0 var(--white); }
+}
+
+/* New for this page. Everything above is the app's own stylesheet. */
+.at { width: 100%; display: grid; grid-template-columns: 180px 96px minmax(0, 1fr) 40px; height: 42px; align-items: center; background: none; border: 0; border-bottom: 1px solid var(--rowLine); color: inherit; font: inherit; text-align: left; padding: 0; }
+.at:hover, .at.open { background: var(--openRow); }
+.at > * { padding: 0 12px; min-width: 0; }
+.at .nm { font-weight: 600; white-space: nowrap; }
+.at .why { font-size: 15px; margin: 0; }
+.at .chev { text-align: center; color: var(--muted); font-size: 18px; }
+.story { background: var(--openRow); border-bottom: 1px solid var(--rowLine); padding: 10px 12px 12px 288px; font-size: 14px; color: var(--muted); }
+.story .sm { display: none; }
+.story[hidden] { display: none; }
+.tb { width: 100%; border-collapse: collapse; }
+.tb th { height: 34px; font-size: 12px; font-weight: 500; color: var(--muted); text-align: center; border-bottom: 1px solid var(--rowLine); padding: 0 12px; }
+.tb td { height: 42px; border-bottom: 1px solid var(--rowLine); padding: 0 12px; text-align: center; font-weight: 600; }
+.tb th:first-child, .tb td:first-child { text-align: left; }
+.tb .g { display: inline-flex; align-items: center; gap: 10px; }
+.tb .g .tw { text-align: left; }
+.tb td.nm { max-width: 0; width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb td.plain { font-weight: 500; }
+.miss { margin: 0; padding: 0; list-style: none; }
+.miss li { min-height: 42px; padding: 10px 12px; border-bottom: 1px solid var(--rowLine); }
+@media (max-width: 640px) {
+  .at { grid-template-columns: minmax(0, 1fr) 96px 28px; }
+  .at .why { display: none; }
+  .at > * { padding: 0 8px; }
+  .story { padding: 10px 8px 12px; }
+  .story .sm { display: inline; }
+  .tb th, .tb td { padding: 0 6px; }
+  .tb .bar, .tb .hide-sm { display: none; }
+  .tb .tw { width: auto; }
+  .tb td.nm { width: 44%; }
+}
+</style>
+</head>
+<body>
+<header class="head"><span class="home"><pre class="lab" aria-hidden="true" style="font-size:2px">                                            ░░░░░
+                                        ░▒▓▓▓▓█████▓░
+                                       ▓█▒▒▒▒▒▓██▒▒██▓
+                                      ▒██▒▒▒▒▒▒██░░███▒
+                                      ▒██▒▒▒▒▒▒▓████████████░
+                                     ░███▓▒▒▒▒▓████████████▓░░░
+                                    ░████▓▒▒▒▓███████████████▒
+                                   ░██████▓▒▓███████████▒▒▒▒░
+                                  ░███████████████▓▓▓▓▒
+                                 ▒███████████████
+                               ▒████████████████
+                            ░▓██████████████████
+                           ░████████████████████
+                          ░█████████████████████
+                         ░██████████████████████
+                        ░███████████████████████
+                      ░▒█▓▓█████████████▓▓▓▓█████
+                   ░▓█▓▓█████▓▓▓▓███████▓▓▓██████
+                  ▓█▓████████████▓██████▓▓▓██████
+                 █████████████████▓█████▓▓▓██████
+                ███████████████████▓████▓▓▓██████
+               ░████████████████████▓███▓▓▓██████
+               ░████████████████████████▓▓▓██████
+                ████████████████████████▓▓▓██████
+                ▒███████████████████████▓▓▓██████
+                 ▒██████████████████████▓▓▓██████
+     ░░░░░▒▓▓▓▓▓▓▓████████████████▓▓▓▒░▒▓▓▓██████░░
+███████████████████████████████▓▒░     ░▓▓▓▓███████▓
+▒▓▓▓█████████████▓▓▓▓▓▓▓▓▓▓▓▒░           ░░░░▒▓░░░░
+     ░░░</pre></span>
+<nav class="tabs"><span class="tab">Check</span><span class="tab">Library</span></nav><div></div></header>
+<main><div class="wrap">
+<h1>Proof</h1>
+<div class="meta">610 popular extensions, scored Dec 21, 2026 · rules v3</div>
+
+<h2>Known attacks <span class="grey">first check only</span></h2>
+<button class="at" aria-expanded="false"><span class="nm">QuickLens <span class="grey">2026</span></span><span><span class="tag k2">Caught</span></span><span class="why">Strips page security headers</span><span class="chev" aria-hidden="true">+</span></button>
+<div class="story" hidden>Sold, then updated 16 days later to remove page protections and run code from a server. <span class="sm">Strips page security headers.</span> <a href="https://thehackernews.com/2026/03/chrome-extension-turns-malicious-after.html" rel="noopener noreferrer" target="_blank">Source</a></div>
+<button class="at" aria-expanded="false"><span class="nm">ShadyPanda <span class="grey">2024</span></span><span><span class="tag k3">Flagged</span></span><span class="why">Code Medium: runs code built from data</span><span class="chev" aria-hidden="true">+</span></button>
+<div class="story" hidden>Harmless for years, then an update fetched and ran new code every hour. <span class="sm">Code Medium: runs code built from data.</span> <a href="https://thehackernews.com/2025/12/shadypanda-turns-popular-browser.html" rel="noopener noreferrer" target="_blank">Source</a></div>
+<button class="at" aria-expanded="false"><span class="nm">Cyberhaven <span class="grey">2024</span></span><span><span class="tag k5">Missed</span></span><span class="why">Code Low. Only its wide reach shows</span><span class="chev" aria-hidden="true">+</span></button>
+<div class="story" hidden>A stolen developer account pushed a bad update that was live for about 25 hours. <span class="sm">Code Low. Only its wide reach shows.</span> <a href="https://layerxsecurity.com/blog/attack-campaign-targeting-browser-extensions" rel="noopener noreferrer" target="_blank">Source</a></div>
+<p class="note">Harmless copies rebuilt from public reports, since the originals are gone from the store.</p>
+
+<h2>Popular extensions</h2>
+<div class="strip">
+<div class="fig"><div class="k">Checked</div><div class="v">610</div></div>
+<div class="fig"><div class="k">Every check ran</div><div class="v">98.5%</div></div>
+<div class="fig"><div class="k">Hard fail</div><div class="v">8 (1.3%)</div></div>
+<div class="fig"><div class="k">Typical time</div><div class="v">0.14 s</div></div>
+</div>
+<table class="tb" style="margin-top:20px">
+<thead><tr><th></th><th class="t2">Low</th><th class="t3">Medium</th><th class="t4">High</th><th class="t5">Critical</th></tr></thead>
+<tbody><tr><td>Code</td><td>49.8%</td><td>29.7%</td><td>18.4%</td><td>2.1%</td></tr><tr><td>Reputation</td><td>76.6%</td><td>21.8%</td><td>1.3%</td><td>0.3%</td></tr></tbody>
+</table>
+
+<h2>Hard fails <span class="grey">popular extensions with each</span></h2>
+<div class="cols"><div><div class="r"><span class="p">3</span><span>Strips page security headers</span></div><div class="r"><span class="p">3</span><span>On a known-malware list</span></div><div class="r"><span class="p">1</span><span>Runs code it downloads</span></div></div><div><div class="r"><span class="p">1</span><span>Updates from outside the store</span></div><div class="r"><span class="p">0</span><span>Obfuscated code with network calls</span></div><div class="r"><span class="p">0</span><span>Signature fails</span></div></div></div>
+
+<h2>Most used <span class="grey">Chrome</span></h2>
+<table class="tb">
+<thead><tr><th></th><th class="hide-sm">Users</th><th>Reach</th><th>Code</th><th>Reputation</th></tr></thead>
+<tbody><tr><td class="nm">Adobe Acrobat</td><td class="hide-sm plain">348M</td><td class="plain">Wide</td><td><span class="g"><span class="tw t3">Medium</span><span class="bar" aria-hidden="true"><span class="step f3"></span><span class="step f3"></span><span class="step"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm">AdBlock</td><td class="hide-sm plain">64M</td><td class="plain">Typical</td><td><span class="g"><span class="tw t4">High</span><span class="bar" aria-hidden="true"><span class="step f4"></span><span class="step f4"></span><span class="step f4"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm">Chrome Remote Desktop</td><td class="hide-sm plain">41M</td><td class="plain">Typical</td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm">Adblock Plus</td><td class="hide-sm plain">40M</td><td class="plain">Wide</td><td><span class="g"><span class="tw t3">Medium</span><span class="bar" aria-hidden="true"><span class="step f3"></span><span class="step f3"></span><span class="step"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm">Grammarly</td><td class="hide-sm plain">39M</td><td class="plain">Wide</td><td><span class="g"><span class="tw t3">Medium</span><span class="bar" aria-hidden="true"><span class="step f3"></span><span class="step f3"></span><span class="step"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm">Google Translate</td><td class="hide-sm plain">38M</td><td class="plain">Typical</td><td><span class="g"><span class="tw t3">Medium</span><span class="bar" aria-hidden="true"><span class="step f3"></span><span class="step f3"></span><span class="step"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm">uBlock Origin Lite</td><td class="hide-sm plain">23M</td><td class="plain">Typical</td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t3">Medium</span><span class="bar" aria-hidden="true"><span class="step f3"></span><span class="step f3"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm">AdGuard AdBlocker</td><td class="hide-sm plain">17M</td><td class="plain">Wide</td><td><span class="g"><span class="tw t4">High</span><span class="bar" aria-hidden="true"><span class="step f4"></span><span class="step f4"></span><span class="step f4"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm">VPN for Chrome</td><td class="hide-sm plain">16M</td><td class="plain">Wide</td><td><span class="g"><span class="tw t4">High</span><span class="bar" aria-hidden="true"><span class="step f4"></span><span class="step f4"></span><span class="step f4"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm">Free VPN for Chrome</td><td class="hide-sm plain">15M</td><td class="plain">Wide</td><td><span class="g"><span class="tw t3">Medium</span><span class="bar" aria-hidden="true"><span class="step f3"></span><span class="step f3"></span><span class="step"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm"><span class="dot f5" style="display:inline-block;margin-right:8px" title="Hard fail"></span>Tampermonkey</td><td class="hide-sm plain">12M</td><td class="plain">Wide</td><td><span class="g"><span class="tw t3">Medium</span><span class="bar" aria-hidden="true"><span class="step f3"></span><span class="step f3"></span><span class="step"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm"><span class="dot f5" style="display:inline-block;margin-right:8px" title="Hard fail"></span>Adblock for Youtube™</td><td class="hide-sm plain">11M</td><td class="plain">Typical</td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm">Capital One Shopping</td><td class="hide-sm plain">11M</td><td class="plain">Wide</td><td><span class="g"><span class="tw t4">High</span><span class="bar" aria-hidden="true"><span class="step f4"></span><span class="step f4"></span><span class="step f4"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm">GoFullPage</td><td class="hide-sm plain">11M</td><td class="plain">Typical</td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr><tr><td class="nm">Online Security</td><td class="hide-sm plain">11M</td><td class="plain">Wide</td><td><span class="g"><span class="tw t4">High</span><span class="bar" aria-hidden="true"><span class="step f4"></span><span class="step f4"></span><span class="step f4"></span><span class="step"></span></span></span></td><td><span class="g"><span class="tw t2">Low</span><span class="bar" aria-hidden="true"><span class="step f2"></span><span class="step"></span><span class="step"></span><span class="step"></span></span></span></td></tr></tbody>
+</table>
+<p class="note">A red dot marks a hard fail.</p>
+
+<h2>What it misses</h2>
+<ul class="miss">
+<li>Harmful code a server sends after you install</li>
+<li>A bad update, until it can compare versions</li>
+<li>What compiled (WebAssembly) code does</li>
+<li>Whether a wide-reaching extension uses its reach honestly</li>
+</ul>
+<div class="foot spaced"><a href="#">Method</a></div>
+</div></main>
+<nav class="tabbar"><a>Check</a><a>Library</a></nav>
+<script>
+{
+  for (const b of document.querySelectorAll('.at')) b.addEventListener('click', () => {
+    const open = b.classList.toggle('open');
+    b.setAttribute('aria-expanded', open);
+    b.nextElementSibling.hidden = !open;
+    b.lastElementChild.textContent = open ? '\u2212' : '+';
+  });
+}
+</script>
+</body>
+</html>
