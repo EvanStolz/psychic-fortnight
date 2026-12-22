@@ -2,8 +2,10 @@
 
 import { domainOf } from './domains';
 import type { Snapshot } from './snapshot';
+import { contacts } from './snapshot';
 import { CHANGE_RULES, FREE_EMAIL_DOMAINS, HARD_FAILS, tierFor } from './rules';
-import type { Finding, Tier } from './types';
+import type { Finding, Listing, Report, Tier } from './types';
+import { RULES_VERSION } from './types';
 
 export interface Change {
   points: number;
@@ -20,6 +22,38 @@ const RULE_SINCE: Record<string, number> = {};
 
 /** These come from the store listing, so they say nothing when an earlier listing was not saved. */
 const LISTING_RULES = new Set(['no-privacy-policy', 'not-trader', 'free-email', 'no-website']);
+
+const SAME_SCRIPTS = 'Scripts are the same';
+
+/** Compares a report with the version saved earlier. Null when the package could not be read. */
+export function compareReport(before: Snapshot, report: Report): Change | null {
+  if (!report.snapshot) return null;
+  return compare(before, report.snapshot, labelsOf(Object.values(report.axes).flatMap((a) => a.findings)));
+}
+
+/** The same version as before, with what the store and the malware list say about it now. */
+export function compareStore(before: Snapshot, now: { listing: Listing | null; findings: Finding[]; hardFails: string[] }): Change {
+  const fresh = new Set(now.findings.map((f) => f.rule));
+  const snapshot: Snapshot = {
+    ...before,
+    rulesVersion: RULES_VERSION,
+    listing: now.listing && contacts(now.listing),
+    findings: [...before.findings.filter(([rule]) => !fresh.has(rule)), ...now.findings.map((f): [string, number] => [f.rule, f.points])],
+    hardFails: [...new Set([...before.hardFails, ...now.hardFails])],
+  };
+  const change = compare(before, snapshot, labelsOf(now.findings));
+  // The package was not read again, so nothing can be said about its scripts.
+  return { ...change, notes: change.notes.filter((n) => n !== SAME_SCRIPTS) };
+}
+
+/** True when there is nothing to show: no points, nothing worth a note, and every comparison ran. */
+export function isQuiet(change: Change): boolean {
+  return change.findings.length === 0 && change.gaps.length === 0 && change.notes.every((n) => n === SAME_SCRIPTS);
+}
+
+function labelsOf(findings: Finding[]): Map<string, string> {
+  return new Map(findings.map((f) => [f.rule, f.label]));
+}
 
 /** `labels` names each current finding, as the report does. */
 export function compare(before: Snapshot, now: Snapshot, labels: Map<string, string>): Change {
@@ -92,7 +126,7 @@ export function compare(before: Snapshot, now: Snapshot, labels: Map<string, str
   if (quiet.length > 0) notes.push(`Also asks for ${quiet.join(', ')}`);
   const dropped = [...allowed].filter((p) => !now.permissions.includes(p) && !now.optional.includes(p));
   if (dropped.length > 0) notes.push(`No longer asks for ${dropped.join(', ')}`);
-  if (!code) notes.push('Scripts are the same');
+  if (!code) notes.push(SAME_SCRIPTS);
 
   findings.sort((x, y) => y.points - x.points);
   const points = findings.reduce((sum, f) => sum + f.points, 0);

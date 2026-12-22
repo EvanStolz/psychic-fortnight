@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useSyncExternalStore } from 'react';
-import type { Entry } from './list';
+import type { Entry, SaveResult } from './list';
 import { forget, load, save, STORAGE_KEY } from './list';
 
 // One shared copy of the library per tab. When the reviewer lets this browser keep it, it is saved to local storage
@@ -60,7 +60,7 @@ function setKeep(on: boolean): boolean {
   try {
     if (on) {
       window.localStorage.removeItem(KEEP_KEY);
-      ok = save(current);
+      ok = save(current) === 'ok';
     } else {
       window.localStorage.setItem(KEEP_KEY, 'off');
       forget();
@@ -79,16 +79,20 @@ export function useList(): {
   ready: boolean;
   keep: boolean;
   setKeep: (on: boolean) => boolean;
-  update: (next: Entry[]) => boolean;
+  /** Changes the library. When it cannot be saved, it stays as it was. */
+  update: (change: (list: Entry[]) => Entry[]) => SaveResult;
 } {
   const list = useSyncExternalStore(subscribe, getSnapshot, () => EMPTY);
   const keep = useSyncExternalStore(subscribe, getKeep, () => true);
   const ready = useSyncExternalStore(subscribe, () => true, () => false);
-  const update = useCallback((next: Entry[]) => {
-    const ok = getKeep() ? save(next) : true;
-    snapshot = next;
-    notify();
-    return ok;
+  const update = useCallback((change: (list: Entry[]) => Entry[]) => {
+    const next = change(getSnapshot());
+    const result = getKeep() ? save(next) : 'ok';
+    if (result === 'ok') {
+      snapshot = next;
+      notify();
+    }
+    return result;
   }, []);
   return { list, ready, keep, setKeep, update };
 }

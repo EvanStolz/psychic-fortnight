@@ -2,14 +2,17 @@
 //
 //   node scripts/peers.mjs list              finds popular extensions in the Chrome and Firefox stores
 //   node scripts/peers.mjs score 0/4         scores one share of them; run 0/4 to 3/4 side by side
-//   node scripts/peers.mjs save              writes the points the app compares with, without names
+//   node scripts/peers.mjs save              writes the points the app compares with, and the totals on the Proof page
 //
 // Results go to .cache/peers, one JSON line per extension, so a stopped run carries on where it left off.
 
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { RULES_VERSION } from '../src/lib/engine/types.ts';
 
+/** How many of the most used Chrome extensions the Proof page names. */
+const NAMED = 15;
 /** Chrome extensions need this many users to count as popular. */
 const MIN_USERS = 100_000;
 const FIREFOX = 200;
@@ -61,6 +64,23 @@ function save() {
   };
   const data = { date: new Date().toLocaleDateString('sv'), count: scored.length, reach: counts('reach'), code: counts('code'), reputation: counts('reputation') };
   writeFileSync(new URL('../src/lib/engine/peers.json', import.meta.url), `${JSON.stringify(data)}\n`);
+
+  const fails = {};
+  for (const x of scored) for (const [rule] of x.hardFails) fails[rule] = (fails[rule] ?? 0) + 1;
+  const times = scored.map((x) => x.ms).sort((a, b) => a - b);
+  const top = scored.filter((x) => x.store === 'chrome').sort((a, b) => b.users - a.users || a.name.localeCompare(b.name)).slice(0, NAMED);
+  const proof = {
+    rulesVersion: RULES_VERSION,
+    date: data.date,
+    count: scored.length,
+    complete: scored.filter((x) => Object.values(x.axes).every((a) => a.gaps.length === 0)).length,
+    hardFailed: scored.filter((x) => x.hardFails.length > 0).length,
+    hardFails: fails,
+    medianMs: times[times.length >> 1],
+    // Store names carry a slogan after a dash, a bar or a colon.
+    mostUsed: top.map((x) => ({ id: x.id, name: x.name.split(/ [-–—|] |: /)[0].trim(), users: x.users, reach: x.axes.reach.points, code: x.axes.code.points, reputation: x.axes.reputation.points, hardFail: x.hardFails.length > 0 })),
+  };
+  writeFileSync(new URL('../src/lib/engine/proof.json', import.meta.url), `${JSON.stringify(proof, null, 1)}\n`);
   console.log(`${scored.length} extensions saved`);
 }
 

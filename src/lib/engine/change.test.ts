@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { compare } from './change';
+import { compare, compareStore, isQuiet } from './change';
 import type { Snapshot } from './snapshot';
+import type { Listing } from './types';
 
 const base: Snapshot = {
   v: 1, rulesVersion: 3, name: 'T', version: '1', permissions: ['storage'], optional: [], hosts: ['a.example'], optionalHosts: [],
-  findings: [['host:some', 5]], hardFails: [], domains: ['a.example'], libraries: [], scriptBytes: 200 * 1024, scriptsHash: 'one',
+  points: { reach: 5, code: 0, reputation: 0 }, findings: [['host:some', 5]], hardFails: [], domains: ['a.example'], libraries: [], scriptBytes: 200 * 1024, scriptsHash: 'one',
   listing: { publisher: 'Co', email: 'help@co.example', website: 'https://co.example', privacyPolicy: 'https://co.example/privacy' }, cut: {},
 };
 const labels = new Map([['perm:tabs', 'Tabs'], ['perm:cookies', 'Cookies']]);
@@ -73,5 +74,26 @@ describe('what cannot be compared', () => {
 
   it('ignores points that moved because the rules did', () => {
     expect(rules(withFindings(['perm:cookies', 15]), { rulesVersion: 2, ...withFindings(['perm:cookies', 10]) })).toEqual([]);
+  });
+});
+
+describe('the same version, asked about again', () => {
+  const store = (publisher: Partial<Listing['publisher']> = {}): Listing => ({
+    url: 'https://store.example', name: 'T', users: 1, rating: null, ratingCount: null, updated: null, featured: null, privacyPolicy: 'https://co.example/privacy', hasPrivacyPolicy: true,
+    publisher: { name: 'Co', email: 'help@co.example', website: 'https://co.example', trader: true, ...publisher },
+  });
+
+  it('is quiet when nothing moved', () => {
+    expect(isQuiet(compareStore(base, { listing: store(), findings: [], hardFails: [] }))).toBe(true);
+  });
+
+  it('shows a sale, a removal and a malware listing before any new code ships', () => {
+    expect(compareStore(base, { listing: store({ name: 'Buyer' }), findings: [], hardFails: [] })).toMatchObject({ points: 25, tier: 'high' });
+    expect(compareStore(base, { listing: null, findings: [{ rule: 'gone', points: 30, label: 'Gone from the store', where: [] }], hardFails: [] })).toMatchObject({ points: 30, gaps: [], findings: [{ label: 'Gone from the store' }] });
+    expect(compareStore(base, { listing: store(), findings: [], hardFails: ['malware'] })).toMatchObject({ points: 50, tier: 'critical' });
+  });
+
+  it('is not quiet when the listing could not be read', () => {
+    expect(isQuiet(compareStore(base, { listing: null, findings: [], hardFails: [] }))).toBe(false);
   });
 });

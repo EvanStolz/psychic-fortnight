@@ -29,18 +29,11 @@ Every change keeps these true. `npm run test:live` checks the first.
 
 | # | Item | Done when |
 | --- | --- | --- |
-| 3 | Proof page: how popular extensions and the recreated attacks score, with what the tool misses. Mock in `docs/mocks/proof.html` | Evan approves the mock; then it is built from the same data, so it cannot drift |
 | 4 | Speed: the very largest extensions, such as Sider, still take well over 3 seconds | Measured before and after |
 
 ## 2. See what changed
 
-The design is in `docs/plans/change-axis.md`, with a mock in `docs/mocks/change.html`.
-
-| # | Item | Done when |
-| --- | --- | --- |
-| 7 | Save the snapshot in the library, shrink saved icons, and fix the full-storage message | Old library files still open; about 1,000 extensions fit |
-| 8 | Fill in the Change row on reports, and show its rules on the Method page | Matches the mock at desktop and 390px |
-| 9 | "Check for updates" in the library | Changed extensions rise to the top with what changed |
+Done. The design is in `docs/plans/change-axis.md`.
 
 ## 3. In front of people
 
@@ -85,7 +78,8 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 
 ## Ideas from nights
 
-None waiting.
+- Libraries saved before version 3 have no details to compare with, and each entry has to be saved again by hand. One
+  button for all of them would help anyone moving from 1.0.
 
 ## Log
 
@@ -97,3 +91,4 @@ None waiting.
 | 2026-12-21 | Rating | `claude/peer-rating` | 610 popular extensions scored, rating mocked in two versions, roadmap reordered |
 | 2026-12-21 | Reach | `claude/reach-rating` | New rating built, false alarms fixed, checks faster, three known attacks recreated |
 | 2026-12-21 | Point changes | `claude/point-changes` | Two point changes, popular extensions scored again, proof page mocked, versions can be compared (nothing visible yet) |
+| 2026-12-21 | Proof and change | `claude/proof-and-change` | Proof page built, library checks for updates and shows what changed, saved icons shrunk |

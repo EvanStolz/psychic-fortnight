@@ -8,10 +8,9 @@ import { sha256 } from './hash';
 import type { LibraryDb } from './libs';
 import { findLibraries, scoreLibraries } from './libs';
 import type { BadList } from './lists';
-import { checkLists } from './lists';
-import { scoreListing } from './listing';
 import type { ManifestResult } from './manifest';
 import { analyseManifest, parseManifest } from './manifest';
+import { checkReputation } from './reputation';
 import { HARD_FAILS } from './rules';
 import { takeSnapshot } from './snapshot';
 import type { HardFail, ListingResult, Report, Signature, Store } from './types';
@@ -80,29 +79,15 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
   if (input.libraries) scoreLibraries(findLibraries(unpacked.files, input.libraries, libraries), code.code);
   else codeGaps.push('Library check did not run');
 
-  // Reputation: the bad-extension list, then the store listing.
   const id = input.id ?? signedId ?? manifest.info.geckoId;
-  const reputation = new Tally();
-  const reputationGaps: string[] = [];
-  let checks = 0;
-  if (input.badList) {
-    checkLists(input.badList, id, await sha256(input.bytes), input.listing.status === 'ok', reputation, hardFails);
-    checks++;
-  } else {
-    reputationGaps.push('Malware list did not load');
-  }
-  if (input.listing.status === 'ok' || input.listing.status === 'gone') {
-    scoreListing(input.listing, reputation);
-    checks++;
-  } else {
-    reputationGaps.push(input.listing.status === 'error' ? `Store listing did not load: ${input.listing.reason}` : 'Not listed in a store');
-  }
+  const reputation = checkReputation(input.badList, id, await sha256(input.bytes), input.listing);
+  hardFails.push(...reputation.hardFails);
 
   const unknown = manifest.unknown;
   const axes = buildAxes({
     reach: { tally: manifest.reach, gaps: unknown.length > 0 ? [`Unknown ${unknown.length > 1 ? 'permissions' : 'permission'}: ${unknown.join(', ')}`] : [] },
     code: { tally: code.code, gaps: codeGaps },
-    reputation: { tally: reputation, gaps: reputationGaps, none: checks === 0 },
+    reputation,
   });
 
   const listing = input.listing.status === 'ok' ? input.listing.listing : null;

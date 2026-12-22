@@ -52,6 +52,7 @@ export function Foot({ extra, spaced = false }: { extra?: string; spaced?: boole
   return (
     <div className={spaced ? 'foot spaced' : 'foot'}>
       <Link href="/method">Method</Link>
+      <Link href="/proof">Proof</Link>
       <span>rules v{RULES_VERSION}</span>
       {extra ? <span>{extra}</span> : null}
     </div>

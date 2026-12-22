@@ -3,7 +3,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PEERS, reachBounds } from '@/lib/engine/peers';
-import { CODE_RULES, HARD_FAILS, LIBRARY_POINTS, PERMISSION_POINTS, REACH_RULES, REPUTATION_RULES, TIERS } from '@/lib/engine/rules';
+import { CHANGE_RULES, CODE_RULES, HARD_FAILS, LIBRARY_POINTS, PERMISSION_POINTS, REACH_RULES, REPUTATION_RULES, TIERS } from '@/lib/engine/rules';
 import { RULES_VERSION } from '@/lib/engine/types';
 import { day } from '@/lib/ui/format';
 
@@ -114,12 +114,16 @@ export default function MethodPage() {
       <Rows rows={byPoints(Object.values(REPUTATION_RULES))} />
 
       <h2>
-        Change <span className="grey">coming later</span>
+        Change <span className="grey">against the version in your library</span>
       </h2>
-      <p className="note">Nothing to compare yet. Later this will compare with the version in your library.</p>
+      <Rows rows={[['New', 'Any new finding above, by its own points'], ...byPoints(Object.values(CHANGE_RULES))]} />
+      <p className="note">
+        Anything removed never scores. Domains are the addresses written in the code; one put together while it runs cannot be seen.
+      </p>
 
       <div className="foot spaced">
         <Link href="/">Back to Check</Link>
+        <Link href="/proof">Proof</Link>
         <span>
           Lists: <a href="https://github.com/toborrm9/malicious_extension_sentry">Malicious Extension Sentry</a> (CC BY 4.0)
         </span>
