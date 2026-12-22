@@ -30,7 +30,8 @@ const REMOTE_URL = /^(https?:)?\/\//i;
 
 const SECRETS: { name: string; re: RegExp }[] = [
   { name: 'AWS access key', re: /\bAKIA[0-9A-Z]{16}\b/ },
-  { name: 'private key', re: /-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/ },
+  // The header alone is common in code that reads keys, so key data has to follow it.
+  { name: 'private key', re: /-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----\s*[A-Za-z0-9+/=]{40,}/ },
   { name: 'GitHub token', re: /\bgh[pousr]_[A-Za-z0-9]{36}\b/ },
   { name: 'Slack token', re: /\bxox[abprs]-[A-Za-z0-9-]{10,}/ },
   { name: 'Stripe live key', re: /\bsk_live_[A-Za-z0-9]{20,}/ },
