@@ -32,7 +32,7 @@ export function LibraryView() {
   const failures = quiet.filter(({ update: u }) => u?.kind === 'failed').length;
   const changes = news.filter(({ update: u }) => u.kind === 'changed').length;
   const status = updates.progress
-    ? `Checked ${updates.progress.done} of ${updates.progress.total}.`
+    ? `Checked ${updates.progress.done} of ${updates.progress.total}.${updates.progress.waiting ? ' Pausing at the request limit.' : ''}`
     : checked.some((c) => c.update)
       ? updateCount({ changed: changes, unsaved: news.length - changes, failed: failures })
       : '';

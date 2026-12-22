@@ -70,4 +70,16 @@ describe('analyse', () => {
     expect(r.axes.reputation.findings[0]?.label).toBe('Gone from the store');
     expect(r).toMatchObject({ hardFails: [{ label: 'On a known-malware list' }] });
   });
+
+  it('reads a rule file whatever its type, and counts files it leaves packed', async () => {
+    const rules = [{ id: 1, action: { type: 'modifyHeaders', responseHeaders: [{ header: 'Content-Security-Policy', operation: 'remove' }] }, condition: {} }];
+    const bytes = zip({
+      'manifest.json': JSON.stringify({ manifest_version: 3, name: 'T', version: '1', declarative_net_request: { rule_resources: [{ id: 'r', enabled: true, path: 'rules.map' }] } }),
+      'rules.map': JSON.stringify(rules),
+      'a.js.map': '{}',
+    });
+    const r = await analyse({ bytes, store: null, id: null, libraries, badList: null, listing: { status: 'none' } });
+    expect(r.hardFails.map((f) => f.rule)).toEqual(['strips-headers']);
+    expect(r.package?.files).toBe(3);
+  });
 });

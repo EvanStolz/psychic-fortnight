@@ -2,9 +2,9 @@
 
 import type { NextRequest } from 'next/server';
 import { isValidTarget, isValidVersion } from '@/lib/engine/input';
-import { analysisPath, CACHE_REPORT, CACHE_SHORT, failure, fromError, json, param, redirect } from '@/lib/server/http';
+import { analysisPath, CACHE_REPORT, CACHE_SHORT, failure, fromError, gone, json, param, redirect } from '@/lib/server/http';
 import { reportOn } from '@/lib/server/report';
-import { currentRelease, firefoxVersion } from '@/lib/server/stores';
+import { currentRelease, firefoxVersion, STORE_TITLE } from '@/lib/server/stores';
 
 export const maxDuration = 60;
 
@@ -17,7 +17,7 @@ export async function GET(_request: NextRequest, ctx: RouteContext<'/api/analysi
 
   try {
     const lookup = await currentRelease(store, id);
-    if (lookup.status === 'gone') return failure('This extension is not in the store. If you have the file, upload it instead.', 404, CACHE_SHORT);
+    if (lookup.status === 'gone') return gone(STORE_TITLE[store]);
     const release = lookup.release;
     if (release.id !== id) return redirect(analysisPath(store, release.id, version));
 
@@ -33,12 +33,11 @@ export async function GET(_request: NextRequest, ctx: RouteContext<'/api/analysi
 
     const { report, complete } = await reportOn(store, id, { download, sha256, listing: release.listing });
 
-    // Edge can list a version a moment before it serves it. Point at what was actually analysed.
-    if (report.package && report.package.version !== version && store !== 'firefox') {
-      return redirect(analysisPath(store, id, report.package.version));
-    }
+    // A store can list one version and serve another. The report names the version it read, and is cached briefly.
+    // Redirecting to that version instead would come straight back here, because the store still lists the first one.
+    const asListed = !report.package || report.package.version === version;
     // When a feed or the listing failed to load, cache briefly so the next lookup can complete the report.
-    return json(report, 200, complete ? CACHE_REPORT : CACHE_SHORT);
+    return json(report, 200, complete && asListed ? CACHE_REPORT : CACHE_SHORT);
   } catch (e) {
     return fromError(e);
   }

@@ -14,7 +14,7 @@ import { HARD_FAILS, tierFor } from '@/lib/engine/rules';
 import type { Report, Tier } from '@/lib/engine/types';
 import { AXIS_NAME, compact, day, firstTwo, TIER_NAME, TIER_STEPS, tierText } from '@/lib/ui/format';
 
-export const metadata: Metadata = { title: 'Proof · CRX Sniffer' };
+export const metadata: Metadata = { title: 'Proof' };
 
 const TIERS = Object.keys(TIER_NAME) as Tier[];
 

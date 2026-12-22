@@ -8,6 +8,8 @@ export const MAX_PACKAGE_BYTES = 128 * 1024 * 1024;
 const MAX_PAGE_BYTES = 8 * 1024 * 1024;
 const CHROME_VERSION = '150.0.0.0';
 
+export const STORE_TITLE: Record<Store, string> = { chrome: 'the Chrome Web Store', edge: 'Edge Add-ons', firefox: 'Firefox Add-ons' };
+
 export interface Release {
   /** Canonical ID. For Firefox this is the add-on GUID, even when a slug was given. */
   id: string;
@@ -36,7 +38,7 @@ export async function currentRelease(store: Store, id: string): Promise<Lookup> 
     if (res.status !== 200) throw new FetchError('Edge Add-ons did not answer the version check.', res.status);
     const json = asJson(res);
     const listing = parseEdgeListing(json, id);
-    const version = typeof json === 'object' && json !== null && 'version' in json && typeof json.version === 'string' ? json.version : null;
+    const version = edgeVersion(json);
     if (!listing || !version) return { status: 'gone' };
     return { status: 'ok', release: { id, version, download: edgeDownloadUrl(id), sha256: null, listing: { status: 'ok', listing } } };
   }
@@ -46,6 +48,20 @@ export async function currentRelease(store: Store, id: string): Promise<Lookup> 
   const amo = parseAmoListing(asJson(res));
   if (!amo) return { status: 'gone' };
   return { status: 'ok', release: { id: amo.guid, version: amo.version, download: amo.xpi, sha256: null, listing: { status: 'ok', listing: amo.listing } } };
+}
+
+/** The package's own version. The listing's `version` can be a display name such as "1.78.0" for 2026.1220.78.0. */
+export function edgeVersion(json: unknown): string | null {
+  if (typeof json !== 'object' || json === null) return null;
+  if ('manifest' in json && typeof json.manifest === 'string') {
+    try {
+      const manifest: unknown = JSON.parse(json.manifest);
+      if (typeof manifest === 'object' && manifest !== null && 'version' in manifest && typeof manifest.version === 'string') return manifest.version;
+    } catch {
+      // The listing's own version is the next best.
+    }
+  }
+  return 'version' in json && typeof json.version === 'string' ? json.version : null;
 }
 
 /** A specific Firefox version. AMO keeps old versions; Chrome and Edge only serve the current one. */

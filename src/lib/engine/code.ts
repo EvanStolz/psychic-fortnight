@@ -1,14 +1,15 @@
 // Reads every script as a syntax tree and scores what the code does. Strings and comments never match a rule.
 
-import type { AnyNode, Expression, Node, ObjectExpression, Options, SpreadElement, Super } from 'acorn';
-import { Parser } from 'acorn';
+import type { AnyNode, Expression, Node, ObjectExpression, SpreadElement, Super } from 'acorn';
 import { addDomains } from './domains';
 import { Tally } from './findings';
 import type { Condition } from './headers';
 import { limitedTo, OWN_PAGES } from './headers';
 import { isObject, parseLooseJson } from './manifest';
 import { needsParsing } from './prefilter';
-import { CODE_RULES, HARD_FAILS, MANY_SITES } from './rules';
+import { CODE_RULES, HARD_FAILS, MANY_SITES, SECRETS } from './rules';
+import type { CleanBodies, Reader } from './script';
+import { readScript } from './script';
 import type { HardFail } from './types';
 import { text } from './unzip';
 
@@ -32,17 +33,6 @@ const NETWORK = new Set(['fetch', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', '
 const SECURITY_HEADERS = /^(content-security-policy|x-frame-options)$/i;
 const REMOTE_URL = /^(https?:)?\/\//i;
 
-const SECRETS: { name: string; re: RegExp }[] = [
-  { name: 'AWS access key', re: /\bAKIA[0-9A-Z]{16}\b/ },
-  // The header alone is common in code that reads keys, so key data has to follow it.
-  { name: 'private key', re: /-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----\s*[A-Za-z0-9+/=]{40,}/ },
-  { name: 'GitHub token', re: /\bgh[pousr]_[A-Za-z0-9]{36}\b/ },
-  { name: 'Slack token', re: /\bxox[abprs]-[A-Za-z0-9-]{10,}/ },
-  { name: 'Stripe live key', re: /\bsk_live_[A-Za-z0-9]{20,}/ },
-  { name: 'OpenAI key', re: /\bsk-(proj-)?[A-Za-z0-9_-]{32,}/ },
-  { name: 'Anthropic key', re: /\bsk-ant-[A-Za-z0-9_-]{32,}/ },
-];
-
 /** Adds to `code` when given, so manifest and code findings share one Code axis. */
 export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[], code = new Tally()): CodeResult {
   const hardFails: HardFail[] = [];
@@ -51,6 +41,7 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
   const imports: RemoteImport[] = [];
   const removals: Removal[] = [];
   const domains = new Set<string>();
+  const bodies: CleanBodies = new Map();
 
   for (const [path, bytes] of files) {
     if (/\.wasm$/i.test(path)) code.add('binary', CODE_RULES.binaryCode.points, CODE_RULES.binaryCode.label, path);
@@ -63,8 +54,8 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
     const source = text(bytes);
     addDomains(source, domains);
     if (!needsParsing(source)) continue;
-    const nodes = parseScript(source);
-    if (nodes) scanScript(path, source, nodes, code, hardFails, imports, removals);
+    const script = readScript(source, () => scriptReader(path, source), bodies);
+    if (script) script.score({ code, hardFails, imports, removals });
     // JSON saved as .js is a syntax error in a browser too, so it can only be read as data.
     else if (!isJson(source)) unreadable.push(path);
   }
@@ -100,6 +91,14 @@ function scoreRemovals(removals: Removal[], code: Tally, hardFails: HardFail[]):
   else for (const { header, where, sites: on } of removals) code.add('strips-some', CODE_RULES.stripsSome.points, CODE_RULES.stripsSome.label, `${header} on ${on?.join(', ') || 'chosen tabs'} ${where}`);
 }
 
+/** Where a script's findings go. */
+interface Scores {
+  code: Tally;
+  hardFails: HardFail[];
+  imports: RemoteImport[];
+  removals: Removal[];
+}
+
 interface RemoteImport {
   path: string;
   detail: string;
@@ -127,100 +126,61 @@ function isNamedElsewhere(path: string, files: Map<string, Uint8Array>): boolean
   return false;
 }
 
-/** The node types a rule reads. */
-const WANTED = new Set(['CallExpression', 'NewExpression', 'ImportExpression', 'AssignmentExpression', 'ObjectExpression', 'Identifier', 'Literal']);
-
-/** What acorn's parser has but its types leave out: the steps that complete a node. */
-interface NodeFinisher {
-  finishNode(node: Node, type: string): Node;
-  finishNodeAt(node: Node, type: string, pos: number, loc: unknown): Node;
-}
-
-let found: AnyNode[] = [];
-
-/** Collects nodes while acorn parses, which saves walking the whole tree again. */
-const CollectingParser = Parser.extend((Base) => {
-  const base = Base.prototype as unknown as NodeFinisher;
-  class Collecting extends Base {
-    finishNode(node: Node, type: string): Node {
-      const done = base.finishNode.call(this, node, type);
-      if (WANTED.has(type)) found.push(done as AnyNode);
-      return done;
-    }
-    finishNodeAt(node: Node, type: string, pos: number, loc: unknown): Node {
-      const done = base.finishNodeAt.call(this, node, type, pos, loc);
-      if (WANTED.has(type)) found.push(done as AnyNode);
-      return done;
-    }
-  }
-  return Collecting;
-});
-
-/** The nodes the rules read, or null when the source is not a script. */
-function parseScript(source: string): AnyNode[] | null {
-  const base: Options = { ecmaVersion: 'latest', allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true };
-  for (const sourceType of ['module', 'script'] as const) {
-    found = [];
-    try {
-      CollectingParser.parse(source, { ...base, sourceType });
-      return found;
-    } catch {
-      // Try the other source type.
-    } finally {
-      found = [];
-    }
-  }
-  return null;
-}
-
-function scanScript(path: string, source: string, nodes: AnyNode[], code: Tally, hardFails: HardFail[], imports: RemoteImport[], removals: Removal[]): void {
+/** Collects what one script does. Nothing is scored until `score`, since a script may be read twice. */
+function scriptReader(path: string, source: string): Reader & { score(out: Scores): void } {
   const at = (node: Node): string => `${path}:${lineOf(source, node.start)}`;
   let obfuscatedNames = 0;
-  let network = false;
+  const events: ((out: Scores) => void)[] = [];
+  const add = (rule: string, { points, label }: { points: number; label: string }, node: Node, what?: string): void => {
+    events.push(({ code }) => code.add(rule, points, label, what ? `${what} at ${at(node)}` : at(node)));
+  };
+  const fail = (detail: () => string): void => {
+    events.push(({ hardFails }) => hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail: detail() }));
+  };
   const removed: { node: Node; header: string }[] = [];
   const rules: { node: Node; sites: string[] }[] = [];
   const createsScript = /createElement\(\s*["'`]script["'`]\s*\)/.test(source);
 
   const countName = (name: string): void => {
     if (/^_0x[0-9a-f]{3,}$/i.test(name)) obfuscatedNames++;
-    if (NETWORK.has(name)) network = true;
+    if (NETWORK.has(name)) reader.network = true;
   };
 
   const builtCode = (node: Node, args: (Expression | SpreadElement)[]): void => {
     const last = args[args.length - 1];
-    if (last && !isStaticString(last)) code.add('built-code', CODE_RULES.builtCode.points, CODE_RULES.builtCode.label, at(node));
+    if (last && !isStaticString(last)) add('built-code', CODE_RULES.builtCode, node);
   };
 
   const call = (node: Node, callee: Expression | Super, args: (Expression | SpreadElement)[]): void => {
     const name = chain(callee);
     if (name === 'eval' || name === 'window.eval' || name === 'globalThis.eval' || name === 'self.eval') builtCode(node, args.slice(0, 1));
     else if (name === 'Function' || name === 'window.Function' || name === 'globalThis.Function') builtCode(node, args);
-    else if (name.endsWith('management.setEnabled')) code.add('disables-extensions', CODE_RULES.disablesExtensions.points, CODE_RULES.disablesExtensions.label, at(node));
-    else if (name.endsWith('proxy.settings.set')) code.add('sets-proxy', CODE_RULES.setsProxy.points, CODE_RULES.setsProxy.label, at(node));
-    else if (name.endsWith('cookies.getAll') && readsEveryCookie(args[0])) code.add('reads-all-cookies', CODE_RULES.readsAllCookies.points, CODE_RULES.readsAllCookies.label, at(node));
+    else if (name.endsWith('management.setEnabled')) add('disables-extensions', CODE_RULES.disablesExtensions, node);
+    else if (name.endsWith('proxy.settings.set')) add('sets-proxy', CODE_RULES.setsProxy, node);
+    else if (name.endsWith('cookies.getAll') && readsEveryCookie(args[0])) add('reads-all-cookies', CODE_RULES.readsAllCookies, node);
     else if (/on(HeadersReceived|BeforeSendHeaders)\.addListener$/.test(name) && args.some((a) => a.type === 'ArrayExpression' && a.elements.some((e) => e?.type === 'Literal' && e.value === 'blocking'))) {
-      code.add('rewrites-headers', CODE_RULES.rewritesHeaders.points, CODE_RULES.rewritesHeaders.label, at(node));
+      add('rewrites-headers', CODE_RULES.rewritesHeaders, node);
     } else if (/tabs\.executeScript$/.test(name)) {
       const details = args.find((a): a is ObjectExpression => a.type === 'ObjectExpression');
       const codeProp = details && property(details, 'code');
-      if (codeProp && !isStaticString(codeProp)) code.add('built-code', CODE_RULES.builtCode.points, CODE_RULES.builtCode.label, at(node));
+      if (codeProp && !isStaticString(codeProp)) add('built-code', CODE_RULES.builtCode, node);
     } else if (name === 'importScripts' && args.some((a) => isRemoteUrl(a))) {
-      imports.push({ path, detail: `importScripts of a remote URL at ${at(node)}.` });
+      events.push(({ imports }) => imports.push({ path, detail: `importScripts of a remote URL at ${at(node)}.` }));
     }
   };
 
-  for (const node of nodes) {
+  const visit = (node: AnyNode): void => {
     switch (node.type) {
       case 'CallExpression':
       case 'NewExpression':
         call(node, node.callee, node.arguments);
         break;
       case 'ImportExpression':
-        if (isRemoteUrl(node.source)) hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail: `import() of a remote URL at ${at(node)}.` });
+        if (isRemoteUrl(node.source)) fail(() => `import() of a remote URL at ${at(node)}.`);
         break;
       case 'AssignmentExpression':
         if (createsScript && node.left.type === 'MemberExpression' && chain(node.left).endsWith('.src') && isRemoteUrl(node.right) && /\.m?js([?#]|$)/i.test(staticString(node.right) ?? '')) {
-          hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail: `Loads a remote script at ${at(node)}.` });
+          fail(() => `Loads a remote script at ${at(node)}.`);
         }
         break;
       case 'ObjectExpression': {
@@ -238,28 +198,34 @@ function scanScript(path: string, source: string, nodes: AnyNode[], code: Tally,
         break;
       case 'Literal':
         if (typeof node.value !== 'string') break;
-        if (NETWORK.has(node.value)) network = true;
+        if (NETWORK.has(node.value)) reader.network = true;
         if (node.value.length < 20) break;
         for (const s of SECRETS) {
-          if (s.re.test(node.value)) code.add('secret', CODE_RULES.secret.points, CODE_RULES.secret.label, `${s.name} at ${at(node)}`);
+          if (s.re.test(node.value)) add('secret', CODE_RULES.secret, node, s.name);
         }
         break;
     }
-  }
+  };
 
-  for (const { node, header } of removed) {
-    const rule = rules.find((r) => r.node.start <= node.start && node.end <= r.node.end);
-    removals.push({ header, where: `at ${at(node)}`, sites: rule?.sites ?? null });
-  }
+  const score = (out: Scores): void => {
+    for (const event of events) event(out);
+    for (const { node, header } of removed) {
+      const rule = rules.find((r) => r.node.start <= node.start && node.end <= r.node.end);
+      out.removals.push({ header, where: `at ${at(node)}`, sites: rule?.sites ?? null });
+    }
+    if (obfuscatedNames < OBFUSCATED_NAMES) return;
+    out.code.add('obfuscated', CODE_RULES.obfuscated.points, CODE_RULES.obfuscated.label, path);
+    if (reader.network) out.hardFails.push({ rule: 'obfuscated-network', label: HARD_FAILS.obfuscatedNetwork, detail: `${path} hides its code and talks to the network.` });
+  };
 
-  if (obfuscatedNames >= OBFUSCATED_NAMES) {
-    code.add('obfuscated', CODE_RULES.obfuscated.points, CODE_RULES.obfuscated.label, path);
-    if (network) hardFails.push({ rule: 'obfuscated-network', label: HARD_FAILS.obfuscatedNetwork, detail: `${path} hides its code and talks to the network.` });
-  }
+  const reader = { visit, marks: () => events.length + removed.length + rules.length + obfuscatedNames, network: false, score };
+  return reader;
 }
 
 /** declarativeNetRequest rule files that remove page security headers. */
 function scanRuleFile(path: string, source: string, removals: Removal[]): void {
+  // Ad blockers ship many megabytes of rules, and few name a header.
+  if (!/content-security-policy|x-frame-options|\\u/i.test(source)) return;
   let rules;
   try {
     rules = parseLooseJson(source);

@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { parseUpdateCheck } from './stores';
+import { edgeVersion, parseUpdateCheck } from './stores';
 
 const ID = 'eimadpbcbfnmbkopoojfekhnkhdbieeh';
+
+describe('edgeVersion', () => {
+  it('prefers the version in the package over the display version', () => {
+    expect(edgeVersion({ version: '1.78.0', manifest: '{"version":"2026.1220.78.0","version_name":"1.78.0"}' })).toBe('2026.1220.78.0');
+  });
+
+  it('falls back to the listing when the manifest is missing or broken', () => {
+    expect(edgeVersion({ version: '1.2' })).toBe('1.2');
+    expect(edgeVersion({ version: '1.2', manifest: '{' })).toBe('1.2');
+    expect(edgeVersion(null)).toBeNull();
+  });
+});
 
 describe('parseUpdateCheck', () => {
   it('reads the version, download and hash', () => {

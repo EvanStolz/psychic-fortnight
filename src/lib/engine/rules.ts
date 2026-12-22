@@ -182,3 +182,15 @@ export const FREE_EMAIL_DOMAINS = new Set([
 ]);
 
 export const STORE_UPDATE_HOSTS = new Set(['clients2.google.com', 'edge.microsoft.com']);
+
+/** Live keys left in the code. */
+export const SECRETS: { name: string; re: RegExp }[] = [
+  { name: 'AWS access key', re: /\bAKIA[0-9A-Z]{16}\b/ },
+  // The header alone is common in code that reads keys, so key data has to follow it.
+  { name: 'private key', re: /-----BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----\s*[A-Za-z0-9+/=]{40,}/ },
+  { name: 'GitHub token', re: /\bgh[pousr]_[A-Za-z0-9]{36}\b/ },
+  { name: 'Slack token', re: /\bxox[abprs]-[A-Za-z0-9-]{10,}/ },
+  { name: 'Stripe live key', re: /\bsk_live_[A-Za-z0-9]{20,}/ },
+  { name: 'OpenAI key', re: /\bsk-(proj-)?[A-Za-z0-9_-]{32,}/ },
+  { name: 'Anthropic key', re: /\bsk-ant-[A-Za-z0-9_-]{32,}/ },
+];

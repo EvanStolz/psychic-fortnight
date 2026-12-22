@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { Report } from '@/lib/engine/types';
+import { PITCH, SITE, TAGLINE } from '@/lib/site';
 import { setSniffing } from '@/lib/ui/sniff';
 import { Foot } from './Nav';
 import { ReportView } from './ReportView';
@@ -14,7 +15,10 @@ const EXAMPLES = [
   { label: 'uBlock Origin', q: 'https://addons.mozilla.org/firefox/addon/ublock-origin/' },
 ];
 
-type State = { kind: 'idle' } | { kind: 'loading'; what: string } | { kind: 'error'; message: string } | { kind: 'done'; report: Report };
+type State = { kind: 'idle' } | { kind: 'loading'; what: string } | { kind: 'error'; message: string; retry: boolean } | { kind: 'done'; report: Report };
+
+/** After this long, a check says why it is taking a while. */
+const SLOW_MS = 4000;
 
 function isReport(v: unknown): v is Report {
   return typeof v === 'object' && v !== null && 'axes' in v && 'hardFails' in v;
@@ -26,15 +30,27 @@ export function Check() {
   const path = usePathname();
   const q = params.get('q') ?? '';
   const [input, setInput] = useState(q);
-  const [state, setState] = useState<State>({ kind: 'idle' });
+  // `q` is the lookup a state belongs to, and empty for an opened file.
+  const [held, setHeld] = useState<{ q: string; state: State }>({ q: '', state: { kind: 'idle' } });
+  const [attempt, setAttempt] = useState(0);
+  const [slow, setSlow] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const run = useRef(0);
+  const state: State = held.q === q ? held.state : q ? { kind: 'loading', what: 'Checking' } : { kind: 'idle' };
+
+  // Going back, or home, changes the address without touching the box.
+  const [shownFor, setShownFor] = useState(q);
+  if (shownFor !== q) {
+    setShownFor(q);
+    setInput(q);
+  }
 
   // The query in the address bar drives the lookup, so a result can be shared as a link.
   useEffect(() => {
     if (!q) return;
     const ticket = ++run.current;
     const controller = new AbortController();
+    const setState = (next: State) => setHeld({ q, state: next });
     void (async () => {
       setState({ kind: 'loading', what: 'Checking' });
       try {
@@ -42,31 +58,54 @@ export function Check() {
         const body: unknown = await res.json().catch(() => null);
         if (ticket !== run.current) return;
         if (res.ok && isReport(body)) setState({ kind: 'done', report: body });
-        else setState({ kind: 'error', message: errorText(body, res.status) });
+        else setState({ kind: 'error', message: errorText(body, res.status), retry: res.status >= 500 || res.status === 429 });
       } catch (e) {
         if (ticket === run.current && !(e instanceof DOMException && e.name === 'AbortError')) {
-          setState({ kind: 'error', message: 'The check could not reach the server.' });
+          setState({ kind: 'error', message: 'The server could not be reached. Check your connection.', retry: true });
         }
       }
     })();
     return () => controller.abort();
-  }, [q]);
+  }, [q, attempt]);
 
   // The header dog sniffs while a check runs and while its report is on screen.
   const sniffing = state.kind === 'loading' || state.kind === 'done';
   useEffect(() => setSniffing(sniffing), [sniffing]);
   useEffect(() => () => setSniffing(false), []);
 
+  const loading = state.kind === 'loading';
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [loading, q, attempt]);
+
+  // The tab and the browser's history name the extension.
+  const name = state.kind === 'done' ? state.report.package?.name : undefined;
+  useEffect(() => {
+    if (!name) return;
+    document.title = `${name} · ${SITE}`;
+    return () => {
+      document.title = SITE;
+    };
+  }, [name]);
+
   const submit = (value: string) => {
     const trimmed = value.trim();
     if (!trimmed) return;
     setInput(trimmed);
-    router.replace(`${path}?q=${encodeURIComponent(trimmed)}`, { scroll: false });
+    if (trimmed === q) setAttempt((n) => n + 1);
+    // Each check is its own step, so the phone's back button returns to the one before.
+    else router.push(`${path}?q=${encodeURIComponent(trimmed)}`, { scroll: false });
   };
 
   const upload = async (file: File) => {
     const ticket = ++run.current;
-    router.replace(path, { scroll: false });
+    const setState = (next: State) => setHeld({ q: '', state: next });
+    if (q) router.push(path, { scroll: false });
     setInput('');
     setState({ kind: 'loading', what: `Reading ${file.name}` });
     try {
@@ -74,12 +113,18 @@ export function Check() {
       const report = await analyseUpload(file);
       if (ticket === run.current) setState({ kind: 'done', report });
     } catch (e) {
-      if (ticket === run.current) setState({ kind: 'error', message: e instanceof Error ? e.message : 'That file could not be read.' });
+      if (ticket === run.current) setState({ kind: 'error', message: e instanceof Error ? e.message : 'That file could not be read.', retry: false });
     }
   };
 
   return (
     <div className="wrap">
+      {state.kind === 'idle' ? (
+        <div className="intro">
+          <h1>{TAGLINE}</h1>
+          <p>{PITCH}</p>
+        </div>
+      ) : null}
       <form
         className="search"
         aria-label="Check an extension"
@@ -98,11 +143,15 @@ export function Check() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Store link or extension ID"
+            inputMode="url"
+            enterKeyHint="go"
+            autoCapitalize="none"
+            autoCorrect="off"
             autoComplete="off"
             spellCheck={false}
           />
         </div>
-        <button type="submit" className="btn" disabled={state.kind === 'loading'}>
+        <button type="submit" className="btn" disabled={loading}>
           Check
         </button>
         <button type="button" className="btn ghost" onClick={() => fileRef.current?.click()}>
@@ -138,13 +187,18 @@ export function Check() {
 
       {state.kind === 'loading' ? (
         <p className="note" role="status">
-          {state.what}…
+          {state.what}… {slow ? 'Large extensions can take ten seconds.' : ''}
         </p>
       ) : null}
       {state.kind === 'error' ? (
-        <p className="error" role="alert">
-          {state.message}
-        </p>
+        <div role="alert">
+          <p className="error">{state.message}</p>
+          {q && state.retry ? (
+            <button type="button" className="try" onClick={() => submit(q)}>
+              Try again
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {state.kind === 'done' ? <ReportView key={`${state.report.id}:${state.report.package?.version}`} report={state.report} /> : null}
 

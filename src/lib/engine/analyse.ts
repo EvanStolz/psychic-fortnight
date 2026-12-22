@@ -68,6 +68,10 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
     throw e;
   }
   hardFails.push(...manifest.hardFails);
+  // The manifest can name any file, so one it names is read whatever its type.
+  const named = new Set([...manifest.ruleFiles, manifest.info.icon?.path ?? ''].filter((path) => unpacked.skipped.has(path)));
+  if (named.size > 0) for (const [path, bytes] of unpack(archive, undefined, named).files) unpacked.files.set(path, bytes);
+  const fileCount = new Set([...unpacked.files.keys(), ...unpacked.skipped]).size;
 
   // Code: manifest findings, then the scripts, then bundled libraries.
   const codeGaps: string[] = [];
@@ -112,7 +116,7 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
       version: manifest.info.version,
       manifestVersion: manifest.info.manifestVersion,
       bytes: input.bytes.length,
-      files: unpacked.files.size,
+      files: fileCount,
       scripts: code.scripts,
       icon: manifest.info.icon ? iconDataUrl(manifest.info.icon.path, unpacked.files) : null,
     },
