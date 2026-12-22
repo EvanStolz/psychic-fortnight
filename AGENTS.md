@@ -3,6 +3,9 @@
 Checks browser extensions (Chrome, Edge, Firefox) for small IT teams. `README.md` explains how it works, `ROADMAP.md`
 says what is next, and the design rationale is in `docs/research/reports/Browser extension vetting approaches.md`.
 
+`main` is 1.0, live and left alone. 2.0 is in development on `phase-1`, so branch from there and open pull requests
+against it.
+
 ## Product decisions
 
 - Free to run on Vercel Hobby, so no database or Blob: Hobby resources lock for 30 days when a limit is passed.
