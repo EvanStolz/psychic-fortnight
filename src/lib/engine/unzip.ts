@@ -4,7 +4,8 @@ import { unzipSync } from 'fflate';
 import { PackageError } from './crx';
 
 export const LIMITS = {
-  files: 10_000,
+  /** Wappalyzer ships about 14,000, mostly small logos. */
+  files: 30_000,
   /** Total unpacked size. */
   bytes: 512 * 1024 * 1024,
   /** Largest single file. */

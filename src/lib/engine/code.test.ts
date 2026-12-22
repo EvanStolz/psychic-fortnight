@@ -81,6 +81,13 @@ describe('hard fails', () => {
 });
 
 describe('other findings', () => {
+  it('flags a private key only when key data follows the header', () => {
+    const header = '-----BEGIN PRIVATE KEY-----';
+    expect(run({ 'a.js': `const h = "${header}";` }).code.findings()).toEqual([]);
+    const r = run({ 'a.js': `const k = "${header}\\n${'MIIEvQIBADANBgkq'.repeat(4)}";` });
+    expect(r.code.findings()[0]).toMatchObject({ where: ['private key at a.js:1'] });
+  });
+
   it('flags live secrets in strings', () => {
     const r = run({ 'a.js': 'const k = "AKIAABCDEFGHIJKLMNOP";' });
     expect(r.code.findings()[0]).toMatchObject({ label: 'Live secret in code', where: ['AWS access key at a.js:1'] });

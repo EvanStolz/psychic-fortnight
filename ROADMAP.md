@@ -81,7 +81,7 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 
 ## Ideas from nights
 
-- Chrome user counts show as "-". The store page changed and the app no longer finds the number (seen 2026-12-21).
+- Grammarly and MetaMask take 6 to 7 seconds to check on Evan's PC, against a middle time of 2 (20 extensions, 2026-12-21).
 
 ## Log
 
@@ -89,3 +89,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | --- | --- | --- | --- |
 | 2026-12-21 | 1 | `claude/safety-net` | No known flaws left, checks run on GitHub, shorter instruction files |
 | 2026-12-21 | 2, 3 | `claude/change-plan` | Plan rewritten and mock built. The mock needs Evan's yes before item 7 |
+| 2026-12-21 | - | `claude/reliable-lookups` | Chrome user counts, Wappalyzer and a false secret flag fixed; live test of 20 popular extensions |

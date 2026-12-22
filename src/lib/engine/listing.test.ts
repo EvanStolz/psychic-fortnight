@@ -29,6 +29,11 @@ describe('Chrome listing', () => {
     });
   });
 
+  it('reads a user count split into a short number and a word', () => {
+    const split = CWS.replace('<div>7,000,000 users</div>', '<div class="x5MnV"><span class="MH16jb">7M</span><span class="OPaHCf">users</span></div>');
+    expect(parseChromeListing(split, ID)?.users).toBe(7_000_000);
+  });
+
   it('returns null for a page about something else', () => {
     expect(parseChromeListing(CWS, 'a'.repeat(32))).toBeNull();
   });
@@ -85,7 +90,7 @@ describe('listing reputation', () => {
 
 describe('helpers', () => {
   it('reads counts and dates', () => {
-    expect([count('10,000+'), count('1.2M'), count('13.3K'), count('n/a')]).toEqual([10_000, 1_200_000, 13_300, null]);
+    expect([count('10,000+'), count('1.2M'), count('13.3K'), count('10K+'), count('n/a')]).toEqual([10_000, 1_200_000, 13_300, 10_000, null]);
     expect([isoDate('March 1, 2025'), isoDate('Smarch 1, 2025')]).toEqual(['2025-03-01', null]);
   });
 });

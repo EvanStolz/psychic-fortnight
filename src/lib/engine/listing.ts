@@ -34,7 +34,7 @@ export function parseChromeListing(html: string, id: string): Listing | null {
   return {
     url: canonical,
     name: decode(/<meta property="og:title" content="([^"]+?)(?: - Chrome Web Store)?"/.exec(html)?.[1] ?? '') || null,
-    users: count(/\n([\d,]+\+?) users?\n/.exec(text)?.[1]),
+    users: count(/\n([\d.,]+[KMB]?\+?)\s+users?\n/.exec(text)?.[1]),
     rating: number(/aria-label="Average rating ([\d.]+) out of 5/.exec(html)?.[1]),
     ratingCount: count(/\n([\d.,]+[KM]?) ratings?\n/.exec(text)?.[1]),
     updated: isoDate(/\nUpdated\n([^\n]+)\n/.exec(text)?.[1]),
@@ -139,14 +139,14 @@ function decode(s: string): string {
   });
 }
 
-/** "7,000,000", "10,000+", "13.3K" and "1.2M" as numbers. */
+/** "7,000,000", "10,000+", "13.3K", "7M" and "10K+" as numbers. */
 export function count(s: string | undefined): number | null {
   if (!s) return null;
-  const m = /^([\d.,]+)\+?([KM])?$/i.exec(s.trim());
+  const m = /^([\d.,]+)([KMB])?\+?$/i.exec(s.trim());
   if (!m?.[1]) return null;
   const n = Number(m[2] ? m[1].replace(/,/g, '') : m[1].replace(/[.,]/g, ''));
   if (!Number.isFinite(n)) return null;
-  const scale = m[2]?.toUpperCase() === 'M' ? 1e6 : m[2] ? 1e3 : 1;
+  const scale = { K: 1e3, M: 1e6, B: 1e9 }[m[2]?.toUpperCase() ?? ''] ?? 1;
   return Math.round(n * scale);
 }
 
