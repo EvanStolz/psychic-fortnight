@@ -4,8 +4,20 @@ import type { Finding } from './types';
 
 export const MAX_WHERE = 5;
 
+/** A finding with how often it fired. */
+export type Row = Finding & { hits: number };
+
 export class Tally {
-  private readonly byRule = new Map<string, Finding & { hits: number }>();
+  private readonly byRule: Map<string, Row>;
+
+  /** Starts from the rows of an earlier tally, when given. */
+  constructor(rows: Row[] = []) {
+    this.byRule = new Map(rows.map((r) => [r.rule, { ...r, where: [...r.where] }]));
+  }
+
+  rows(): Row[] {
+    return [...this.byRule.values()];
+  }
 
   add(rule: string, points: number, label: string, where?: string): void {
     const existing = this.byRule.get(rule);

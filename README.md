@@ -27,6 +27,8 @@ page and in `src/lib/engine/rules.ts`.
 
 - Store lookups are cached by the CDN per store, ID and version. The server keeps no database, but the ID is in the web
   address of a lookup, and the host logs addresses.
+- What a package's code says is kept in Vercel's Runtime Cache, so the same version is not read twice. It is filed by the
+  package's SHA-256, with no extension ID or anything about who asked. The malware list and the listing are never part of it.
 - Your library lives only in your browser and in files you save. Turn off "Remember in this browser" and nothing is
   stored at all.
 - "Check for updates" asks the server about one extension at a time, with its ID in the request body, so the host's
@@ -41,7 +43,7 @@ page and in `src/lib/engine/rules.ts`.
 | --- | --- |
 | `src/lib/engine/` | The analysis: CRX signatures, safe unzip, manifest, code, libraries, lists, listing parsers, comparison data. Pure TypeScript that runs on the server and in the browser. |
 | `src/lib/server/` | Store downloads, version lookups and the two data feeds. |
-| `src/app/api/` | `check` (link to current version), `analysis/{store}/{id}/{version}` (cached report), `listing/{store}/{id}`, `update` (has a saved extension changed?). |
+| `src/app/api/` | `check` (link to current version), `analysis/{store}/{id}/{version}` (cached report, sent in two parts: everything but the code, then all of it), `listing/{store}/{id}`, `update` (has a saved extension changed?). |
 | `src/lib/ui/`, `src/components/` | The Check, Library, Privacy, Method and Proof pages. |
 
 ## Develop

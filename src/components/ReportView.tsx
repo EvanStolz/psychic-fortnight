@@ -70,7 +70,7 @@ export function ReportView({ report }: { report: Report }) {
             <Score title="Code warnings" name="code" axis={axes.code} report={report} before={before} />
             <Score title="Reputation warnings" name="reputation" axis={axes.reputation} report={report} before={before} />
           </div>
-          {saved ? <Changes saved={saved} report={report} /> : null}
+          {saved && !report.pending ? <Changes saved={saved} report={report} /> : null}
           <Findings report={report} />
         </>
       )}
@@ -81,6 +81,18 @@ export function ReportView({ report }: { report: Report }) {
 /** One result with its points, and where they fall among popular extensions. */
 function Score({ title, name, axis, report, before }: { title: string; name: ScoredAxis; axis: Axis; report: Report; before: Snapshot | null }) {
   const { points, tier, share } = axis;
+  if (report.pending && name === 'code') {
+    return (
+      <div className="reading">
+        <h2>{title}</h2>
+        <div className="big muted" role="status">
+          Reading…
+        </div>
+        <div className="bars" />
+        <p className="cap">Large extensions can take ten seconds.</p>
+      </div>
+    );
+  }
   if (share === null) {
     return (
       <div>

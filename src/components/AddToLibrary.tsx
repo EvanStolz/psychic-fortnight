@@ -24,6 +24,14 @@ export function AddToLibrary({ report }: { report: Report }) {
     setFailed(result === 'ok' ? null : result);
   };
 
+  // Saving needs the whole report. The button holds its place until then.
+  if (report.pending) {
+    return (
+      <button type="button" className="add" disabled>
+        {saved ? 'In library' : 'Add to library'}
+      </button>
+    );
+  }
   if (saved && !canUpdate(saved, report)) {
     return (
       <button type="button" className="add on" aria-pressed="true" title="Remove from library" onClick={() => update((l) => remove(l, key))}>

@@ -1,6 +1,6 @@
 import { strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { Grams, requiredText } from './grams';
+import { Grams, requiredTexts } from './grams';
 
 describe('grams', () => {
   it('finds text that is there and forgets the last file', () => {
@@ -12,12 +12,12 @@ describe('grams', () => {
   });
 
   it('takes only text a match cannot do without', () => {
-    expect(requiredText('/\\*!? jQuery v([0-9.]+)')).toBe(' jQuery v');
-    expect(requiredText('\\.version="([0-9][a-z\\]()]+)".{20,60}\\.isMoment==')).toBe('.isMoment==');
-    expect(requiredText('colou?r{2}abcde+(?:x|yyyyyyyy)')).toBe('abcde');
-    expect(requiredText('a={[^}]+]{2}wxyz')).toBe('wxyz');
-    expect(requiredText('jquery|zepto')).toBeNull();
-    expect(requiredText('\\x41bcdef')).toBeNull();
-    expect(requiredText('ab[cdef]gh')).toBeNull();
+    expect(requiredTexts('/\\*!? jQuery v([0-9.]+)')).toEqual([' jQuery v']);
+    expect(requiredTexts('\\.version="([0-9][a-z\\]()]+)".{20,60}\\.isMoment==')).toEqual(['.isMoment==', '.version="']);
+    expect(requiredTexts('colou?r{2}abcde+(?:x|yyyyyyyy)')).toEqual(['abcde', 'colo']);
+    expect(requiredTexts('a={[^}]+]{2}wxyz')).toEqual(['wxyz']);
+    expect(requiredTexts('jquery|zepto')).toEqual([]);
+    expect(requiredTexts('\\x41bcdef')).toEqual([]);
+    expect(requiredTexts('ab[cdef]gh')).toEqual([]);
   });
 });

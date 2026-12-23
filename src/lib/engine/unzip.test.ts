@@ -23,7 +23,7 @@ describe('unpack', () => {
     const out = unpack(z);
     expect([...out.files.keys()]).toEqual(['a.js']);
     expect([...out.skipped]).toEqual(['a.js.map', 'font.woff2']);
-    expect([...unpack(z, undefined, new Set(['a.js.map'])).files.keys()]).toEqual(['a.js.map']);
+    expect([...unpack(z, undefined, (path) => path === 'a.js.map').files.keys()]).toEqual(['a.js.map']);
   });
 
   it('stops at the file count limit', () => {

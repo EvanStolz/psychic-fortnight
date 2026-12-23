@@ -47,7 +47,8 @@ export interface SnapshotInput {
   lists: Record<Capped, Iterable<string>>;
   axes: Record<AxisName, Axis>;
   hardFails: HardFail[];
-  scripts: [path: string, body: Uint8Array][];
+  scriptBytes: number;
+  scriptsHash: string;
   listing: Listing | null;
 }
 
@@ -58,7 +59,6 @@ export async function takeSnapshot(input: SnapshotInput): Promise<Snapshot> {
     if (all.length > MAX_LIST) cut[key] = (await sha256(all.join('\n'))).slice(0, 32);
     return all.slice(0, MAX_LIST).map((s) => s.slice(0, 100));
   };
-  const bodies = await Promise.all(input.scripts.map(async ([path, body]) => `${path} ${await sha256(body)}`));
   const { listing } = input;
   const total = (axis: Scored): number | null => (input.axes[axis].status === 'not-analysed' ? null : input.axes[axis].points);
   return {
@@ -75,10 +75,18 @@ export async function takeSnapshot(input: SnapshotInput): Promise<Snapshot> {
     hardFails: input.hardFails.map((f) => f.rule),
     domains: await list('domains'),
     libraries: await list('libraries'),
-    scriptBytes: input.scripts.reduce((sum, [, body]) => sum + body.length, 0),
-    scriptsHash: (await sha256(bodies.sort().join('\n'))).slice(0, 32),
+    scriptBytes: input.scriptBytes,
+    scriptsHash: input.scriptsHash,
     listing: listing && contacts(listing),
     cut,
+  };
+}
+
+export async function hashScripts(scripts: [path: string, body: Uint8Array][]): Promise<Pick<Snapshot, 'scriptBytes' | 'scriptsHash'>> {
+  const bodies = await Promise.all(scripts.map(async ([path, body]) => `${path} ${await sha256(body)}`));
+  return {
+    scriptBytes: scripts.reduce((sum, [, body]) => sum + body.length, 0),
+    scriptsHash: (await sha256(bodies.sort().join('\n'))).slice(0, 32),
   };
 }
 

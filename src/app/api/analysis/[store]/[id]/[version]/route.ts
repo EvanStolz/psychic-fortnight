@@ -1,9 +1,10 @@
-// GET /api/analysis/{store}/{id}/{version}: the full report for one version, cached by the CDN.
+// GET /api/analysis/{store}/{id}/{version}: the report for one version, cached by the CDN. It comes
+// as two lines of JSON: first everything but the code, then the full report.
 
 import type { NextRequest } from 'next/server';
 import { isValidTarget, isValidVersion } from '@/lib/engine/input';
-import { analysisPath, CACHE_REPORT, CACHE_SHORT, failure, fromError, gone, json, param, redirect } from '@/lib/server/http';
-import { reportOn } from '@/lib/server/report';
+import { analysisPath, CACHE_REPORT, CACHE_SHORT, failure, fromError, gone, param, redirect, twoParts } from '@/lib/server/http';
+import { startReport } from '@/lib/server/report';
 import { currentRelease, firefoxVersion, STORE_TITLE } from '@/lib/server/stores';
 
 export const maxDuration = 60;
@@ -31,13 +32,13 @@ export async function GET(_request: NextRequest, ctx: RouteContext<'/api/analysi
       ({ download, sha256 } = old);
     }
 
-    const { report, complete } = await reportOn(store, id, { download, sha256, listing: release.listing });
+    const { early, finish, complete } = await startReport(store, id, { download, sha256, listing: release.listing });
 
     // A store can list one version and serve another. The report names the version it read, and is cached briefly.
     // Redirecting to that version instead would come straight back here, because the store still lists the first one.
-    const asListed = !report.package || report.package.version === version;
+    const asListed = !early.package || early.package.version === version;
     // When a feed or the listing failed to load, cache briefly so the next lookup can complete the report.
-    return json(report, 200, complete && asListed ? CACHE_REPORT : CACHE_SHORT);
+    return twoParts(early, finish, complete && asListed ? CACHE_REPORT : CACHE_SHORT);
   } catch (e) {
     return fromError(e);
   }

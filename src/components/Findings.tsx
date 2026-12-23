@@ -10,10 +10,11 @@ import { gapsOf, rowsOf } from '@/lib/ui/rows';
 export function Findings({ report }: { report: Report }) {
   const rows = rowsOf(report);
   const gaps = gapsOf(report);
-  // The first finding with code to show is the one on screen at the start.
-  const [picked, setPicked] = useState(() => Math.max(0, rows.findIndex((r) => r.excerpts.length > 0)));
+  // Kept by its rule, since more rows arrive once the code has been read.
+  const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const row = rows[picked];
+  // The first finding with code to show is the one on screen at the start.
+  const row = rows.find((r) => r.rule === picked) ?? rows.find((r) => r.excerpts.length > 0) ?? rows[0];
 
   return (
     <div className="split">
@@ -23,8 +24,8 @@ export function Findings({ report }: { report: Report }) {
           <span>Finding</span>
           <span>Where</span>
         </div>
-        {rows.map((r, i) => {
-          const on = i === picked;
+        {rows.map((r) => {
+          const on = r === row;
           return (
             <Fragment key={r.rule}>
               <button
@@ -32,7 +33,7 @@ export function Findings({ report }: { report: Report }) {
                 className={`f${on ? ' on' : ''}${on && open ? ' open' : ''}`}
                 aria-expanded={on && open}
                 onClick={() => {
-                  setPicked(i);
+                  setPicked(r.rule);
                   setOpen(!(on && open));
                 }}
               >
@@ -44,7 +45,8 @@ export function Findings({ report }: { report: Report }) {
             </Fragment>
           );
         })}
-        {rows.length === 0 ? <div className="f still"><span>0</span><span>Nothing found</span></div> : null}
+        {report.pending ? <div className="f still muted"><span>-</span><span>Code</span><span className="at">Reading…</span></div> : null}
+        {rows.length === 0 && !report.pending ? <div className="f still"><span>0</span><span>Nothing found</span></div> : null}
         {gaps.map((g) => (
           <div className="f still muted" key={g}>
             <span>-</span>

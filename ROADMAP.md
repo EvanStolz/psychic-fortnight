@@ -20,7 +20,7 @@ Every change keeps these true. `npm run test:live` checks the first.
 
 ## Decided
 
-- 1.0 (`main`) is live and stays as it is. This roadmap is 2.0, on `phase-1`.
+- crxsniffer.com runs 2.0, from `phase-1`. The old 1.0 stays on `main` as it is.
 - Results are rated against other popular extensions, with reach kept apart from warning signs.
 - The library checks for new versions on a button, not by itself.
 - A publisher rename or a new contact email domain scores 25 until the comparison data says otherwise.
@@ -39,9 +39,10 @@ Done. The design is in `docs/plans/change-axis.md`.
 
 ## 3. In front of people
 
+Item 11 is done: the request limit was tested on the live site and blocks extra requests.
+
 | # | Item | Done when |
 | --- | --- | --- |
-| 11 | Evan: turn on a request limit in Vercel, so one visitor cannot use up the free plan. Firewall, new rule, path starts with `/api/`, 120 requests a minute per IP | The rule is published. The library already waits and carries on when it reaches a limit |
 | 12 | Evan: ask three IT people to check an extension they use | Their notes are added here. First notes: they liked the idea and the library, but the look felt AI-made and cramped |
 
 ## 4. More to compare, more to see

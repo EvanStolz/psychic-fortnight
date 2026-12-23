@@ -196,8 +196,10 @@ function scriptReader(path: string, source: string): Reader & { score(out: Score
   const createsScript = /createElement\(\s*["'`]script["'`]\s*\)/.test(source);
 
   const countName = (name: string): void => {
-    if (/^_0x[0-9a-f]{3,}$/i.test(name)) obfuscatedNames++;
-    if (NETWORK.has(name)) reader.network = true;
+    // Every identifier comes through here, so most should cost one look at their first character.
+    if (name.charCodeAt(0) === 95) {
+      if (/^_0x[0-9a-f]{3,}$/i.test(name)) obfuscatedNames++;
+    } else if (NETWORK.has(name)) reader.network = true;
   };
 
   const builtCode = (node: Node, args: (Expression | SpreadElement)[]): void => {

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Report } from '@/lib/engine/types';
 import { SITE } from '@/lib/site';
 import { reportFor } from '@/lib/ui/bulk';
+import { readReports } from '@/lib/ui/reports';
 import { setSniffing } from '@/lib/ui/sniff';
 import { Home, OpenFile, SearchForm } from './Home';
 import { ReportView } from './ReportView';
@@ -15,10 +16,6 @@ type State = { kind: 'idle' } | { kind: 'loading'; what: string } | { kind: 'err
 const SLOW_MS = 4000;
 
 const uploader = () => import('@/lib/ui/upload');
-
-function isReport(v: unknown): v is Report {
-  return typeof v === 'object' && v !== null && 'axes' in v && 'hardFails' in v;
-}
 
 export function Check() {
   const params = useSearchParams();
@@ -66,10 +63,13 @@ export function Check() {
       setState({ kind: 'loading', what: 'Checking' });
       try {
         const res = await fetch(`/api/check?q=${encodeURIComponent(q)}`, { signal: controller.signal });
-        const body: unknown = await res.json().catch(() => null);
-        if (ticket !== run.current) return;
-        if (res.ok && isReport(body)) setState({ kind: 'done', report: body });
-        else setState({ kind: 'error', message: errorText(body, res.status), retry: res.status >= 500 || res.status === 429 });
+        const problem = await readReports(res.body, (report) => {
+          if (ticket === run.current) setState({ kind: 'done', report });
+        }).catch((e: unknown) => {
+          if (controller.signal.aborted) throw e;
+          return { said: null };
+        });
+        if (problem && ticket === run.current) setState({ kind: 'error', message: errorText(problem.said, res.status), retry: res.ok ? problem.said === null : res.status >= 500 || res.status === 429 });
       } catch (e) {
         if (ticket === run.current && !(e instanceof DOMException && e.name === 'AbortError')) {
           setState({ kind: 'error', message: 'The server could not be reached. Check your connection.', retry: true });

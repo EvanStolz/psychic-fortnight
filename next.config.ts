@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { NextConfig } from 'next';
 import { RETIRE_URL } from './src/lib/engine/libs';
 import { MALEXT_URL } from './src/lib/engine/lists';
@@ -18,7 +20,17 @@ const POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+/** A print of the code that reads packages. Kept readings are filed under it, so a change to that code starts afresh. */
+function enginePrint(): string {
+  const folder = 'src/lib/engine';
+  const files = readdirSync(folder).filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts')).sort().map((name) => `${folder}/${name}`);
+  const hash = createHash('sha256');
+  for (const file of [...files, 'node_modules/acorn/package.json', 'node_modules/fflate/package.json']) hash.update(`${file}\n`).update(readFileSync(file));
+  return hash.digest('hex').slice(0, 16);
+}
+
 const nextConfig: NextConfig = {
+  env: { ENGINE_PRINT: dev ? '' : enginePrint() },
   poweredByHeader: false,
   // Keeps `next dev` from adding upgrade instructions to AGENTS.md.
   experimental: { agentUpgrade: false },

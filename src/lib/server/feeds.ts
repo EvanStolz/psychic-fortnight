@@ -1,6 +1,7 @@
 // The two public data feeds, cached in memory per function instance. A feed that fails to load returns null, and
 // the report shows that check as not run instead of passing it.
 
+import { sha256 } from '@/lib/engine/hash';
 import type { LibraryDb } from '@/lib/engine/libs';
 import { parseRetire, RETIRE_URL } from '@/lib/engine/libs';
 import type { BadList } from '@/lib/engine/lists';
@@ -31,11 +32,12 @@ async function cached<T>(key: string, load: () => Promise<T>): Promise<T | null>
   }
 }
 
-export function libraryDb(): Promise<LibraryDb | null> {
+/** `print` names this copy of the database, so what was matched against another one is not used. */
+export function libraryDb(): Promise<(LibraryDb & { print: string }) | null> {
   return cached('retire', async () => {
     const res = await fetchLimited(RETIRE_URL, MAX_FEED_BYTES);
     if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
-    return parseRetire(asJson(res));
+    return Object.assign(parseRetire(asJson(res)), { print: await sha256(res.bytes) });
   });
 }
 
