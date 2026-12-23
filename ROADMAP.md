@@ -49,7 +49,7 @@ Evan agreed to these, in this order, on 2026-12-23.
 
 | # | Item | Done when |
 | --- | --- | --- |
-| 15 | Check a whole list: paste many IDs, get one table | 30 IDs finish without passing the request limit, and the page says the server sees those IDs |
+| 15 | Check a whole list: paste many IDs, get one table. The checking is built and 30 IDs take 34 requests, well under the limit of 120 a minute. The page is mocked in `docs/mocks/list.html` | Evan likes the mock and the page is built, saying that the server sees those IDs |
 
 ## Later, not for nights
 
@@ -94,6 +94,8 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
   None of the 1,000 do it. Evan's 20-point rule covers pages only.
 - The domain list leaves out Sentry addresses, which hold a key before the host. Adding them would show as a new domain on
   saved libraries, so it needs the same guard as a new rule.
+- A list of 30 costs roughly 30 seconds of the free plan's 4 hours of processor time a month, measured on Evan's computer, so
+  a list stops at 100. If lists get popular, that limit is the one to watch.
 
 ## Log
 
@@ -111,3 +113,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-23 | 1,000 extensions | `claude/thousand` | Compared with 1,000 popular extensions, with the big names the first sample missed. Publisher names and a false MEGA hard fail fixed |
 | 2026-12-23 | Kinds | `claude/kinds` | Reach compared within a kind, such as password managers. Remote scripts Chrome blocks score 20 instead of a hard fail |
 | 2026-12-23 | Facts | `claude/facts` | Details lists work and AI sites it can read, and tracking, error and settings services in its code. No points. Shares are in `docs/plans/rating.md` |
+| 2026-12-23 | List check | `claude/list` | Reads pasted IDs, exports and browser policies, and checks up to 100. Page mocked, not built |

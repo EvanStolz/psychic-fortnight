@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRef, useState } from 'react';
+import { askStore } from '@/lib/ui/ask';
 import { download } from '@/lib/ui/download';
 import { EXPORTS, exportText } from '@/lib/ui/exports';
 import type { Update } from '@/lib/ui/compare';
@@ -10,7 +11,7 @@ import { day, entryLine, findingTier, libraryCount, STORAGE_ERROR, TIER_NAME, ti
 import { shrinkIcon } from '@/lib/ui/icon';
 import type { Entry } from '@/lib/ui/list';
 import { keyOf, ListFileError, parseListFile, remove, upsert } from '@/lib/ui/list';
-import { askStore, checkUpdates, resultFor, useUpdates } from '@/lib/ui/updates';
+import { checkUpdates, resultFor, useUpdates } from '@/lib/ui/updates';
 import { useList } from '@/lib/ui/useList';
 import { dozedOff, LabArt } from './LabArt';
 import { TierBar } from './TierBar';

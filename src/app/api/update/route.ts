@@ -1,5 +1,5 @@
-// POST /api/update {store, id, version}: has a saved extension changed? One extension per request, with the ID in the
-// body: the host's request logs record addresses, and a library's worth of IDs there would show who uses what.
+// POST /api/update {store, id, version}: has a saved extension changed? The list check uses it too, asking for the full
+// report. One extension per request, with the ID in the body: the host's request logs record addresses, and a library's worth of IDs there would show who uses what.
 
 import type { NextRequest } from 'next/server';
 import { isValidTarget, isValidVersion } from '@/lib/engine/input';
@@ -21,11 +21,13 @@ export async function POST(request: NextRequest): Promise<Response> {
   try {
     const lookup = await currentRelease(store, id);
     const release = lookup.status === 'ok' ? lookup.release : null;
-    if (release && (full || release.version !== version)) return json({ status: 'report', report: (await reportOn(store, id, release)).report } satisfies UpdateResult, 200, NO_STORE);
+    // A Firefox add-on can be asked for by its short name. The lists and the report need its real ID.
+    const known = release?.id ?? id;
+    if (release && (full || release.version !== version)) return json({ status: 'report', report: (await reportOn(store, known, release)).report } satisfies UpdateResult, 200, NO_STORE);
 
     // The same version, or none: only the listing and the malware list can have news.
     const [list, listing] = await Promise.all([badList(), release ? (release.listing ?? fetchListing(store, id)) : ({ status: 'gone' } as const)]);
-    const { tally, hardFails, gaps } = checkReputation(list, id, release?.sha256 ?? null, listing);
+    const { tally, hardFails, gaps } = checkReputation(list, known, release?.sha256 ?? null, listing);
     const result: UpdateResult = { status: release ? 'same' : 'gone', listing: listing.status === 'ok' ? listing.listing : null, findings: tally.findings(), hardFails, gaps };
     return json(result, 200, NO_STORE);
   } catch (e) {

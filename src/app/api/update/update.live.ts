@@ -16,6 +16,11 @@ describe('update check', () => {
     expect((await ask({ store, id, version: result.report.package?.version })).result).toMatchObject({ status: 'same', gaps: [], hardFails: [], listing: { name: expect.any(String) } });
   });
 
+  it('gives a Firefox add-on asked for by its short name its real ID', async () => {
+    const { result } = await ask({ store: 'firefox', id: 'darkreader', version: '0', full: true });
+    expect(result).toMatchObject({ status: 'report', report: { id: 'addon@darkreader.org' } });
+  });
+
   it('says when an extension is gone, and refuses a bad request', async () => {
     expect((await ask({ store: 'chrome', id: 'a'.repeat(32), version: '1.0' })).result).toMatchObject({ status: 'gone', findings: [{ rule: 'gone' }] });
     expect((await ask({ store: 'chrome', id: '../x', version: '1.0' })).status).toBe(400);
