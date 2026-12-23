@@ -151,6 +151,7 @@ function rank(u: News): number {
   return u.kind === 'changed' ? u.change.points : u.alert ? 1000 : -1;
 }
 
+/** Links to it need `prefetch={false}`, or opening the library sends saved IDs in web addresses, which the host logs. */
 function reportLink(e: Entry): string | null {
   return e.store ? `/?q=${encodeURIComponent(`${e.store}:${e.id}`)}` : null;
 }
@@ -221,7 +222,7 @@ function NewsRow({ entry: e, found, onSave, onRemove }: { entry: Entry; found: N
           </div>
           <div className="saveas">
             {href && found.version !== null ? (
-              <Link className="try" href={href}>
+              <Link className="try" href={href} prefetch={false}>
                 Open report
               </Link>
             ) : null}
@@ -255,7 +256,7 @@ function Row({ entry: e, failed, onRemove }: { entry: Entry; failed: string | nu
     <div className="lib">
       <Icon entry={e} />
       <div className="who">
-        <div className="nm">{href ? <Link href={href}>{e.name}</Link> : e.name}</div>
+        <div className="nm">{href ? <Link href={href} prefetch={false}>{e.name}</Link> : e.name}</div>
         <div className="why" title={line}>
           {line}
         </div>
