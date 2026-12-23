@@ -38,7 +38,8 @@ async function input(more: Partial<AnalyseInput> = {}): Promise<AnalyseInput> {
 describe('the first results', () => {
   it('hold everything but the code, and never call it clean', async () => {
     const asked = await input();
-    const { early, finish } = await begin(asked);
+    const { early, ready, finish } = await begin(asked);
+    expect(ready).toBe(false);
     const full = await finish();
     expect(early).toMatchObject({ pending: true, snapshot: null, facts: null, axes: { code: { status: 'not-analysed', tier: null, share: null } } });
     expect(early.axes.reach).toEqual(full.axes.reach);
@@ -72,7 +73,9 @@ describe('a kept reading', () => {
     const first = await analyse(asked);
     expect(kept.size).toBe(2);
     let unpacked = 0;
-    const second = await analyse({ ...asked, inflate: (_, size) => ((unpacked += size), null) });
+    const { ready, finish } = await begin({ ...asked, inflate: (_, size) => ((unpacked += size), null) });
+    expect(ready).toBe(true);
+    const second = await finish();
     expect(second).toEqual(first);
     expect(first).toEqual(await analyse({ ...asked, readings: undefined }));
     // Only the manifest, its messages and the icon.

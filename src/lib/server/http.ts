@@ -21,15 +21,14 @@ export function json(body: unknown, status: number, cache: string): Response {
 const HEAD_START_MS = 100;
 
 /**
- * Sends `early` at once and the result of `finish` when it is ready, each as a line of JSON. The status and cache time have
- * already left by then, so a failure cuts the response off, which keeps it out of the CDN. A known reason is sent first.
+ * Sends `early` at once and the result of `finish` when it is ready, each as a line of JSON. The status and headers leave
+ * with the first line, so nothing may be cached: the CDN would keep a failure, even one that was cut off.
  */
-export function twoParts(early: unknown, finish: () => Promise<unknown>, cache: string): Response {
+export function twoParts(early: unknown, finish: () => Promise<unknown>): Response {
   const encoder = new TextEncoder();
   const line = (value: unknown): Uint8Array => encoder.encode(`${JSON.stringify(value)}\n`);
   let sent = false;
   let left = false;
-  let failed = false;
   // With no room to queue, `pull` is called again only after the line before it was taken.
   const body = new ReadableStream<Uint8Array>(
     {
@@ -40,26 +39,10 @@ export function twoParts(early: unknown, finish: () => Promise<unknown>, cache: 
           return;
         }
         await new Promise((done) => setTimeout(done, HEAD_START_MS));
-        if (failed) {
-          controller.error(new Error('The package could not be read'));
-          return;
-        }
-        let last: unknown;
-        try {
-          last = await finish();
-        } catch (e) {
-          const known = packageProblem(e);
-          if (!known) {
-            logError(e);
-            controller.error(e);
-            return;
-          }
-          last = { error: known };
-          failed = true;
-        }
+        const last = await finish().catch((e: unknown) => ({ error: explain(e).message }));
         if (left) return;
         controller.enqueue(line(last));
-        if (!failed) controller.close();
+        controller.close();
       },
       cancel() {
         left = true;
@@ -67,7 +50,7 @@ export function twoParts(early: unknown, finish: () => Promise<unknown>, cache: 
     },
     { highWaterMark: 0 },
   );
-  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': cache } });
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': NO_STORE } });
 }
 
 export function failure(message: string, status: number, cache = NO_STORE): Response {
@@ -89,19 +72,15 @@ export function analysisPath(store: string, id: string, version: string): string
 
 /** Maps errors to responses. Messages never include the client's address, and logs never include the extension. */
 export function fromError(e: unknown): Response {
-  const known = packageProblem(e);
-  if (known) return failure(known, 422, CACHE_SHORT);
-  if (e instanceof FetchError) return failure(e.message, 502);
-  logError(e);
-  return failure('Something went wrong while checking this extension.', 500);
+  const { message, status, cache } = explain(e);
+  return failure(message, status, cache);
 }
 
-function packageProblem(e: unknown): string | null {
-  return e instanceof PackageError || e instanceof ManifestError ? `The package could not be read: ${e.message}` : null;
-}
-
-function logError(e: unknown): void {
+function explain(e: unknown): { message: string; status: number; cache?: string } {
+  if (e instanceof PackageError || e instanceof ManifestError) return { message: `The package could not be read: ${e.message}`, status: 422, cache: CACHE_SHORT };
+  if (e instanceof FetchError) return { message: e.message, status: 502 };
   console.error(`Unexpected error: ${e instanceof Error ? `${e.name}: ${e.message}` : 'unknown'}`);
+  return { message: 'Something went wrong while checking this extension.', status: 500 };
 }
 
 /** Route parameters arrive percent-encoded in some runtimes and decoded in others. */

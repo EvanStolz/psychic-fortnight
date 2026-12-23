@@ -43,7 +43,7 @@ page and in `src/lib/engine/rules.ts`.
 | --- | --- |
 | `src/lib/engine/` | The analysis: CRX signatures, safe unzip, manifest, code, libraries, lists, listing parsers, comparison data. Pure TypeScript that runs on the server and in the browser. |
 | `src/lib/server/` | Store downloads, version lookups and the two data feeds. |
-| `src/app/api/` | `check` (link to current version), `analysis/{store}/{id}/{version}` (cached report, sent in two parts: everything but the code, then all of it), `listing/{store}/{id}`, `update` (has a saved extension changed?). |
+| `src/app/api/` | `check` (link to current version), `analysis/{store}/{id}/{version}` (the report; a version whose code was not read before comes in two parts, everything but the code and then all of it, and is not cached), `listing/{store}/{id}`, `update` (has a saved extension changed?). |
 | `src/lib/ui/`, `src/components/` | The Check, Library, Privacy, Method and Proof pages. |
 
 ## Develop

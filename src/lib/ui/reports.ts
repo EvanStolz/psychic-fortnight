@@ -36,17 +36,12 @@ export function withoutCode(early: Report): Report {
 export async function readReports(body: ReadableStream<Uint8Array> | null, show: (report: Report) => void): Promise<{ said: unknown } | null> {
   let said: unknown = null;
   if (body) {
-    try {
-      for await (const value of jsonLines(body)) {
-        if (!isReport(value)) said = value;
-        else {
-          show(value);
-          if (!value.pending) return null;
-        }
+    for await (const value of jsonLines(body)) {
+      if (!isReport(value)) said = value;
+      else {
+        show(value);
+        if (!value.pending) return null;
       }
-    } catch (e) {
-      // The server cuts the answer off after giving its reason.
-      if (said === null) throw e;
     }
   }
   return { said };

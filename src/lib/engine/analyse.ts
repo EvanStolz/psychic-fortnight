@@ -44,6 +44,8 @@ export interface AnalyseInput {
 export interface Started {
   /** Everything but the code: reach, reputation and the hard fails known so far. */
   early: Report;
+  /** True when the code was read before, so `finish` has next to nothing left to do. */
+  ready: boolean;
   /** Reads the code, which is most of the work, and returns the full report. */
   finish(): Promise<Report>;
 }
@@ -95,7 +97,7 @@ export async function begin(input: AnalyseInput): Promise<Started> {
   } catch (e) {
     // A package that fails its signature still gets a report, when its contents are unreadable.
     if (signatureFails.length === 0) throw e;
-    return { early: unreadable(), finish: async () => unreadable() };
+    return { early: unreadable(), ready: true, finish: async () => unreadable() };
   }
 
   const id = input.id ?? signedId ?? manifest.info.geckoId;
@@ -144,11 +146,15 @@ export async function begin(input: AnalyseInput): Promise<Started> {
     snapshot: null,
   };
 
+  const { readings, libraries: db } = input;
+  const codeKey = `code:${hash}:${chromium}`;
+  const libraryKey = `libraries:${hash}:${readings?.database}`;
+  const [keptCode, keptLibraries] = (await Promise.all([readings?.get(codeKey), readings?.database ? readings.get(libraryKey) : null])) as [CodeReading | null | undefined, LibraryReading | null];
+  const ready = Boolean(keptCode && (keptLibraries || !db));
+
   const finish = async (): Promise<Report> => {
-    const { readings, libraries: db } = input;
-    const codeKey = `code:${hash}:${chromium}`;
-    const libraryKey = `libraries:${hash}:${readings?.database}`;
-    let [code, libraries] = (await Promise.all([readings?.get(codeKey), readings?.database ? readings.get(libraryKey) : null])) as [CodeReading | null | undefined, LibraryReading | null];
+    let code = keptCode;
+    let libraries = keptLibraries;
     // With both kept, the package is never unpacked. With only the library database changed, no script is parsed again.
     if (!code || (db && !libraries)) {
       let unpacked: Unpacked;
@@ -209,7 +215,7 @@ export async function begin(input: AnalyseInput): Promise<Started> {
     };
   };
 
-  return { early, finish };
+  return { early, ready, finish };
 }
 
 function unreadableReport(input: AnalyseInput, signature: Signature, hardFails: HardFail[], signedId: string | null, analysedAt: string): Report {

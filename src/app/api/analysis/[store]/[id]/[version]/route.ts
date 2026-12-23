@@ -1,9 +1,9 @@
-// GET /api/analysis/{store}/{id}/{version}: the report for one version, cached by the CDN. It comes
-// as two lines of JSON: first everything but the code, then the full report.
+// GET /api/analysis/{store}/{id}/{version}: the report for one version. When its code still has to be read, it comes
+// as two lines of JSON: first everything but the code, then the full report. Later checks get one report, which the CDN keeps.
 
 import type { NextRequest } from 'next/server';
 import { isValidTarget, isValidVersion } from '@/lib/engine/input';
-import { analysisPath, CACHE_REPORT, CACHE_SHORT, failure, fromError, gone, param, redirect, twoParts } from '@/lib/server/http';
+import { analysisPath, CACHE_REPORT, CACHE_SHORT, failure, fromError, gone, json, param, redirect, twoParts } from '@/lib/server/http';
 import { startReport } from '@/lib/server/report';
 import { currentRelease, firefoxVersion, STORE_TITLE } from '@/lib/server/stores';
 
@@ -32,13 +32,15 @@ export async function GET(_request: NextRequest, ctx: RouteContext<'/api/analysi
       ({ download, sha256 } = old);
     }
 
-    const { early, finish, complete } = await startReport(store, id, { download, sha256, listing: release.listing });
+    const { early, ready, finish, complete } = await startReport(store, id, { download, sha256, listing: release.listing });
+
+    if (!ready) return twoParts(early, finish);
 
     // A store can list one version and serve another. The report names the version it read, and is cached briefly.
     // Redirecting to that version instead would come straight back here, because the store still lists the first one.
     const asListed = !early.package || early.package.version === version;
     // When a feed or the listing failed to load, cache briefly so the next lookup can complete the report.
-    return twoParts(early, finish, complete && asListed ? CACHE_REPORT : CACHE_SHORT);
+    return json(await finish(), 200, complete && asListed ? CACHE_REPORT : CACHE_SHORT);
   } catch (e) {
     return fromError(e);
   }
