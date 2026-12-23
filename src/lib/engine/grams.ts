@@ -1,6 +1,7 @@
 // A quick "could this text be in there?" index over a file, so slow patterns only run where they might match.
 
-const SLOTS = 1 << 20;
+/** Enough that a file of several megabytes leaves most of them empty. */
+const SLOTS = 1 << 22;
 
 /** Remembers every run of four bytes in one file at a time. It can say yes wrongly, but never no. */
 export class Grams {
@@ -32,28 +33,28 @@ export class Grams {
 }
 
 function slot(gram: number): number {
-  return Math.imul(gram, 0x9e3779b1) >>> 12;
+  return Math.imul(gram, 0x9e3779b1) >>> 10;
 }
 
-/** The longest plain ASCII text every match of a pattern must contain, or null when that is not certain. */
-export function requiredText(pattern: string): string | null {
-  let best = '';
+/** The plain ASCII texts every match of a pattern must contain, longest first. None when that is not certain. */
+export function requiredTexts(pattern: string): string[] {
+  const texts = new Set<string>();
   let run = '';
   const end = (): void => {
-    if (run.length > best.length) best = run;
+    if (run.length >= 4) texts.add(run);
     run = '';
   };
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i] as string;
     let literal: string | null = null;
-    if (c === '|') return null;
+    if (c === '|') return [];
     if (c === '(') i = closing(pattern, i);
     else if (c === '[') i = classEnd(pattern, i);
     else if (c === '\\') {
       const next = pattern[++i] ?? '';
       if (/[^A-Za-z0-9]/.test(next)) literal = next;
       // Escapes such as \x41 take more characters than this reads.
-      else if (!/[bBdDsSwWnrt]/.test(next)) return null;
+      else if (!/[bBdDsSwWnrt]/.test(next)) return [];
     } else if (!'^$.'.includes(c)) literal = c;
 
     // A brace that is not a repeat count is ordinary text.
@@ -66,7 +67,7 @@ export function requiredText(pattern: string): string | null {
     }
   }
   end();
-  return best.length >= 4 ? best : null;
+  return [...texts].sort((a, b) => b.length - a.length);
 }
 
 function classEnd(pattern: string, from: number): number {

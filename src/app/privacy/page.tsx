@@ -57,6 +57,10 @@ export default function PrivacyPage() {
           What our server does with an ID after you send it. The code on GitHub does not store it, but you are trusting us to run that code. To avoid that, open the
           extension&apos;s file while you are offline.
         </p>
+        <p>
+          The server does keep what it read in an extension&apos;s code, so the next check is faster. That is filed by the file&apos;s fingerprint, with no extension ID and
+          nothing about who asked.
+        </p>
       </section>
     </>
   );

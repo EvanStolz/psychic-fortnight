@@ -100,6 +100,8 @@ export interface Facts extends Services {
 }
 
 export interface Report {
+  /** Set on a report sent before the code was read. Its Code axis and everything else about the code are still empty. */
+  pending?: true;
   rulesVersion: number;
   store: Store | null;
   id: string | null;

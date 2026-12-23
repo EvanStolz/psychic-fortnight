@@ -23,7 +23,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const release = lookup.status === 'ok' ? lookup.release : null;
     // A Firefox add-on can be asked for by its short name. The lists and the report need its real ID.
     const known = release?.id ?? id;
-    if (release && (full || release.version !== version)) return json({ status: 'report', report: (await reportOn(store, known, release)).report } satisfies UpdateResult, 200, NO_STORE);
+    if (release && (full || release.version !== version)) return json({ status: 'report', report: await reportOn(store, known, release) } satisfies UpdateResult, 200, NO_STORE);
 
     // The same version, or none: only the listing and the malware list can have news.
     const [list, listing] = await Promise.all([badList(), release ? (release.listing ?? fetchListing(store, id)) : ({ status: 'gone' } as const)]);

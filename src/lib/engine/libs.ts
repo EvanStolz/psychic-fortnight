@@ -2,7 +2,7 @@
 // of a library never scores.
 
 import type { Tally } from './findings';
-import { Grams, requiredText } from './grams';
+import { Grams, requiredTexts } from './grams';
 import { LIBRARY_POINTS } from './rules';
 import { text } from './unzip';
 
@@ -24,8 +24,8 @@ interface Vulnerability {
 
 interface ContentPattern {
   re: RegExp;
-  /** Text a file must hold for this to match, when known. */
-  needs: string | null;
+  /** Texts a file must hold for this to match, when known. */
+  needs: string[];
 }
 
 interface Library {
@@ -61,7 +61,7 @@ export function parseRetire(json: unknown): LibraryDb {
     db.push({
       name,
       filename: compile(entry.extractors.filename),
-      filecontent: compile(entry.extractors.filecontent).map((re) => ({ re, needs: requiredText(re.source) })),
+      filecontent: compile(entry.extractors.filecontent).map((re) => ({ re, needs: requiredTexts(re.source) })),
       vulnerabilities,
     });
   }
@@ -102,7 +102,7 @@ export function findLibraries(files: Map<string, Uint8Array>, db: LibraryDb, see
     // UTF-16 files are indexed by their text, since their bytes are spaced out.
     if (source !== null) grams.load(bytes[0] === 0xff || bytes[0] === 0xfe ? new TextEncoder().encode(source) : bytes);
     for (const lib of db) {
-      const version = firstMatch(lib.filename, base) ?? (source === null ? null : firstMatch(lib.filecontent.filter((p) => p.needs === null || grams.mayContain(p.needs)).map((p) => p.re), source));
+      const version = firstMatch(lib.filename, base) ?? (source === null ? null : firstMatch(lib.filecontent.filter((p) => p.needs.every((t) => grams.mayContain(t))).map((p) => p.re), source));
       if (!version) continue;
       seen?.add(`${lib.name}@${version}`);
       const vulnerabilities = lib.vulnerabilities.filter((v) => affects(v, version));

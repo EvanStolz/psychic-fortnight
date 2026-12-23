@@ -28,7 +28,11 @@ export interface Excerpt {
 
 /** Excerpts by rule. */
 export class Evidence {
-  private readonly byRule = new Map<string, Excerpt[]>();
+  private readonly byRule: Map<string, Excerpt[]>;
+
+  constructor(from: Record<string, Excerpt[]> = {}) {
+    this.byRule = new Map(Object.entries(from));
+  }
 
   add(rule: string, path: string, source: string, start: number, end = start): void {
     const list = this.byRule.get(rule) ?? [];

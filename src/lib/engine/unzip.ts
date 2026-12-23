@@ -1,7 +1,8 @@
 // Unzips a package with limits, so a hostile archive cannot exhaust memory or escape its folder.
 
-import { unzipSync } from 'fflate';
 import { PackageError } from './crx';
+import type { Inflate } from './zip';
+import { readZip } from './zip';
 
 export const LIMITS = {
   /** Wappalyzer ships about 14,000, mostly small logos. */
@@ -17,23 +18,24 @@ const NEVER_READ = /\.(map|css|scss|tsx?|woff2?|ttf|otf|eot|mp4|webm|mp3|ogg|wav
 
 export interface Unpacked {
   files: Map<string, Uint8Array>;
-  /** Files left packed because no check reads their type. */
+  /** Files left packed: no check reads their type, or `only` left them out. */
   skipped: Set<string>;
   /** Entries skipped because their path tried to leave the package. */
   unsafePaths: string[];
   bytes: number;
 }
 
-/** Files of a type no check reads stay packed, unless `named` lists them. */
-export function unpack(archive: Uint8Array, limits = LIMITS, named?: Set<string>): Unpacked {
+/** Unpacks every file of a type some check reads, or just the ones `only` picks, whatever their type. */
+export function unpack(archive: Uint8Array, limits = LIMITS, only?: (path: string) => boolean, inflate?: Inflate): Unpacked {
   let count = 0;
   let total = 0;
   const unsafePaths: string[] = [];
   const skipped = new Set<string>();
   let entries: Record<string, Uint8Array>;
   try {
-    entries = unzipSync(archive, {
-      filter(file) {
+    entries = readZip(
+      archive,
+      (file) => {
         if (file.name.endsWith('/')) return false;
         if (++count > limits.files) throw new PackageError(`More than ${limits.files} files.`);
         if (file.originalSize > limits.fileBytes) throw new PackageError(`${file.name} is larger than the size limit.`);
@@ -44,12 +46,12 @@ export function unpack(archive: Uint8Array, limits = LIMITS, named?: Set<string>
           return false;
         }
         const path = file.name.replace(/\\/g, '/');
-        if (named) return named.has(path);
-        if (!NEVER_READ.test(path)) return true;
+        if (only ? only(path) : !NEVER_READ.test(path)) return true;
         skipped.add(path);
         return false;
       },
-    });
+      inflate,
+    );
   } catch (e) {
     if (e instanceof PackageError) throw e;
     throw new PackageError(`The archive could not be unzipped: ${e instanceof Error ? e.message : String(e)}`);

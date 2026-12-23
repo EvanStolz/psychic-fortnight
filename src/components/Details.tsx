@@ -26,7 +26,7 @@ export function Details({ report }: { report: Report }) {
                 ['Version', pkg.version],
                 ['Manifest', `Version ${pkg.manifestVersion}`],
                 ['Size', megabytes(pkg.bytes)],
-                ['Files', `${thousands(pkg.files)}, of which ${thousands(pkg.scripts)} are scripts`],
+                ['Files', `${thousands(pkg.files)}${snapshot === null ? '' : `, of which ${thousands(pkg.scripts)} are scripts`}`],
               ] satisfies Fact[])
             : []),
           ['Signature', signature?.detail ?? 'Not analysed'],
@@ -58,6 +58,7 @@ export function Details({ report }: { report: Report }) {
           ]}
         />
       ) : null}
+      {report.pending ? <p className="status muted">Reading the code…</p> : null}
       {snapshot ? (
         <>
           <Facts

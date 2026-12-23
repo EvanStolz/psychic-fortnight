@@ -14,6 +14,45 @@ export function json(body: unknown, status: number, cache: string): Response {
   return Response.json(body, { status, headers: { 'Cache-Control': cache } });
 }
 
+/**
+ * Reading code keeps the only processor busy, and whatever has not left by then waits for it. So reading starts once the
+ * first line has been taken, and this long after, for the host's own steps between here and the visitor.
+ */
+const HEAD_START_MS = 100;
+
+/**
+ * Sends `early` at once and the result of `finish` when it is ready, each as a line of JSON. The status and headers leave
+ * with the first line, so nothing may be cached: the CDN would keep a failure, even one that was cut off.
+ */
+export function twoParts(early: unknown, finish: () => Promise<unknown>): Response {
+  const encoder = new TextEncoder();
+  const line = (value: unknown): Uint8Array => encoder.encode(`${JSON.stringify(value)}\n`);
+  let sent = false;
+  let left = false;
+  // With no room to queue, `pull` is called again only after the line before it was taken.
+  const body = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (!sent) {
+          sent = true;
+          controller.enqueue(line(early));
+          return;
+        }
+        await new Promise((done) => setTimeout(done, HEAD_START_MS));
+        const last = await finish().catch((e: unknown) => ({ error: explain(e).message }));
+        if (left) return;
+        controller.enqueue(line(last));
+        controller.close();
+      },
+      cancel() {
+        left = true;
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': NO_STORE } });
+}
+
 export function failure(message: string, status: number, cache = NO_STORE): Response {
   return json({ error: message }, status, cache);
 }
@@ -33,10 +72,15 @@ export function analysisPath(store: string, id: string, version: string): string
 
 /** Maps errors to responses. Messages never include the client's address, and logs never include the extension. */
 export function fromError(e: unknown): Response {
-  if (e instanceof PackageError || e instanceof ManifestError) return failure(`The package could not be read: ${e.message}`, 422, CACHE_SHORT);
-  if (e instanceof FetchError) return failure(e.message, 502);
+  const { message, status, cache } = explain(e);
+  return failure(message, status, cache);
+}
+
+function explain(e: unknown): { message: string; status: number; cache?: string } {
+  if (e instanceof PackageError || e instanceof ManifestError) return { message: `The package could not be read: ${e.message}`, status: 422, cache: CACHE_SHORT };
+  if (e instanceof FetchError) return { message: e.message, status: 502 };
   console.error(`Unexpected error: ${e instanceof Error ? `${e.name}: ${e.message}` : 'unknown'}`);
-  return failure('Something went wrong while checking this extension.', 500);
+  return { message: 'Something went wrong while checking this extension.', status: 500 };
 }
 
 /** Route parameters arrive percent-encoded in some runtimes and decoded in others. */
