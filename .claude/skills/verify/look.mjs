@@ -1,4 +1,5 @@
 // Opens every page at 1280 and 390 pixels wide, saves a screenshot of each, and lists sideways scrolling and console errors.
+// Also lists requests that name a saved extension when the library is only opened, since web addresses are logged.
 //
 //   node .claude/skills/verify/look.mjs <site address> <folder for screenshots>
 
@@ -20,6 +21,11 @@ const PAGES = {
   privacy: '/privacy',
 };
 
+/** A saved library, in the shape src/lib/ui/list.ts reads. */
+const SAVED = ['eimadpbcbfnmbkopoojfekhnkhdbieeh', 'kbfnbcaeplbcioakkpcpgfkobkghlhen', 'nngceckbapebfimnlniiiahkandclblb'];
+const entries = SAVED.map((id, i) => ({ store: 'chrome', id, name: `Saved ${i + 1}`, version: '1.0', icon: null, summary: '', date: '2026-01-01T00:00:00Z', rulesVersion: 1, publisher: null, baseline: null }));
+const LIBRARY = JSON.stringify({ format: 'crx-sniffer-list', version: 3, entries });
+
 mkdirSync(folder, { recursive: true });
 const away = !/^https?:\/\/(localhost|127\.0\.0\.1)/.test(site);
 const proxy = away && process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY } : undefined;
@@ -27,6 +33,7 @@ const browser = await chromium.launch({ proxy });
 
 async function look(width) {
   const context = await browser.newContext({ viewport: { width, height: 900 } });
+  await context.addInitScript((library) => localStorage.setItem('crx-sniffer:list:v1', library), LIBRARY);
   // A share link to a Vercel preview sets its cookie on the first visit.
   const first = await context.newPage();
   await first.goto(site);
@@ -39,10 +46,16 @@ async function visit(context, name, path, width) {
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`error: ${e.message}`));
+  if (name === 'library') page.on('request', (r) => SAVED.some((id) => r.url().includes(id)) && problems.push(`names a saved extension: ${r.url()}`));
   const res = await page.goto(new URL(path, site).href, { waitUntil: 'load' });
   if (!res?.ok()) problems.push(`HTTP ${res?.status()}`);
   if (name === 'report') {
     await page.waitForFunction(() => document.title.startsWith('Dark Reader'), null, { timeout: 60_000 }).catch(() => problems.push('no report after 60 seconds'));
+  }
+  if (name === 'library') {
+    await page.getByText('Saved 1').first().waitFor({ timeout: 10_000 }).catch(() => problems.push('the saved library does not show'));
+    // Links are loaded ahead once the page is quiet.
+    await page.waitForTimeout(3000);
   }
   const extra = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (extra > 0) problems.push(`scrolls sideways by ${extra} pixels`);
