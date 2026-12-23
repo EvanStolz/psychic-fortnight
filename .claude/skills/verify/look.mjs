@@ -49,7 +49,15 @@ async function visit(context, name, path, width) {
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && !TOOLBAR.test(m.text()) && problems.push(`console: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`error: ${e.message}`));
-  if (name === 'library') page.on('request', (r) => SAVED.some((id) => r.url().includes(id)) && problems.push(`names a saved extension: ${r.url()}`));
+  if (name === 'library') {
+    page.on('request', (r) => SAVED.some((id) => r.url().includes(id)) && problems.push(`names a saved extension: ${r.url()}`));
+    // Once the menu's link to the home page has loaded ahead, Next.js can skip the saved ones, which are the same page with
+    // an ID. Holding it back shows every request a slow connection would send.
+    await page.route((url) => url.pathname === '/' && !url.searchParams.has('q'), async (route) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.continue().catch(() => {});
+    });
+  }
   const res = await page.goto(new URL(path, site).href, { waitUntil: 'load' });
   if (!res?.ok()) problems.push(`HTTP ${res?.status()}`);
   if (name === 'report') {
