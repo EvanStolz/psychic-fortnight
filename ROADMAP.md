@@ -29,9 +29,21 @@ Every change keeps these true. `npm run test:live` checks the first.
 
 ## 1. Results people can believe
 
-The results are done. The speed is not: earlier times were measured on Evan's computer, and the live server is 3 to 4 times
-slower. On 2026-12-23 the first check of a small extension took 1 second there, and of six large ones 7 to 18. A repeat
-within a few hours takes under 0.2. About two thirds of the work is reading JavaScript.
+The results are done. Item 16 made first checks faster. Times on a Vercel preview on 2026-12-23, in seconds, one run each:
+
+| Extension | Full, before | First results | Full, now | Full, code read before |
+| --- | --- | --- | --- | --- |
+| LastPass | 5.8 | 1.3 | 4.5 | 1.2 |
+| MetaMask | 6.8 | 1.3 | 6.1 | 1.4 |
+| Bitwarden | 6.3 | 1.8 | 5.7 | 2.0 |
+| Loom | 8.4 | 1.3 | 7.9 | 1.0 |
+| Grammarly | 9.4 | 1.3 | 8.3 | 1.3 |
+| Sider | 14.5 | 1.8 | 13.1 | 1.6 |
+
+The last column is a new check of a version whose code was read before. Vercel keeps those readings for up to a year, and drops
+the least used first. Reading JavaScript is still most of a first check. Two other parsers, Meriyah and Oxc, were no faster
+here: ours reads as it parses and skips functions it has already seen, and theirs cannot. The processor is one core, so
+splitting the work does not help either.
 
 ## 2. See what changed
 
@@ -132,3 +144,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-23 | Kinds | `claude/kinds` | Reach compared within a kind, such as password managers. Remote scripts Chrome blocks score 20 instead of a hard fail |
 | 2026-12-23 | Facts | `claude/facts` | Details lists work and AI sites it can read, and tracking, error and settings services in its code. No points. Shares are in `docs/plans/rating.md` |
 | 2026-12-23 | List check | `claude/list` | The library checks a pasted list of up to 100 and adds them. Reads IDs, links, exports and browser policies |
+| 2026-12-23 | First checks | `claude/project-thread-0j0673` | Reach and Reputation show in under 2 seconds while the code is read. A version's code is read once and kept. Same reports as before on 524 popular extensions |
