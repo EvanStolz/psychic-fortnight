@@ -1,0 +1,53 @@
+# Security
+
+CRX Sniffer opens files that may be hostile, and people trust it with what their company uses. This page says how it
+handles both, and where it falls short.
+
+## Report a problem
+
+There is no private inbox yet. [Open an issue](https://github.com/EvanStolz/psychic-fortnight/issues) that says you found a
+security problem and which part it is in, but leave out how to use it. We will arrange a way to send the rest.
+
+A wrong result, such as a missed warning or a false alarm, is not a secret. Report it in full.
+
+## What we do not trust
+
+Extension packages, store listings, the two public lists, pasted text and saved library files.
+
+| Risk | What stops it | Where |
+| --- | --- | --- |
+| An extension's code runs | Scripts are read as text and syntax trees. Nothing in a package is ever run. | `src/lib/engine/code.ts` |
+| A zip that unpacks to a huge size | At most 30,000 files, 128 MB for one file and 512 MB in total. A file that lies about its size is cut off at the size it gave. | `src/lib/engine/unzip.ts` |
+| A path that leaves the package | The file is skipped and the report says so. Nothing is written to disk. | `src/lib/engine/unzip.ts` |
+| A changed Chrome or Edge package | Every signature is checked, and the signed ID must be the one asked for. A failure is a red flag on the report. | `src/lib/engine/crx.ts` |
+| A slow or endless download | 128 MB and 25 seconds at most. | `src/lib/server/fetch.ts` |
+| Our server being sent to other addresses | Lookups only go to fixed store addresses, with an ID in a known format. A package download must start at the store's own hosts. | `src/lib/server/stores.ts` |
+| Text or links that attack the page | React escapes text. Only web addresses become links. Icons are shown as images, where an SVG cannot run scripts. | `src/components/` |
+| The page contacting someone else | A Content-Security-Policy allows this site and the two lists. | `next.config.ts` |
+| A name that runs as a spreadsheet formula | CSV export turns it into plain text. | `src/lib/ui/exports.ts` |
+
+A check that could not run shows as not analysed. It never counts as a pass.
+
+## What we know about visitors
+
+- No accounts, cookies, analytics or database.
+- The library stays in the visitor's browser. Files they open are read there and never uploaded.
+- Reports are cached by store, ID and version, with nothing about who asked.
+- Checking a store link puts its ID in a web address, which our host, Vercel, logs. Checking a list or the library sends one
+  ID at a time in the request body, which is not in those logs.
+- Our own log lines say that a public list failed to load, or give the name and message of an unexpected error. They do not
+  add the extension or the visitor's address.
+
+The [Privacy page](https://crxsniffer.com/privacy) says the same for visitors and shows how to check it.
+
+## Known limits
+
+- Reading code is not running it. Well-hidden behavior can be missed, so a low rating is not proof that an extension is safe.
+- Firefox packages come over HTTPS from Mozilla, and we rely on Mozilla's signing. We do not check that signature ourselves.
+- Edge sends packages over plain HTTP. The signature check above is what catches a changed one.
+- A download's host is checked at the start, but not again if the store redirects it.
+- The two public lists, retire.js and MalExt Sentry, are taken as they are. A mistake there becomes a mistake here.
+- Opening a file asks GitHub for those two lists, so GitHub sees the visitor's IP address, but not the file or its ID.
+- Next.js needs inline scripts, so the Content-Security-Policy allows them.
+- Opening the library can put one saved ID in a web address without a click, because the page loads a linked report early.
+  This is a bug, and it is being fixed.
