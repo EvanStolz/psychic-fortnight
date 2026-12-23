@@ -1,7 +1,6 @@
 // The rules, rendered from the same tables the engine scores with, so this page cannot drift from the code.
 
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { PEERS, reachBounds } from '@/lib/engine/peers';
 import { CHANGE_RULES, CODE_RULES, HARD_FAILS, LIBRARY_POINTS, PERMISSION_POINTS, REACH_RULES, REPUTATION_RULES, TIERS } from '@/lib/engine/rules';
 import { RULES_VERSION } from '@/lib/engine/types';
@@ -57,8 +56,8 @@ export default function MethodPage() {
   const code: Row[] = [...byPoints(Object.values(CODE_RULES)), [`${Math.min(...libs)}-${Math.max(...libs)}`, 'Library with a known flaw, by its worst flaw']];
 
   return (
-    <div className="wrap">
-      <h1>Method</h1>
+    <>
+      <h1 className="title-only">Method</h1>
       <div className="meta">Rules v{RULES_VERSION}</div>
 
       <h2>
@@ -121,16 +120,11 @@ export default function MethodPage() {
         Anything removed never scores. Domains are the addresses written in the code; one put together while it runs cannot be seen.
       </p>
 
-      <div className="foot spaced">
-        <Link href="/">Back to Check</Link>
-        <Link href="/proof">Proof</Link>
-        <span>
-          Lists: <a href="https://github.com/toborrm9/malicious_extension_sentry">Malicious Extension Sentry</a> (CC BY 4.0)
-        </span>
-        <span>
-          Libraries: <a href="https://github.com/RetireJS/retire.js">retire.js</a>
-        </span>
-      </div>
-    </div>
+      <h2>Sources</h2>
+      <p className="note">
+        Harmful extensions: <a href="https://github.com/toborrm9/malicious_extension_sentry">Malicious Extension Sentry</a> (CC BY 4.0). Library flaws:{' '}
+        <a href="https://github.com/RetireJS/retire.js">retire.js</a>.
+      </p>
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PEERS, reachBounds, reachWord, shareBelow } from './peers';
+import { PEERS, reachBounds, reachWord, shareBelow, shareEqual, spread } from './peers';
 import data from './peers.json';
 import proof from './proof.json';
 import { RULES_VERSION } from './types';
@@ -15,6 +15,16 @@ describe('popular extensions', () => {
     expect(shareBelow('code', 0)).toBe(0);
     expect(shareBelow('reach', 10_000)).toBe(99);
     expect(shareBelow('reach', 60)).toBeGreaterThan(shareBelow('reach', 30));
+  });
+
+  it('counts the share with the same points', () => {
+    expect(shareEqual('reputation', 0)).toBeGreaterThan(0);
+    expect(shareEqual('code', 10_000)).toBe(0);
+  });
+
+  it('puts every extension in one bar of the chart', () => {
+    for (const axis of ['reach', 'code', 'reputation'] as const) expect(spread(axis, 0).bars.reduce((a, b) => a + b, 0)).toBe(PEERS.count);
+    expect([0, 9, 10, 139, 10_000].map((p) => spread('reach', p).mine)).toEqual([0, 0, 1, 13, 14]);
   });
 
   it('names reach by share, with matching point bounds', () => {

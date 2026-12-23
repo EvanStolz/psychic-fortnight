@@ -1,5 +1,6 @@
 // Shared result schema. The server returns it as JSON and the UI renders it, so it holds plain data only.
 
+import type { Excerpt } from './excerpt';
 import type { Snapshot } from './snapshot';
 
 export const RULES_VERSION = 3;
@@ -77,6 +78,8 @@ export interface PackageInfo {
   version: string;
   manifestVersion: number;
   bytes: number;
+  /** Of the whole file, so anyone can match it against their own copy. */
+  sha256: string;
   files: number;
   /** Scripts the code checks read. */
   scripts: number;
@@ -92,6 +95,10 @@ export interface Report {
   signature: Signature | null;
   hardFails: HardFail[];
   axes: Record<AxisName, Axis>;
+  /** The lines behind each finding and hard fail, by rule. */
+  code: Record<string, Excerpt[]>;
+  /** The manifest as text, or null when it is missing or very long. */
+  manifest: string | null;
   listing: Listing | null;
   /** What a later version is compared with. Null when the package could not be read. */
   snapshot: Snapshot | null;

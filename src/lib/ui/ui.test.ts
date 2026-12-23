@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { classic, dozedOff, noseDown } from '@/components/LabArt';
 import { ATTACKS, checkPackage } from '@/lib/engine/attacks';
+import { PERMISSION_POINTS } from '@/lib/engine/rules';
 import type { Axis, Report } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
 import { canUpdate, changeRow, checkEntry, entryOf, updateLine } from './compare';
 import { toCsv, toMarkdown, toTxt } from './exports';
-import { axisNotes, axisSummary, compact, day, entryLine, findingTier, libraryCount, megabytes, metaLine, summaryLine, updateCount } from './format';
+import { compact, day, entryLine, findingTier, libraryCount, listLine, megabytes, metaLine, standing, summaryLine, updateCount } from './format';
 import type { Entry } from './list';
 import { keyOf, ListFileError, parseListFile, serialise, upsert } from './list';
+import { explain } from './explain';
+import { gapsOf, rowsOf } from './rows';
 
 const entry = (over: Partial<Entry>): Entry => ({
   store: 'chrome', id: 'eimadpbcbfnmbkopoojfekhnkhdbieeh', name: 'Dark Reader', version: '4.9.135', icon: null,
@@ -156,13 +159,14 @@ describe('lab art', () => {
 describe('format', () => {
   const axis = (over: Partial<Axis>): Axis => ({ name: 'code', status: 'scored', points: 0, tier: 'low', share: 0, findings: [], gaps: [], ...over });
   const report = {
-    store: 'chrome', hardFails: [],
+    store: 'chrome', hardFails: [], analysedAt: '2026-11-09T12:00:00Z',
     package: { name: 'Dark Reader', version: '4.9.135', manifestVersion: 3, bytes: 858_730, files: 90, scripts: 9, icon: null },
     listing: { publisher: { name: 'x', website: 'w', email: 'a@b.org', trader: true }, hasPrivacyPolicy: true },
   } as unknown as Report;
 
   it('writes the meta line and numbers', () => {
-    expect(metaLine(report)).toBe('Chrome · v4.9.135 · 0.82 MB · 90 files');
+    expect(metaLine(report)).toMatch(/^Chrome Web Store, version 4\.9\.135, checked Nov (9|10), 2026$/);
+    expect(metaLine({ ...report, store: null, package: null })).toMatch(/^Your file, checked /);
     expect([compact(13_300), compact(1_200_000), compact(950)]).toEqual(['13.3K', '1.2M', '950']);
     expect([day('2026-11-06'), day('2026-11-06', true)]).toEqual(['Nov 6, 2026', 'Nov 6']);
     expect(megabytes(19.04 * 1024 * 1024)).toBe('19.0 MB');
@@ -178,12 +182,42 @@ describe('format', () => {
     expect(line({}, {}, { status: 'partial' })).toBe('Wide reach, unknown permission, no warning signs');
   });
 
-  it('summarises rows with findings, clean rows and gaps', () => {
-    const f = (label: string) => ({ rule: label, points: 5, label, where: [] as string[] });
-    expect(axisSummary(axis({ findings: [f('A'), f('B'), f('C')] }), report)).toBe('A, B, +1 more');
-    expect(axisSummary(axis({}), report)).toBe('Nothing found in 9 scripts');
-    expect(axisSummary(axis({ name: 'reputation' }), report)).toBe('Not on any list, trader, own-domain email, privacy policy');
-    expect(axisSummary(axis({ status: 'not-analysed', tier: null, gaps: ['Malware list did not load'] }), report)).toBe('Malware list did not load');
-    expect(axisNotes(axis({ findings: [{ ...f('Sets the proxy'), where: ['a.js:1'] }], gaps: ['x'] }))).toEqual(['Sets the proxy: a.js:1', 'x']);
+  it('says where points stand, and never that more than none have fewer', () => {
+    expect(standing('code', 0)).toMatch(/^Same as \d+% of \d+ popular extensions$/);
+    expect(standing('code', 60)).toMatch(/^More points than \d+% of /);
+  });
+
+  it('never reads a malware list that did not load as clean', () => {
+    const on = (reputation: Partial<Axis>) => listLine({ ...report, axes: { reputation: axis({ name: 'reputation', ...reputation }) } } as unknown as Report);
+    expect(on({})).toBe('Not on any');
+    expect(on({ status: 'partial', gaps: ['Malware list did not load'] })).toBe('Not analysed');
+    expect(on({ findings: [{ rule: 'listed-removed', points: 60, label: 'Once removed from the store', where: [] }] })).toBe('Once removed from the store');
+  });
+});
+
+describe('findings table', async () => {
+  const report = await checkPackage(ATTACKS.quickLens.update.after);
+
+  it('lists hard fails first, then every finding by points, with the code behind it', () => {
+    const rows = rowsOf(report);
+    const { reach, code, reputation } = report.axes;
+    expect(rows).toHaveLength(report.hardFails.length + reach.findings.length + code.findings.length + reputation.findings.length);
+    const points = rows.map((r) => r.points ?? Infinity);
+    expect(points).toEqual([...points].sort((a, b) => b - a));
+    const sites = rows.find((r) => r.rule === 'host:all');
+    expect(sites?.where).toMatch(/^manifest\.json:\d+$/);
+    expect(sites?.excerpts[0]?.lines.join('\n')).toContain('<all_urls>');
+  });
+
+  it('names the place of findings that have no code, and keeps every gap', () => {
+    const f = (rule: string, where: string[] = []) => ({ rule, points: 5, label: rule, where });
+    const axes = { ...report.axes, reach: { ...report.axes.reach, findings: [] }, code: { ...report.axes.code, findings: [f('binary', ['lib/a.wasm']), f('lib:x', ['CVE-1: bad thing', 'js/x.min.js'])], gaps: ['a', 'b'] }, reputation: { ...report.axes.reputation, findings: [f('no-website'), f('listed-removed')], gaps: ['b'] } };
+    const other: Report = { ...report, hardFails: [], code: {}, axes };
+    expect(rowsOf(other).map((r) => r.where)).toEqual(['a.wasm', 'x.min.js', 'Store listing', 'Malware list']);
+    expect(gapsOf(other)).toEqual(['a', 'b']);
+  });
+
+  it('explains every permission that scores', () => {
+    expect(Object.entries(PERMISSION_POINTS).filter(([name, p]) => p.points > 0 && !explain(`perm:${name}`))).toEqual([]);
   });
 });

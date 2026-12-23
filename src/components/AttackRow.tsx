@@ -18,14 +18,14 @@ export function AttackRow({ name, year, result, story, source, update }: Props) 
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className={open ? 'at open' : 'at'} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className={open ? 'at-row open' : 'at-row'} aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="nm">
           {name} <span className="grey">{year}</span>
         </span>
         <span>
           <span className={`tag ${result.tag}`}>{result.word}</span>
         </span>
-        <span className="sum">{result.why}</span>
+        <span className="short">{result.why}</span>
         <span className="chev" aria-hidden="true">
           {open ? '−' : '+'}
         </span>

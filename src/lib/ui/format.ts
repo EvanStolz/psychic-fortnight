@@ -1,11 +1,13 @@
 // Turns a report into the short strings the pages show.
 
-import { reachWord } from '@/lib/engine/peers';
+import type { ScoredAxis } from '@/lib/engine/axes';
+import { PEERS, reachWord, shareBelow, shareEqual } from '@/lib/engine/peers';
 import { tierFor } from '@/lib/engine/rules';
 import type { Axis, Report, Store, Tier } from '@/lib/engine/types';
 import type { Entry } from './list';
 
 export const STORE_NAME: Record<Store, string> = { chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox' };
+export const STORE_SITE: Record<Store, string> = { chrome: 'Chrome Web Store', edge: 'Edge Add-ons', firefox: 'Firefox Add-ons' };
 export const TIER_NAME: Record<Tier, string> = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' };
 export const AXIS_NAME: Record<Axis['name'], string> = { reach: 'Reach', code: 'Code', reputation: 'Reputation', change: 'Change' };
 
@@ -60,13 +62,17 @@ export function day(iso: string, short = false): string {
   return short ? `${month} ${Number(m[3])}` : `${month} ${Number(m[3])}, ${m[1]}`;
 }
 
-/** The grey line under the title: store, version, size, files. */
+/** The grey line under the title: store, version and when it was checked, by the viewer's own date. */
 export function metaLine(report: Report): string {
-  const parts = [report.store ? STORE_NAME[report.store] : 'Upload'];
-  if (report.package) {
-    parts.push(`v${report.package.version}`, megabytes(report.package.bytes), `${thousands(report.package.files)} files`);
-  }
-  return parts.join(' · ');
+  const parts = [report.store ? STORE_SITE[report.store] : 'Your file'];
+  if (report.package) parts.push(`version ${report.package.version}`);
+  return [...parts, `checked ${day(new Date(report.analysedAt).toLocaleDateString('sv'))}`].join(', ');
+}
+
+/** Where the points stand among popular extensions. */
+export function standing(axis: ScoredAxis, points: number): string {
+  const below = shareBelow(axis, points);
+  return `${below > 0 ? `More points than ${below}%` : `Same as ${shareEqual(axis, points)}%`} of ${PEERS.count} popular extensions`;
 }
 
 /** The report in one line, such as "Wide reach, Code High". A check that did not finish is always named. */
@@ -81,37 +87,15 @@ export function summaryLine(report: Report): string {
   return [...parts, ...(signs.length > 0 ? signs : ['no warning signs'])].join(', ');
 }
 
-/** The grey line beside the title. A hard fail is explained in its own section. */
-export function headline(report: Report): string {
-  const n = report.hardFails.length;
-  return n === 0 ? summaryLine(report) : n === 1 ? 'Hard fail' : `${n} hard fails`;
+/** What the malware lists said, for the facts table. */
+export function listLine(report: Report): string {
+  const listed = report.axes.reputation.findings.find((f) => f.rule.startsWith('listed-'));
+  if (report.hardFails.some((f) => f.rule === 'malware')) return 'Listed as harmful';
+  if (listed) return listed.label;
+  return report.axes.reputation.status === 'not-analysed' || report.axes.reputation.gaps.includes(LIST_GAP) ? 'Not analysed' : 'Not on any';
 }
 
-/** The collapsed row's summary: the first findings, or what was checked when nothing was found. */
-export function axisSummary(axis: Axis, report: Report): string {
-  if (axis.status === 'first-review') return 'First review, nothing to compare yet';
-  if (axis.status === 'not-analysed') return axis.gaps[0] ?? 'Not analysed';
-  if (axis.findings.length > 0) return firstTwo(axis.findings.map((f) => f.label));
-  if (axis.gaps.length > 0) return axis.gaps[0] ?? '';
-  if (axis.name === 'reach') return 'No permissions that reach pages or data';
-  if (axis.name === 'code') return `Nothing found in ${thousands(report.package?.scripts ?? 0)} scripts`;
-  return reputationClean(report);
-}
-
-function reputationClean(report: Report): string {
-  const parts = ['Not on any list'];
-  const p = report.listing?.publisher;
-  if (p?.trader) parts.push('trader');
-  if (p?.email) parts.push('own-domain email');
-  if (report.listing?.hasPrivacyPolicy) parts.push('privacy policy');
-  return parts.join(', ');
-}
-
-/** Evidence lines for an open row: where each finding came from, then checks that could not run. */
-export function axisNotes(axis: Axis): string[] {
-  const notes = axis.findings.filter((f) => f.where.length > 0).map((f) => `${f.label}: ${f.where.join(', ')}`);
-  return [...notes, ...axis.gaps];
-}
+const LIST_GAP = 'Malware list did not load';
 
 /** The short summary saved with a library entry. */
 export function reportSummary(report: Report): string {

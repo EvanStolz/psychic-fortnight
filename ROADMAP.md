@@ -40,7 +40,7 @@ Done. The design is in `docs/plans/change-axis.md`.
 | # | Item | Done when |
 | --- | --- | --- |
 | 11 | Evan: turn on a request limit in Vercel, so one visitor cannot use up the free plan. Firewall, new rule, path starts with `/api/`, 120 requests a minute per IP | The rule is published. The library already waits and carries on when it reaches a limit |
-| 12 | Evan: ask three IT people to check an extension they use | Their notes are added here |
+| 12 | Evan: ask three IT people to check an extension they use | Their notes are added here. First notes: they liked the idea and the library, but the look felt AI-made and cramped |
 
 ## Later, not for nights
 
@@ -94,3 +94,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-21 | Point changes | `claude/point-changes` | Two point changes, popular extensions scored again, proof page mocked, versions can be compared (nothing visible yet) |
 | 2026-12-21 | Proof and change | `claude/proof-and-change` | Proof page built, library checks for updates and shows what changed, saved icons shrunk |
 | 2026-12-22 | Speed and first visit | `claude/speed-and-first-visit` | Large extensions read about a third faster with the same results, checks explain themselves, an endless loop on some Edge extensions fixed |
+| 2026-12-23 | New look | `claude/look-mock` | Plainer look after feedback from IT testers, code shown behind each finding, a Details tab, a Privacy page people can check |

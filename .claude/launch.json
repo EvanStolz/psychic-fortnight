@@ -6,6 +6,12 @@
       "runtimeExecutable": "npx",
       "runtimeArgs": ["next", "dev", "-p", "3123"],
       "port": 3123
+    },
+    {
+      "name": "start",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["next", "start", "-p", "3124"],
+      "port": 3124
     }
   ]
 }

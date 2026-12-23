@@ -1,252 +1,174 @@
 'use client';
 
 import { useState } from 'react';
-import { PEERS, reachWord, shareBelow } from '@/lib/engine/peers';
+import type { ScoredAxis } from '@/lib/engine/axes';
+import { reachWord, shareBelow, spread } from '@/lib/engine/peers';
 import type { Snapshot } from '@/lib/engine/snapshot';
-import type { Axis, AxisName, Report, Tier } from '@/lib/engine/types';
+import type { Axis, Report } from '@/lib/engine/types';
 import { changeRow } from '@/lib/ui/compare';
-import {
-  AXIS_NAME,
-  axisNotes,
-  axisSummary,
-  compact,
-  day,
-  findingTier,
-  headline,
-  metaLine,
-  thousands,
-  TIER_NAME,
-  TIER_STEPS,
-  tierFill,
-  tierText,
-} from '@/lib/ui/format';
+import { metaLine, standing, TIER_NAME, tierText } from '@/lib/ui/format';
+import type { Entry } from '@/lib/ui/list';
 import { keyOf } from '@/lib/ui/list';
 import { useList } from '@/lib/ui/useList';
 import { AddToLibrary } from './AddToLibrary';
+import { Details } from './Details';
+import { Findings } from './Findings';
 
-const WARNING_SIGNS: AxisName[] = ['code', 'reputation'];
+const TABS = ['Findings', 'Details'] as const;
 
 export function ReportView({ report }: { report: Report }) {
-  const pkg = report.package;
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Findings');
   const { list } = useList();
-  const { id, store } = report;
+  const { id, store, axes, package: pkg } = report;
   const saved = id ? list.find((e) => keyOf(e) === keyOf({ store, id })) : undefined;
-  const change = saved ? changeRow(saved, report) : null;
   const before = saved?.baseline ?? null;
 
   return (
     <>
-      {report.hardFails.length > 0 ? (
-        <>
-          <h2>Hard fail</h2>
-          {report.hardFails.map((f) => (
-            <div className="hard" key={f.rule}>
-              <span>
-                <span className="dot f5" aria-hidden="true" />
-              </span>
-              <span>
-                {f.label}. {f.detail}{' '}
-                {f.source ? (
-                  <a href={f.source} rel="noopener noreferrer" target="_blank">
-                    Source
-                  </a>
-                ) : null}
-              </span>
-            </div>
-          ))}
-        </>
-      ) : null}
-
-      <div className="top">
+      <div className="title">
         {/* The icon is a data URL from the package itself; next/image adds nothing for it. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {pkg?.icon ? <img className="logo" src={pkg.icon} alt="" /> : <span className="logo blank" />}
+        {pkg?.icon ? <img src={pkg.icon} alt="" /> : null}
         <div>
-          <h1>{pkg?.name ?? report.listing?.name ?? report.id ?? 'Unreadable package'}</h1>
-          <div className="meta">{metaLine(report)}</div>
+          <h1>
+            <span>Extension report:</span> {pkg?.name ?? report.listing?.name ?? id ?? 'Unreadable package'}
+          </h1>
+          <p>{metaLine(report)}</p>
         </div>
-        <div className="vbox">
-          <AddToLibrary report={report} />
-          <div className="vwhy">{headline(report)}</div>
-        </div>
+        <AddToLibrary report={report} />
       </div>
 
-      <h2 className="first">What it can reach</h2>
-      <div className="axes">
-        <AxisRow axis={report.axes.reach} report={report} before={before} />
-      </div>
+      {report.hardFails.length > 0 ? (
+        <div className="fails">
+          {report.hardFails.map((f) => (
+            <p key={f.rule}>
+              <b>Hard fail: {f.label}.</b> {f.detail}{' '}
+              {f.source ? (
+                <a href={f.source} rel="noopener noreferrer" target="_blank">
+                  Source
+                </a>
+              ) : null}
+            </p>
+          ))}
+        </div>
+      ) : null}
 
-      <h2>Warning signs</h2>
-      <div className="axes">
-        {WARNING_SIGNS.map((name) => (
-          <AxisRow key={name} axis={report.axes[name]} report={report} before={before} />
+      <div className="tabs">
+        {TABS.map((t) => (
+          <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>
+            {t}
+          </button>
         ))}
-        <AxisRow axis={change?.axis ?? report.axes.change} report={report} summary={change?.summary} extra={change?.notes} />
       </div>
-      <p className="note">
-        Percent is the share of {PEERS.count} popular extensions with fewer points, not a safety grade. Wide reach is normal for password managers and ad
-        blockers, so it has no color.
-      </p>
 
-      <h2>
-        Store listing <span className="grey">not scored</span>
-      </h2>
-      {report.listing ? (
-        <div className="strip">
-          <Fig k="Users" v={report.listing.users === null ? '-' : thousands(report.listing.users)} />
-          <Fig
-            k="Rating"
-            v={report.listing.rating === null ? '-' : `${report.listing.rating.toFixed(1)}${report.listing.ratingCount ? ` (${compact(report.listing.ratingCount)})` : ''}`}
-          />
-          <Fig k="Updated" v={report.listing.updated ? day(report.listing.updated) : '-'} />
-          <Fig k="Publisher" v={report.listing.publisher.name ?? 'none listed'} />
-        </div>
+      {tab === 'Details' ? (
+        <Details report={report} />
       ) : (
-        <p className="note">{report.axes.reputation.gaps.find((g) => g.startsWith('Store listing')) ?? 'Not listed in a store.'}</p>
+        <>
+          <div className="sum">
+            <Score title="Reach" name="reach" axis={axes.reach} report={report} before={before} />
+            <Score title="Code warnings" name="code" axis={axes.code} report={report} before={before} />
+            <Score title="Reputation warnings" name="reputation" axis={axes.reputation} report={report} before={before} />
+          </div>
+          {saved ? <Changes saved={saved} report={report} /> : null}
+          <Findings report={report} />
+        </>
       )}
-      {report.listing ? (
-        <div className="foot">
-          <a href={report.listing.url} rel="noopener noreferrer" target="_blank">
-            Open listing
-          </a>
-          {report.listing.publisher.website ? (
-            <a href={report.listing.publisher.website} rel="noopener noreferrer nofollow" target="_blank">
-              Publisher website
-            </a>
-          ) : null}
-          {report.listing.privacyPolicy ? (
-            <a href={report.listing.privacyPolicy} rel="noopener noreferrer nofollow" target="_blank">
-              Privacy policy
-            </a>
-          ) : null}
-        </div>
-      ) : null}
     </>
   );
 }
 
-interface AxisRowProps {
-  axis: Axis;
-  report: Report;
-  /** The version saved in the library, to show how far this axis moved. */
-  before?: Snapshot | null;
-  /** Replaces the usual summary. */
-  summary?: string;
-  /** More lines for the open row. */
-  extra?: string[];
-}
-
-/** One row with its result. It opens to the points behind it and where each was found. */
-function AxisRow({ axis, report, before, summary, extra = [] }: AxisRowProps) {
-  const [open, setOpen] = useState(false);
-  const { name, share, tier } = axis;
-  const notes = [...axisNotes(axis), ...extra];
-  const moved = before ? movedBy(axis, before, report) : 0;
-  const expandable = axis.findings.length > 0 || notes.length > 0;
-  const isOpen = expandable && open;
-  return (
-    <>
-      <button
-        type="button"
-        className={!expandable ? 'ax flat' : isOpen ? 'ax open' : 'ax'}
-        onClick={() => expandable && setOpen(!open)}
-        aria-expanded={expandable ? isOpen : undefined}
-      >
-        <span className="name">{AXIS_NAME[name]}</span>
-        <span className="tier">
-          {name === 'reach' && share !== null ? (
-            <>
-              <span className="tw">{reachWord(share)}</span>
-              <span className="meter" aria-hidden="true">
-                <span style={{ width: `${Math.max(share, 3)}%` }} />
-              </span>
-            </>
-          ) : (
-            <>
-              <span className={`tw ${tierText(tier)}`}>{tier ? TIER_NAME[tier] : '-'}</span>
-              <TierBar tier={tier} />
-            </>
-          )}
-        </span>
-        <span className="pts">
-          {name === 'change' && tier ? (
-            <>
-              <span className="num">{axis.points}</span>
-              <span className="unit">{axis.points === 1 ? 'point' : 'points'}</span>
-            </>
-          ) : (
-            <span className="num">{share === null ? '-' : `${share}%`}</span>
-          )}
-          {moved !== 0 ? (
-            <span className={`delta ${name === 'reach' ? 'muted' : moved > 0 ? 't4' : 't2'}`} title="Since the version in your library">
-              {moved > 0 ? '+' : '-'}
-              {Math.abs(moved)}
-            </span>
-          ) : null}
-        </span>
-        <span className="sum">{summary ?? axisSummary(axis, report)}</span>
-        <span className="chev" aria-hidden="true">
-          {!expandable ? '' : isOpen ? '−' : '+'}
-        </span>
-      </button>
-      {isOpen ? (
-        <div className="detail">
-          {axis.findings.map((f) => (
-            <div className="li" key={f.rule}>
-              <span className="n">
-                <span className="num">{f.points}</span>
-              </span>
-              <span className="l">
-                <span className={`dot ${tierFill(findingTier(f.points, name))}`} aria-hidden="true" />
-                <span className="lt">{f.label}</span>
-              </span>
-            </div>
-          ))}
-          {axis.findings.length > 0 ? (
-            <div className="li total">
-              <span className="n">
-                <span className={tier ? `num ${tierText(tier)}` : 'num'}>{axis.points}</span>
-              </span>
-              <span className="l">{share === null ? 'Total' : `Total, above ${share}%`}</span>
-            </div>
-          ) : null}
-          {notes.map((n) => (
-            <div className="where" key={n}>
-              {n}
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </>
-  );
-}
-
-/** How far the share moved since the saved version. Zero when the two cannot be compared fairly. */
-function movedBy(axis: Axis, before: Snapshot, report: Report): number {
-  if (axis.name === 'change' || axis.share === null || before.rulesVersion !== report.rulesVersion) return 0;
-  const points = before.points[axis.name];
-  return points === null ? 0 : axis.share - shareBelow(axis.name, points);
-}
-
-/** Four short segments, filled up to the tier. */
-export function TierBar({ tier }: { tier: Tier | null }) {
-  const filled = tier ? TIER_STEPS[tier] : 0;
-  return (
-    <span className="bar" aria-hidden="true">
-      {[1, 2, 3, 4].map((i) => (
-        <span key={i} className={i <= filled ? `step ${tierFill(tier)}` : 'step'} />
-      ))}
-    </span>
-  );
-}
-
-function Fig({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="fig">
-      <div className="k">{k}</div>
-      <div className="v" title={v}>
-        {v}
+/** One result with its points, and where they fall among popular extensions. */
+function Score({ title, name, axis, report, before }: { title: string; name: ScoredAxis; axis: Axis; report: Report; before: Snapshot | null }) {
+  const { points, tier, share } = axis;
+  if (share === null) {
+    return (
+      <div>
+        <h2>{title}</h2>
+        <div className="big muted">Not analysed</div>
       </div>
+    );
+  }
+  const { bars, step, mine } = spread(name, points);
+  const most = Math.max(...bars);
+  const caption = standing(name, points);
+  // Shares can only be compared when both were scored by the same rules.
+  const then = before?.rulesVersion === report.rulesVersion ? before.points[name] : null;
+  const was = then === null || then === points ? '' : `, ${shareBelow(name, then)}% when saved`;
+  return (
+    <div>
+      <h2>{title}</h2>
+      <div className="big">
+        <span className={name === 'reach' ? undefined : tierText(tier)}>{name === 'reach' ? reachWord(share) : tier ? TIER_NAME[tier] : '-'}</span>
+        <small>
+          {points} {points === 1 ? 'point' : 'points'}
+        </small>
+      </div>
+      <div className={`bars ${name === 'reach' ? '' : tierText(tier)}`} role="img" aria-label={caption}>
+        {bars.map((n, i) => (
+          <i
+            key={i}
+            className={i === mine ? 'me' : undefined}
+            style={{ height: `${(100 * n) / most}%` }}
+            title={`${i * step}${i === bars.length - 1 ? ' or more' : ` to ${(i + 1) * step - 1}`} points: ${n} extensions`}
+          />
+        ))}
+      </div>
+      <p className="cap">
+        {caption}
+        {was}
+        {axis.status === 'partial' ? '. Not every check could run' : ''}
+      </p>
     </div>
+  );
+}
+
+/** What is new since the version in the library. Hidden while it is the same version with nothing to say. */
+function Changes({ saved, report }: { saved: Entry; report: Report }) {
+  const { axis, summary, notes } = changeRow(saved, report);
+  const same = saved.version === report.package?.version;
+  if (same && axis.status === 'scored' && axis.findings.length === 0) return null;
+  return (
+    <table className="t changes">
+      <thead>
+        <tr>
+          <th>Points</th>
+          <th>Changed since you saved it</th>
+        </tr>
+      </thead>
+      <tbody>
+        {axis.findings.map((f) => (
+          <tr key={f.rule}>
+            <td>{f.points}</td>
+            <td>
+              {f.label} <span className="muted">{f.where.join(', ')}</span>
+            </td>
+          </tr>
+        ))}
+        {axis.findings.length > 0 ? (
+          <tr>
+            <td className={tierText(axis.tier)}>
+              <b>{axis.points}</b>
+            </td>
+            <td>
+              Total, <span className={tierText(axis.tier)}>{axis.tier ? TIER_NAME[axis.tier] : ''}</span>
+            </td>
+          </tr>
+        ) : (
+          <tr>
+            <td>{axis.status === 'not-analysed' ? '-' : 0}</td>
+            <td>{summary}</td>
+          </tr>
+        )}
+        {[...new Set([...axis.gaps, ...notes])]
+          .filter((n) => n !== summary)
+          .map((n) => (
+            <tr key={n}>
+              <td />
+              <td className="muted">{n}</td>
+            </tr>
+          ))}
+      </tbody>
+    </table>
   );
 }
