@@ -14,39 +14,51 @@ export function json(body: unknown, status: number, cache: string): Response {
   return Response.json(body, { status, headers: { 'Cache-Control': cache } });
 }
 
-/** Lets the first line leave before reading the code keeps the processor busy. */
-const HEAD_START_MS = 20;
+/**
+ * Reading code keeps the only processor busy, and whatever has not left by then waits for it. So reading starts once the
+ * first line has been taken, and this long after, for the host's own steps between here and the visitor.
+ */
+const HEAD_START_MS = 100;
 
 /** Sends `early` at once and the result of `finish` when it is ready, each as a line of JSON. */
 export function twoParts(early: unknown, finish: () => Promise<unknown>, cache: string): Response {
   const encoder = new TextEncoder();
+  const line = (value: unknown): Uint8Array => encoder.encode(`${JSON.stringify(value)}\n`);
+  let sent = false;
   let left = false;
-  const body = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      const send = (value: unknown): void => {
-        if (!left) controller.enqueue(encoder.encode(`${JSON.stringify(value)}\n`));
-      };
-      send(early);
-      await new Promise((done) => setTimeout(done, HEAD_START_MS));
-      try {
-        send(await finish());
-        if (!left) controller.close();
-      } catch (e) {
-        const known = packageProblem(e);
-        if (known) {
-          send({ error: known });
-          if (!left) controller.close();
-        } else {
-          logError(e);
-          // Cutting the response off keeps a broken one out of the CDN.
-          controller.error(e);
+  // With no room to queue, `pull` is called again only after the line before it was taken.
+  const body = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        if (!sent) {
+          sent = true;
+          controller.enqueue(line(early));
+          return;
         }
-      }
+        await new Promise((done) => setTimeout(done, HEAD_START_MS));
+        let last: unknown;
+        try {
+          last = await finish();
+        } catch (e) {
+          const known = packageProblem(e);
+          if (!known) {
+            logError(e);
+            // Cutting the response off keeps a broken one out of the CDN.
+            controller.error(e);
+            return;
+          }
+          last = { error: known };
+        }
+        if (left) return;
+        controller.enqueue(line(last));
+        controller.close();
+      },
+      cancel() {
+        left = true;
+      },
     },
-    cancel() {
-      left = true;
-    },
-  });
+    { highWaterMark: 0 },
+  );
   return new Response(body, { status: 200, headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': cache } });
 }
 
