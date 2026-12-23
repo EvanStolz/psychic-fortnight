@@ -149,6 +149,7 @@ export async function begin(input: AnalyseInput): Promise<Started> {
     const codeKey = `code:${hash}:${chromium}`;
     const libraryKey = `libraries:${hash}:${readings?.database}`;
     let [code, libraries] = (await Promise.all([readings?.get(codeKey), readings?.database ? readings.get(libraryKey) : null])) as [CodeReading | null | undefined, LibraryReading | null];
+    // With both kept, the package is never unpacked. With only the library database changed, no script is parsed again.
     if (!code || (db && !libraries)) {
       let unpacked: Unpacked;
       try {

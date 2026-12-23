@@ -51,8 +51,21 @@ Evan agreed to these, in this order, on 2026-12-23.
 
 | # | Item | Done when |
 | --- | --- | --- |
-| 16 | Faster first checks on the live site. Show Reach and Reputation while the code is still being read, never read the same version twice, and try a faster JavaScript reader | A large extension shows its first results within 3 seconds on crxsniffer.com, with the same findings as before |
 | 17 | Search by name in the search box | Typing "dark reader" lists it for the stores we can search, and the page says what our server sees |
+
+## 5. Big swings
+
+Evan added these on 2026-12-23, for after item 17, in this order.
+
+1. 2x as fast reading the extension results from the server, like a typical user would. Move on if we hit 80% of our Vercel
+   usage.
+2. Halve the code, with identical results on those 1,000 extensions. Human readable, self documenting, strong clean
+   open-source styled code base. It is not open source, but just like one.
+3. Turn every bug we've fixed into a property test, and throw broken and hostile files at the reader. Fold the tests down
+   when possible and don't bloat them. Skip one for a one-off that is 100% not going to happen again.
+4. List every rule the app relies on and try to break or prove each one, starting with "a check that didn't run never counts
+   as a pass" and "we never log who checked what".
+5. Fool our own checker: write harmless test extensions that hide bad behavior, and fix what we miss. Never run them.
 
 ## Later, not for nights
 
@@ -98,7 +111,7 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 - The domain list leaves out Sentry addresses, which hold a key before the host. Adding them would show as a new domain on
   saved libraries, so it needs the same guard as a new rule.
 - A list of 30 took 37 seconds on the live server, and up to 155 seconds of the free plan's 4 hours of processor time a month.
-  At worst that is about 28 full lists of 100. Item 16 should cut it.
+  At worst that is about 28 full lists of 100. Versions read before now cost far less, since the reading is kept.
 - Search by name: Firefox has a public search. Chrome's robots.txt asks programs not to use its search pages, but its sitemap
   names every extension, about 418,000, so we could keep our own index of names. Edge has not been worked out.
 
