@@ -3,6 +3,7 @@
 import { buildAxes } from './axes';
 import { analyseCode, SCRIPT } from './code';
 import { PackageError, readContainer, verifyCrx } from './crx';
+import { manifestSpot, mask, MAX_MANIFEST, readableManifest } from './excerpt';
 import { Tally } from './findings';
 import { sha256 } from './hash';
 import type { LibraryDb } from './libs';
@@ -16,7 +17,7 @@ import { takeSnapshot } from './snapshot';
 import type { HardFail, ListingResult, Report, Signature, Store } from './types';
 import { RULES_VERSION } from './types';
 import type { Unpacked } from './unzip';
-import { unpack } from './unzip';
+import { text, unpack } from './unzip';
 
 export const MAX_ICON_BYTES = 64 * 1024;
 
@@ -59,9 +60,12 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
 
   let unpacked: Unpacked;
   let manifest: ManifestResult;
+  let manifestText: string;
   try {
     unpacked = unpack(archive);
-    manifest = analyseManifest(parseManifest(unpacked.files), unpacked.files);
+    const parsed = parseManifest(unpacked.files);
+    manifest = analyseManifest(parsed, unpacked.files);
+    manifestText = readableManifest(text(unpacked.files.get('manifest.json') ?? new Uint8Array()), parsed);
   } catch (e) {
     // A package that fails its signature still gets a report, when its contents are unreadable.
     if (signature.status === 'failed') return unreadableReport(input, signature, hardFails, signedId);
@@ -84,7 +88,8 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
   else codeGaps.push('Library check did not run');
 
   const id = input.id ?? signedId ?? manifest.info.geckoId;
-  const reputation = checkReputation(input.badList, id, await sha256(input.bytes), input.listing);
+  const hash = await sha256(input.bytes);
+  const reputation = checkReputation(input.badList, id, hash, input.listing);
   hardFails.push(...reputation.hardFails);
 
   const unknown = manifest.unknown;
@@ -96,6 +101,9 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
 
   const listing = input.listing.status === 'ok' ? input.listing.listing : null;
   const failed = dedupe(hardFails);
+  for (const { rule } of [...failed, ...axes.reach.findings, ...axes.code.findings]) {
+    code.seen.add(rule, 'manifest.json', manifestText, manifestSpot(manifestText, rule));
+  }
   const snapshot = await takeSnapshot({
     rulesVersion: RULES_VERSION,
     name: manifest.info.name,
@@ -116,6 +124,7 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
       version: manifest.info.version,
       manifestVersion: manifest.info.manifestVersion,
       bytes: input.bytes.length,
+      sha256: hash,
       files: fileCount,
       scripts: code.scripts,
       icon: manifest.info.icon ? iconDataUrl(manifest.info.icon.path, unpacked.files) : null,
@@ -123,6 +132,8 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
     signature,
     hardFails: failed,
     axes,
+    code: code.seen.all(),
+    manifest: manifestText.length > MAX_MANIFEST ? null : mask(manifestText),
     listing,
     snapshot,
     analysedAt: (input.now ?? new Date()).toISOString(),
@@ -139,6 +150,8 @@ function unreadableReport(input: AnalyseInput, signature: Signature, hardFails: 
     signature,
     hardFails,
     axes: buildAxes({ reach: empty, code: empty, reputation: empty }),
+    code: {},
+    manifest: null,
     listing: input.listing.status === 'ok' ? input.listing.listing : null,
     snapshot: null,
     analysedAt: (input.now ?? new Date()).toISOString(),

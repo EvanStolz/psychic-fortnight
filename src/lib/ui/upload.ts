@@ -43,21 +43,21 @@ function peekId(bytes: Uint8Array): { store: Store; id: string } | null {
 }
 
 async function listingFor(target: { store: Store; id: string } | null): Promise<{ store: Store | null; listing: ListingResult }> {
-  const none = { store: null, listing: { status: 'none' } as const };
-  if (!target) return none;
+  let listing: ListingResult = { status: 'none' };
+  if (!target) return { store: null, listing };
   const stores: Store[] = target.store === 'chrome' ? ['chrome', 'edge'] : [target.store];
   for (const store of stores) {
     try {
       const res = await fetch(`/api/listing/${store}/${encodeURIComponent(target.id)}`);
-      if (!res.ok) continue;
-      const result = (await res.json()) as ListingResult;
+      const result: ListingResult = res.ok ? ((await res.json()) as ListingResult) : { status: 'error', reason: `HTTP ${res.status}` };
       if (result.status === 'ok') return { store, listing: result };
+      if (result.status === 'error') listing = result;
     } catch {
-      // Try the next store.
+      listing = { status: 'error', reason: 'no connection' };
     }
   }
-  // An uploaded file that no store lists is simply unlisted, not removed.
-  return none;
+  // An uploaded file that no store lists is simply unlisted, not removed. A store that did not answer is not an answer.
+  return { store: null, listing };
 }
 
 export async function analyseUpload(file: File): Promise<Report> {

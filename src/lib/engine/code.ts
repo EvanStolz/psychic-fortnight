@@ -2,6 +2,7 @@
 
 import type { AnyNode, Expression, Node, ObjectExpression, SpreadElement, Super } from 'acorn';
 import { addDomains } from './domains';
+import { Evidence, lineOf } from './excerpt';
 import { Tally } from './findings';
 import type { Condition } from './headers';
 import { limitedTo, OWN_PAGES } from './headers';
@@ -26,6 +27,8 @@ export interface CodeResult {
   unreadable: string[];
   /** Domains the scripts name. */
   domains: Set<string>;
+  /** The lines behind each finding and hard fail. */
+  seen: Evidence;
 }
 
 export const SCRIPT = /\.(m|c)?js$/i;
@@ -41,6 +44,7 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
   const imports: RemoteImport[] = [];
   const removals: Removal[] = [];
   const domains = new Set<string>();
+  const seen = new Evidence();
   const bodies: CleanBodies = new Map();
 
   for (const [path, bytes] of files) {
@@ -55,23 +59,25 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
     addDomains(source, domains);
     if (!needsParsing(source)) continue;
     const script = readScript(source, () => scriptReader(path, source), bodies);
-    if (script) script.score({ code, hardFails, imports, removals });
+    if (script) script.score({ code, hardFails, imports, removals, seen });
     // JSON saved as .js is a syntax error in a browser too, so it can only be read as data.
     else if (!isJson(source)) unreadable.push(path);
   }
 
   // Firebase's push worker is often left in the package. Nothing runs it unless another file names it.
-  for (const { path, detail } of imports) {
-    if (isNamedElsewhere(path, files)) hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail });
+  for (const { path, detail, show } of imports) {
+    if (!isNamedElsewhere(path, files)) continue;
+    hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail });
+    show('remote-code');
   }
 
   for (const path of ruleFiles) {
     const raw = files.get(path);
-    if (raw) scanRuleFile(path, text(raw), removals);
+    if (raw) scanRuleFile(path, text(raw), removals, seen);
   }
   scoreRemovals(removals, code, hardFails);
 
-  return { code, hardFails: dedupe(hardFails), scripts, unreadable, domains };
+  return { code, hardFails: dedupe(hardFails), scripts, unreadable, domains, seen };
 }
 
 /** One place that removes a page security header. */
@@ -80,15 +86,28 @@ interface Removal {
   where: string;
   /** From `limitedTo`: null when it covers every site or cannot be read. */
   sites: string[] | null;
+  show: Show;
 }
+
+/** Keeps the lines at one place as evidence for a rule. */
+type Show = (rule: string) => void;
 
 /** A hard fail on every site or on many of them, and points when it stays on a few. */
 function scoreRemovals(removals: Removal[], code: Tally, hardFails: HardFail[]): void {
   const everywhere = removals.find((r) => r.sites === null);
   const sites = new Set(removals.flatMap((r) => r.sites ?? []));
-  if (everywhere) hardFails.push({ rule: 'strips-headers', label: HARD_FAILS.stripsHeaders, detail: `Removes ${everywhere.header} ${everywhere.where}.` });
-  else if (sites.size >= MANY_SITES) hardFails.push({ rule: 'strips-headers', label: HARD_FAILS.stripsHeaders, detail: `Removes them on ${sites.size} sites.` });
-  else for (const { header, where, sites: on } of removals) code.add('strips-some', CODE_RULES.stripsSome.points, CODE_RULES.stripsSome.label, `${header} on ${on?.join(', ') || 'chosen tabs'} ${where}`);
+  if (everywhere) {
+    hardFails.push({ rule: 'strips-headers', label: HARD_FAILS.stripsHeaders, detail: `Removes ${everywhere.header} ${everywhere.where}.` });
+    everywhere.show('strips-headers');
+  } else if (sites.size >= MANY_SITES) {
+    hardFails.push({ rule: 'strips-headers', label: HARD_FAILS.stripsHeaders, detail: `Removes them on ${sites.size} sites.` });
+    for (const { show } of removals) show('strips-headers');
+  } else {
+    for (const { header, where, sites: on, show } of removals) {
+      code.add('strips-some', CODE_RULES.stripsSome.points, CODE_RULES.stripsSome.label, `${header} on ${on?.join(', ') || 'chosen tabs'} ${where}`);
+      show('strips-some');
+    }
+  }
 }
 
 /** Where a script's findings go. */
@@ -97,11 +116,13 @@ interface Scores {
   hardFails: HardFail[];
   imports: RemoteImport[];
   removals: Removal[];
+  seen: Evidence;
 }
 
 interface RemoteImport {
   path: string;
   detail: string;
+  show: Show;
 }
 
 /** macOS adds `._name.js` files that hold folder settings, marked by these four bytes. */
@@ -132,10 +153,16 @@ function scriptReader(path: string, source: string): Reader & { score(out: Score
   let obfuscatedNames = 0;
   const events: ((out: Scores) => void)[] = [];
   const add = (rule: string, { points, label }: { points: number; label: string }, node: Node, what?: string): void => {
-    events.push(({ code }) => code.add(rule, points, label, what ? `${what} at ${at(node)}` : at(node)));
+    events.push(({ code, seen }) => {
+      code.add(rule, points, label, what ? `${what} at ${at(node)}` : at(node));
+      seen.add(rule, path, source, node.start, node.end);
+    });
   };
-  const fail = (detail: () => string): void => {
-    events.push(({ hardFails }) => hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail: detail() }));
+  const fail = (node: Node, detail: () => string): void => {
+    events.push(({ hardFails, seen }) => {
+      hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail: detail() });
+      seen.add('remote-code', path, source, node.start, node.end);
+    });
   };
   const removed: { node: Node; header: string }[] = [];
   const rules: { node: Node; sites: string[] }[] = [];
@@ -165,7 +192,7 @@ function scriptReader(path: string, source: string): Reader & { score(out: Score
       const codeProp = details && property(details, 'code');
       if (codeProp && !isStaticString(codeProp)) add('built-code', CODE_RULES.builtCode, node);
     } else if (name === 'importScripts' && args.some((a) => isRemoteUrl(a))) {
-      events.push(({ imports }) => imports.push({ path, detail: `importScripts of a remote URL at ${at(node)}.` }));
+      events.push(({ imports, seen }) => imports.push({ path, detail: `importScripts of a remote URL at ${at(node)}.`, show: (rule) => seen.add(rule, path, source, node.start, node.end) }));
     }
   };
 
@@ -176,11 +203,11 @@ function scriptReader(path: string, source: string): Reader & { score(out: Score
         call(node, node.callee, node.arguments);
         break;
       case 'ImportExpression':
-        if (isRemoteUrl(node.source)) fail(() => `import() of a remote URL at ${at(node)}.`);
+        if (isRemoteUrl(node.source)) fail(node, () => `import() of a remote URL at ${at(node)}.`);
         break;
       case 'AssignmentExpression':
         if (createsScript && node.left.type === 'MemberExpression' && chain(node.left).endsWith('.src') && isRemoteUrl(node.right) && /\.m?js([?#]|$)/i.test(staticString(node.right) ?? '')) {
-          fail(() => `Loads a remote script at ${at(node)}.`);
+          fail(node, () => `Loads a remote script at ${at(node)}.`);
         }
         break;
       case 'ObjectExpression': {
@@ -211,11 +238,15 @@ function scriptReader(path: string, source: string): Reader & { score(out: Score
     for (const event of events) event(out);
     for (const { node, header } of removed) {
       const rule = rules.find((r) => r.node.start <= node.start && node.end <= r.node.end);
-      out.removals.push({ header, where: `at ${at(node)}`, sites: rule?.sites ?? null });
+      out.removals.push({ header, where: `at ${at(node)}`, sites: rule?.sites ?? null, show: (name) => out.seen.add(name, path, source, node.start, node.end) });
     }
     if (obfuscatedNames < OBFUSCATED_NAMES) return;
+    const name = source.search(/_0x[0-9a-f]{3,}/i);
     out.code.add('obfuscated', CODE_RULES.obfuscated.points, CODE_RULES.obfuscated.label, path);
-    if (reader.network) out.hardFails.push({ rule: 'obfuscated-network', label: HARD_FAILS.obfuscatedNetwork, detail: `${path} hides its code and talks to the network.` });
+    out.seen.add('obfuscated', path, source, name);
+    if (!reader.network) return;
+    out.hardFails.push({ rule: 'obfuscated-network', label: HARD_FAILS.obfuscatedNetwork, detail: `${path} hides its code and talks to the network.` });
+    out.seen.add('obfuscated-network', path, source, name);
   };
 
   const reader = { visit, marks: () => events.length + removed.length + rules.length + obfuscatedNames, network: false, score };
@@ -223,7 +254,7 @@ function scriptReader(path: string, source: string): Reader & { score(out: Score
 }
 
 /** declarativeNetRequest rule files that remove page security headers. */
-function scanRuleFile(path: string, source: string, removals: Removal[]): void {
+function scanRuleFile(path: string, source: string, removals: Removal[], seen: Evidence): void {
   // Ad blockers ship many megabytes of rules, and few name a header.
   if (!/content-security-policy|x-frame-options|\\u/i.test(source)) return;
   let rules;
@@ -239,7 +270,7 @@ function scanRuleFile(path: string, source: string, removals: Removal[]): void {
     if (!Array.isArray(headers)) continue;
     for (const h of headers) {
       if (isObject(h) && typeof h.header === 'string' && SECURITY_HEADERS.test(h.header) && h.operation === 'remove') {
-        removals.push({ header: h.header, where: `in ${path}`, sites: isObject(rule.condition) ? limitedTo(conditionFrom(rule.condition)) : null });
+        removals.push({ header: h.header, where: `in ${path}`, sites: isObject(rule.condition) ? limitedTo(conditionFrom(rule.condition)) : null, show: (name) => seen.add(name, path, source, source.indexOf(`"${h.header}"`)) });
       }
     }
   }
@@ -324,12 +355,6 @@ function isStaticString(node: AnyNode): boolean {
 function isRemoteUrl(node: AnyNode): boolean {
   const s = staticString(node);
   return s !== null && REMOTE_URL.test(s);
-}
-
-function lineOf(source: string, offset: number): number {
-  let line = 1;
-  for (let i = source.indexOf('\n'); i >= 0 && i < offset; i = source.indexOf('\n', i + 1)) line++;
-  return line;
 }
 
 function dedupe(fails: HardFail[]): HardFail[] {

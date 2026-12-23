@@ -20,7 +20,7 @@ export function failure(message: string, status: number, cache = NO_STORE): Resp
 
 /** A lookup that found nothing. `where` names the stores that were asked. */
 export function gone(where: string): Response {
-  return failure(`This extension is not in ${where}. It may have been removed. If you have its file, use Open file.`, 404, CACHE_SHORT);
+  return failure(`This extension is not in ${where}. It may have been removed. If you have its file, open that instead.`, 404, CACHE_SHORT);
 }
 
 export function redirect(path: string, cache = CACHE_SHORT): Response {

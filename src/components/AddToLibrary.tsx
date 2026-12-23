@@ -26,7 +26,7 @@ export function AddToLibrary({ report }: { report: Report }) {
 
   if (saved && !canUpdate(saved, report)) {
     return (
-      <button type="button" className="addlib on" aria-pressed="true" title="Remove from library" onClick={() => update((l) => remove(l, key))}>
+      <button type="button" className="add on" aria-pressed="true" title="Remove from library" onClick={() => update((l) => remove(l, key))}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
           <path d="M5 12l5 5 9-10" />
         </svg>
@@ -35,18 +35,18 @@ export function AddToLibrary({ report }: { report: Report }) {
     );
   }
   return (
-    <>
-      <span className="addwrap">
+    <div className="addwrap">
+      <span>
         {saved ? (
           <span className="vwhy">
             v{saved.version} saved {day(saved.date, true)}
           </span>
         ) : null}
-        <button type="button" className="addlib" onClick={() => void add()}>
+        <button type="button" className="add" onClick={() => void add()}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
-          {saved ? 'Update' : 'Library'}
+          {saved ? 'Update in library' : 'Add to library'}
         </button>
       </span>
       {failed ? (
@@ -54,6 +54,6 @@ export function AddToLibrary({ report }: { report: Report }) {
           {STORAGE_ERROR[failed]}
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

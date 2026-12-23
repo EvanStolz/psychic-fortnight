@@ -13,8 +13,7 @@ import { keyOf, ListFileError, parseListFile, remove, upsert } from '@/lib/ui/li
 import { askStore, checkUpdates, resultFor, useUpdates } from '@/lib/ui/updates';
 import { useList } from '@/lib/ui/useList';
 import { dozedOff, LabArt } from './LabArt';
-import { Foot } from './Nav';
-import { TierBar } from './ReportView';
+import { TierBar } from './TierBar';
 
 type News = Extract<Update, { kind: 'changed' | 'unsaved' }>;
 
@@ -69,7 +68,7 @@ export function LibraryView() {
   };
 
   return (
-    <div className="wrap">
+    <>
       <div className="libhead">
         <div>
           <h1>Your library</h1>
@@ -138,8 +137,8 @@ export function LibraryView() {
         )}
       </section>
 
-      <Foot spaced extra={keep ? undefined : 'Nothing is stored. Reloading the page clears the library.'} />
-    </div>
+      {keep ? null : <p className="note">Nothing is stored. Reloading the page clears the library.</p>}
+    </>
   );
 }
 

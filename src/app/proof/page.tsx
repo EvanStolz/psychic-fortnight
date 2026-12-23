@@ -4,7 +4,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AttackRow } from '@/components/AttackRow';
-import { TierBar } from '@/components/ReportView';
+import { TierBar } from '@/components/TierBar';
 import type { Attack } from '@/lib/engine/attacks';
 import { ATTACKS, checkPackage, checkUpdate } from '@/lib/engine/attacks';
 import { PEERS, reachWord, shareBelow } from '@/lib/engine/peers';
@@ -74,8 +74,8 @@ export default function ProofPage() {
   ];
 
   return (
-    <div className="wrap">
-      <h1>Proof</h1>
+    <>
+      <h1 className="title-only">Proof</h1>
       <div className="meta">
         {proof.count} popular extensions, scored {day(proof.date)} · rules v{proof.rulesVersion}
       </div>
@@ -180,11 +180,6 @@ export default function ProofPage() {
           <li key={m}>{m}</li>
         ))}
       </ul>
-
-      <div className="foot spaced">
-        <Link href="/">Back to Check</Link>
-        <Link href="/method">Method</Link>
-      </div>
-    </div>
+    </>
   );
 }

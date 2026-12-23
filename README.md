@@ -20,12 +20,15 @@ page and in `src/lib/engine/rules.ts`.
 
 ## Privacy
 
-- Store lookups are cached by the CDN per store, ID and version. The server keeps no database.
+- Store lookups are cached by the CDN per store, ID and version. The server keeps no database, but the ID is in the web
+  address of a lookup, and the host logs addresses.
 - Your library lives only in your browser and in files you save. Turn off "Remember in this browser" and nothing is
   stored at all.
 - "Check for updates" asks the server about one extension at a time, with its ID in the request body, so the host's
   request logs never hold a list of what you use. The comparison itself runs in your browser.
-- Uploaded files are analysed in your browser and never sent anywhere.
+- Files you open are analysed in your browser and never sent anywhere. Only the ID is, to find the store listing. It works
+  offline too, without the listing and the two public lists.
+- A Content-Security-Policy in `next.config.ts` limits the page's requests to this site and those two lists.
 
 ## Layout
 
@@ -34,7 +37,7 @@ page and in `src/lib/engine/rules.ts`.
 | `src/lib/engine/` | The analysis: CRX signatures, safe unzip, manifest, code, libraries, lists, listing parsers, comparison data. Pure TypeScript that runs on the server and in the browser. |
 | `src/lib/server/` | Store downloads, version lookups and the two data feeds. |
 | `src/app/api/` | `check` (link to current version), `analysis/{store}/{id}/{version}` (cached report), `listing/{store}/{id}`, `update` (has a saved extension changed?). |
-| `src/lib/ui/`, `src/components/` | The Check, Library, Method and Proof pages. |
+| `src/lib/ui/`, `src/components/` | The Check, Library, Privacy, Method and Proof pages. |
 
 ## Develop
 

@@ -1,24 +1,19 @@
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { Report } from '@/lib/engine/types';
-import { PITCH, SITE, TAGLINE } from '@/lib/site';
+import { SITE } from '@/lib/site';
 import { setSniffing } from '@/lib/ui/sniff';
-import { Foot } from './Nav';
+import { Home, OpenFile, SearchForm } from './Home';
 import { ReportView } from './ReportView';
-
-const EXAMPLES = [
-  { label: 'Dark Reader', q: 'chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh' },
-  { label: 'Grammarly', q: 'chromewebstore.google.com/detail/kbfnbcaeplbcioakkpcpgfkobkghlhen' },
-  { label: 'Urban VPN', q: 'chromewebstore.google.com/detail/eppiocemhmnlbhjplcgkofciiegomcon' },
-  { label: 'uBlock Origin', q: 'https://addons.mozilla.org/firefox/addon/ublock-origin/' },
-];
 
 type State = { kind: 'idle' } | { kind: 'loading'; what: string } | { kind: 'error'; message: string; retry: boolean } | { kind: 'done'; report: Report };
 
 /** After this long, a check says why it is taking a while. */
 const SLOW_MS = 4000;
+
+const uploader = () => import('@/lib/ui/upload');
 
 function isReport(v: unknown): v is Report {
   return typeof v === 'object' && v !== null && 'axes' in v && 'hardFails' in v;
@@ -27,16 +22,18 @@ function isReport(v: unknown): v is Report {
 export function Check() {
   const params = useSearchParams();
   const router = useRouter();
-  const path = usePathname();
   const q = params.get('q') ?? '';
+  const file = params.get('file');
+  // What the address points at: a lookup, an opened file, or the home page.
+  const key = file ? `file:${file}` : q;
   const [input, setInput] = useState(q);
-  // `q` is the lookup a state belongs to, and empty for an opened file.
-  const [held, setHeld] = useState<{ q: string; state: State }>({ q: '', state: { kind: 'idle' } });
+  const [held, setHeld] = useState<{ key: string; state: State }>({ key: '', state: { kind: 'idle' } });
   const [attempt, setAttempt] = useState(0);
   const [slow, setSlow] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const run = useRef(0);
-  const state: State = held.q === q ? held.state : q ? { kind: 'loading', what: 'Checking' } : { kind: 'idle' };
+  // An opened file is gone after a reload, so its address then shows the home page.
+  const state: State = key && held.key === key ? held.state : q ? { kind: 'loading', what: 'Checking' } : { kind: 'idle' };
 
   // Going back, or home, changes the address without touching the box.
   const [shownFor, setShownFor] = useState(q);
@@ -45,12 +42,19 @@ export function Check() {
     setInput(q);
   }
 
+  // Loaded ahead of time, so a file can be opened with the internet off.
+  useEffect(() => {
+    uploader().catch(() => {
+      // Opening a file tries again.
+    });
+  }, []);
+
   // The query in the address bar drives the lookup, so a result can be shared as a link.
   useEffect(() => {
     if (!q) return;
     const ticket = ++run.current;
     const controller = new AbortController();
-    const setState = (next: State) => setHeld({ q, state: next });
+    const setState = (next: State) => setHeld({ key: q, state: next });
     void (async () => {
       setState({ kind: 'loading', what: 'Checking' });
       try {
@@ -68,9 +72,9 @@ export function Check() {
     return () => controller.abort();
   }, [q, attempt]);
 
-  // The header dog sniffs while a check runs and while its report is on screen.
-  const sniffing = state.kind === 'loading' || state.kind === 'done';
-  useEffect(() => setSniffing(sniffing), [sniffing]);
+  // The header dog sniffs whenever the home page, with its sitting dog, is not showing.
+  const away = state.kind !== 'idle';
+  useEffect(() => setSniffing(away), [away]);
   useEffect(() => () => setSniffing(false), []);
 
   const loading = state.kind === 'loading';
@@ -81,7 +85,7 @@ export function Check() {
       clearTimeout(timer);
       setSlow(false);
     };
-  }, [loading, q, attempt]);
+  }, [loading, key, attempt]);
 
   // The tab and the browser's history name the extension.
   const name = state.kind === 'done' ? state.report.package?.name : undefined;
@@ -97,113 +101,74 @@ export function Check() {
     const trimmed = value.trim();
     if (!trimmed) return;
     setInput(trimmed);
+    window.scrollTo(0, 0);
     if (trimmed === q) setAttempt((n) => n + 1);
     // Each check is its own step, so the phone's back button returns to the one before.
-    else router.push(`${path}?q=${encodeURIComponent(trimmed)}`, { scroll: false });
+    else router.push(`/?q=${encodeURIComponent(trimmed)}`);
   };
 
-  const upload = async (file: File) => {
+  const upload = async (chosen: File) => {
     const ticket = ++run.current;
-    const setState = (next: State) => setHeld({ q: '', state: next });
-    if (q) router.push(path, { scroll: false });
+    const step = String(Date.now());
+    const setState = (next: State) => setHeld({ key: `file:${step}`, state: next });
+    // Changes the address without asking the server for anything, so this works offline.
+    window.history.pushState(null, '', `/?file=${step}`);
+    window.scrollTo(0, 0);
     setInput('');
-    setState({ kind: 'loading', what: `Reading ${file.name}` });
+    setState({ kind: 'loading', what: `Reading ${chosen.name}` });
     try {
-      const { analyseUpload } = await import('@/lib/ui/upload');
-      const report = await analyseUpload(file);
+      const { analyseUpload } = await uploader();
+      const report = await analyseUpload(chosen);
       if (ticket === run.current) setState({ kind: 'done', report });
     } catch (e) {
       if (ticket === run.current) setState({ kind: 'error', message: e instanceof Error ? e.message : 'That file could not be read.', retry: false });
     }
   };
 
+  const form = { value: input, onChange: setInput, onSubmit: () => submit(input), busy: loading };
+  const openFile = () => fileRef.current?.click();
+
   return (
-    <div className="wrap">
+    <>
       {state.kind === 'idle' ? (
-        <div className="intro">
-          <h1>{TAGLINE}</h1>
-          <p>{PITCH}</p>
+        <Home {...form} onOpen={openFile} />
+      ) : (
+        <div className="top">
+          <SearchForm {...form} placeholder="Check another extension" />
         </div>
-      ) : null}
-      <form
-        className="search"
-        aria-label="Check an extension"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit(input);
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".crx,.zip,.xpi"
+        hidden
+        onChange={(e) => {
+          const chosen = e.target.files?.[0];
+          e.target.value = '';
+          if (chosen) void upload(chosen);
         }}
-      >
-        <div className="sbox">
-          <label htmlFor="q" className="sr">
-            Store link or extension ID
-          </label>
-          <input
-            id="q"
-            className="input"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Store link or extension ID"
-            inputMode="url"
-            enterKeyHint="go"
-            autoCapitalize="none"
-            autoCorrect="off"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </div>
-        <button type="submit" className="btn" disabled={loading}>
-          Check
-        </button>
-        <button type="button" className="btn ghost" onClick={() => fileRef.current?.click()}>
-          Open file
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".crx,.zip,.xpi"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) void upload(file);
-          }}
-        />
-      </form>
-      <div className="tryrow">
-        <span className="muted">Try</span>
-        {EXAMPLES.map((e) => (
-          <button key={e.label} type="button" className={q === e.q ? 'try on' : 'try'} aria-pressed={q === e.q} onClick={() => submit(e.q)}>
-            {e.label}
-          </button>
-        ))}
-      </div>
-      <p className="lock">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <rect x="4" y="11" width="16" height="10" rx="2" />
-          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-        </svg>
-        Your data stays in your browser, we don&apos;t keep anything.
-      </p>
+      />
 
       {state.kind === 'loading' ? (
-        <p className="note" role="status">
+        <p className="status" role="status">
           {state.what}… {slow ? 'Large extensions can take ten seconds.' : ''}
         </p>
       ) : null}
       {state.kind === 'error' ? (
-        <div role="alert">
+        <div className="status" role="alert">
           <p className="error">{state.message}</p>
-          {q && state.retry ? (
-            <button type="button" className="try" onClick={() => submit(q)}>
-              Try again
-            </button>
-          ) : null}
+          <div className="under">
+            {q && state.retry ? (
+              <button type="button" className="linkbtn" onClick={() => submit(q)}>
+                Try again
+              </button>
+            ) : null}
+            <OpenFile onOpen={openFile} />
+          </div>
         </div>
       ) : null}
-      {state.kind === 'done' ? <ReportView key={`${state.report.id}:${state.report.package?.version}`} report={state.report} /> : null}
-
-      <Foot spaced={state.kind !== 'done'} extra="Uploaded files never leave this browser." />
-    </div>
+      {state.kind === 'done' ? <ReportView key={`${key}:${state.report.package?.version}`} report={state.report} /> : null}
+    </>
   );
 }
 

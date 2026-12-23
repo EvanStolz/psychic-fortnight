@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sniffer new look</title>
+<meta name="claude:search" content="A design mock for CRX Sniffer, a browser extension checker. Round two: plain Arial, bordered tables, few headings, a Details page of facts about uBlock Origin, and a Privacy page that says how to check its claims.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root { color-scheme: dark; --bg: #1b1b1b; --head: #2b2b2b; --line: #444; --thin: #333; --ink: #ededea; --soft: #b0b0ac; --link: #ededea; --bar: #61615e; --high: #ffb171; --low: #9af0b5; --mono: Consolas, Menlo, "DejaVu Sans Mono", monospace; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 Arial, Helvetica, sans-serif; }
+a { color: var(--link); text-underline-offset: 2px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.soft { color: var(--soft); }
+[hidden] { display: none !important; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0; } h1 span { color: var(--soft); }
+h2 { font-size: 15px; line-height: 1.5; margin: 0; }
+p { margin: 0; max-width: 70ch; }
+
+.mockbar { background: var(--ink); color: #1b1b1b; display: flex; flex-wrap: wrap; gap: 0 20px; padding: 0 max(20px, 4vw); }
+.mockbar button { background: none; border: 0; border-bottom: 3px solid transparent; min-height: 44px; padding: 0 2px; }
+.mockbar button[aria-pressed=true] { border-color: #1b1b1b; font-weight: 700; }
+
+.page { max-width: 1200px; margin: 0 auto; padding: 0 max(20px, 4vw); }
+header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 24px 0 14px; border-bottom: 1px solid var(--line); min-height: 78px; }
+header nav { display: flex; gap: 26px; }
+header nav a { color: var(--ink); font-weight: 700; text-decoration: none; padding: 10px 0; } header nav a:hover { text-decoration: underline; }
+.lab { margin: 0; white-space: pre; line-height: 1; font-family: Consolas, "DejaVu Sans Mono", Menlo, ui-monospace, monospace; }
+footer { margin-top: 80px; padding: 18px 0 64px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 14px; color: var(--soft); }
+footer .who { margin-right: auto; }
+
+form { display: flex; gap: 8px; }
+form input { flex: 1; height: 44px; padding: 0 12px; font: inherit; font-size: 16px; color: var(--ink); background: #131313; border: 1px solid #7a7a76; border-radius: 2px; }
+form input::placeholder { color: var(--soft); }
+.go, .add { height: 44px; padding: 0 22px; border-radius: 2px; font-weight: 700; }
+.go { border: 1px solid var(--ink); background: var(--ink); color: #1b1b1b; } .add { border: 1px solid #7a7a76; background: var(--head); }
+
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px 72px; align-items: center; padding: 72px 0 0; }
+.hero form { margin-top: 26px; } .hero form input { height: 50px; } .hero .go { height: 50px; }
+.under { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 4px 22px; color: var(--soft); }
+
+/* Old-style bordered table, used for the title box, the findings and the privacy page. */
+.t { width: 100%; border-collapse: collapse; border: 2px solid var(--line); }
+.t th { background: var(--head); text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.t td { padding: 11px 14px; border-top: 1px solid var(--thin); vertical-align: top; }
+
+.top { padding-top: 28px; }
+.title { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: center; margin-top: 44px; }
+.title img { width: 48px; height: 48px; } .title > div { flex: 1 1 300px; } .title p { color: var(--soft); margin-top: 4px; }
+
+.tabs { display: flex; gap: 30px; margin-top: 40px; border-bottom: 1px solid var(--line); }
+.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; min-height: 44px; padding: 0; font-weight: 700; color: var(--soft); }
+.tabs button[aria-selected=true] { color: var(--ink); border-color: var(--ink); }
+
+.sum { display: grid; grid-template-columns: 1fr 1fr 1fr; margin-top: 36px; border: 2px solid var(--line); }
+.sum > div { padding: 0 18px 16px; border-left: 1px solid var(--line); } .sum > div:first-child { border-left: 0; }
+.sum h2 { background: var(--head); margin: 0 -18px 16px; padding: 10px 18px; border-bottom: 1px solid var(--line); }
+.big { font-size: 24px; font-weight: 700; line-height: 1.2; display: flex; justify-content: space-between; align-items: baseline; } .big small { font-size: 15px; font-weight: 400; color: var(--soft); }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 76px; margin-top: 16px; border-bottom: 1px solid #8a8a86; }
+.bars i { flex: 1; background: var(--bar); min-height: 2px; } .bars i.me { background: var(--c, var(--ink)); }
+.cap { font-size: 14px; color: var(--soft); margin-top: 10px; }
+
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 40px; align-items: start; margin-top: 48px; }
+.fh, .f { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; width: 100%; text-align: left; padding: 0 14px; min-height: 44px; }
+.list { border: 2px solid var(--line); }
+.fh { background: var(--head); font-weight: 700; }
+.f { background: none; border: 0; border-top: 1px solid var(--thin); }
+.f:hover { background: #222; } .f[aria-expanded=true] { background: #333; }
+.f .at { font: 13px/1.4 var(--mono); color: var(--soft); overflow-wrap: anywhere; text-align: right; } .f .nm { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+.src { background: #131313; border: 2px solid var(--line); }
+.src .path { background: var(--head); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.src .path b { font: 700 14px/1.6 var(--mono); overflow-wrap: anywhere; }
+.src .why { padding: 12px 14px; border-bottom: 1px solid var(--thin); max-width: none; }
+.src pre { margin: 0; padding: 10px 0; font: 13px/1.6 var(--mono); overflow: auto; max-height: 420px; } .src pre.part { max-height: none; }
+.src .l { display: block; width: max-content; min-width: 100%; padding-right: 16px; }
+.src .l::before { content: attr(data-n); display: inline-block; width: 50px; padding-right: 14px; text-align: right; color: #8f8f8b; }
+.src .hit { background: #45432c; } .src .hit::before { color: var(--ink); }
+.pane { position: sticky; top: 20px; } .pane pre { max-height: 64vh; } .list .src { display: none; }
+
+/* Details: a name between two thin rules, then facts. */
+.d { margin-top: 36px; }
+.d h2 { border: solid var(--line); border-width: 1px 0; padding: 9px 14px; }
+.d dl { margin: 0; padding: 12px 14px 0; display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 5px 20px; }
+.d dt { color: var(--soft); } .d dd { margin: 0; overflow-wrap: anywhere; } .d .m { font: 14px/1.6 var(--mono); }
+.home { margin-top: 88px; }
+
+@media (max-width: 860px) {
+  .split { grid-template-columns: minmax(0, 1fr); } .pane { display: none; } .list .src { display: block; border-width: 1px 0 0; }
+  .sum { grid-template-columns: minmax(0, 1fr); } .sum > div { border-left: 0; } .sum > div + div { border-top: 1px solid var(--line); }
+}
+@media (max-width: 640px) {
+  .hero { grid-template-columns: minmax(0, 1fr); padding-top: 36px; } .hero .lab { order: -1; }
+  .d dl { grid-template-columns: 104px minmax(0, 1fr); padding: 12px 0 0; } .d h2 { padding: 9px 0; }
+  .t.stack, .t.stack tbody, .t.stack tr, .t.stack td { display: block; } .t.stack thead { display: none; }
+  .t.stack td { border: 0; padding: 2px 14px; } .t.stack td:first-child { border-top: 1px solid var(--line); padding-top: 12px; font-weight: 700; } .t.stack td:last-child { padding-bottom: 12px; }
+}
+</style>
+</head>
+<body>
+<div class="mockbar" role="group" aria-label="Mock pages">
+  <button data-v="home">Home</button><button data-v="report">Report</button><button data-v="details">Details</button><button data-v="privacy">Privacy</button>
+</div>
+<div class="page">
+  <header><pre class="lab" aria-hidden="true" id="dogsmall"></pre><nav aria-label="Pages"><a href="#home">Check</a><a href="#">Library</a><a href="#privacy">Privacy</a></nav></header>
+
+  <main id="home">
+    <section class="hero">
+      <div>
+        <h1>Check a browser extension</h1>
+        <form><input aria-label="Store link or extension ID" placeholder="Chrome, Edge or Firefox store link"><button class="go">Check</button></form>
+        <div class="under"><a href="#">Open a .crx or .xpi file</a><span>Try <a href="#report">uBlock Origin</a>, <a href="#">Dark Reader</a> or <a href="#">Grammarly</a></span></div>
+      </div>
+      <pre class="lab" aria-hidden="true" id="dogbig"></pre>
+    </section>
+    <section class="d home">
+      <h2>Your data</h2>
+      <dl>
+        <dt>Library</dt><dd>Kept in this browser. There are no accounts.</dd>
+        <dt>Files you open</dt><dd>Read on your computer, never uploaded.</dd>
+        <dt>Store links</dt><dd>Our server downloads the extension and reads it, but never runs it.</dd>
+        <dt>Proof</dt><dd><a href="#privacy">Check these claims yourself</a></dd>
+      </dl>
+    </section>
+  </main>
+
+  <main id="report" hidden>
+    <div class="top"><form><input aria-label="Store link or extension ID" placeholder="Check another extension"><button class="go">Check</button></form></div>
+    <div class="title"><img src="data:image/png;base64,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" alt=""><div><h1><span>Extension report:</span> uBlock Origin</h1><p>Edge Add-ons, version 2026.1220.78.0, checked Dec 22, 2026</p></div><button class="add" type="button">Add to library</button></div>
+    <div class="tabs" role="tablist"><button role="tab" data-v="report">Findings</button><button role="tab" data-v="details">Details</button></div>
+
+    <div id="findings">
+      <div class="sum">
+        <div><h2>Reach</h2><div class="big">Typical <small>70 points</small></div><div id="c-reach"></div></div>
+        <div style="--c:var(--high)"><h2>Code warnings</h2><div class="big"><span style="color:var(--high)">High</span> <small>30 points</small></div><div id="c-code"></div></div>
+        <div><h2>Reputation warnings</h2><div class="big"><span style="color:var(--low)">Low</span> <small>0 points</small></div><div id="c-reputation"></div></div>
+      </div>
+      <div class="split">
+        <div class="list" id="list"></div>
+        <aside class="pane" id="pane" aria-label="Source code"></aside>
+      </div>
+    </div>
+
+    <div id="facts" hidden>
+      <section class="d"><h2>Package</h2><dl>
+        <dt>ID</dt><dd class="m">odfafepnkmbhccpbejgmiehpchacaeak</dd>
+        <dt>SHA-256</dt><dd class="m">de69c3e72db4ed6d346d24e364425174ad7fd26caa872681847c244a6975ebab</dd>
+        <dt>Version</dt><dd>2026.1220.78.0</dd><dt>Manifest</dt><dd>Version 2</dd>
+        <dt>Size</dt><dd>4.26 MB</dd><dt>Files</dt><dd>670, of which 213 are scripts</dd>
+        <dt>Signature</dt><dd>3 signatures match, ID matches its key</dd>
+      </dl></section>
+      <section class="d"><h2>Publisher</h2><dl>
+        <dt>Name</dt><dd>Raymond Hill (gorhill)</dd><dt>Website</dt><dd><a href="#">github.com/gorhill/uBlock</a></dd>
+        <dt>Email</dt><dd>Not given</dd><dt>Privacy policy</dt><dd><a href="#">github.com/gorhill/uBlock/wiki/Privacy-policy</a></dd>
+        <dt>Malware lists</dt><dd>Not on any</dd>
+      </dl></section>
+      <section class="d"><h2>Store listing</h2><dl>
+        <dt>Store</dt><dd><a href="#">Edge Add-ons</a></dd><dt>Users</dt><dd>14,008,309</dd><dt>Rating</dt><dd>4.5 from 2,709 ratings</dd><dt>Updated</dt><dd>Dec 20, 2026</dd>
+      </dl></section>
+      <section class="d"><h2>Manifest asks for</h2><dl>
+        <dt>Sites</dt><dd>All</dd><dt>Permissions</dt><dd class="m">alarms, contextMenus, privacy, storage, tabs, unlimitedStorage, webNavigation, webRequest, webRequestBlocking</dd><dt>Optional</dt><dd>None</dd>
+      </dl></section>
+      <section class="d"><h2>Domains named in the code</h2><dl style="grid-template-columns:minmax(0,1fr)"><dd class="m">adblockplus.org<br>doubleclick.net<br>example.org<br>github.com<br>google.com<br>ublock0.invalid<br>w3.org</dd></dl></section>
+    </div>
+  </main>
+
+  <main id="privacy" hidden>
+    <div class="top" style="padding-top:56px"><h1>Privacy</h1></div>
+    <table class="t stack" style="margin-top:28px">
+      <thead><tr><th>When you</th><th>What leaves your browser</th></tr></thead>
+      <tbody>
+        <tr><td>Check a store link</td><td>That extension's ID. Our host, Vercel, logs the web address of the request, which includes the ID.</td></tr>
+        <tr><td>Open a file</td><td>Its extension ID, to find the store listing. Never the file. Your browser also downloads two public lists from GitHub to check it against.</td></tr>
+        <tr><td>Save to your library</td><td>Nothing</td></tr>
+        <tr><td>Check your library for updates</td><td>One ID and version at a time, kept out of the web address so it is not in those logs.</td></tr>
+      </tbody>
+    </table>
+    <section class="d" style="margin-top:56px"><h2>Check it yourself</h2><dl>
+      <dt>Go offline</dt><dd>Load this site, turn off your internet, then open a .crx file. You still get a report, without the store listing and the public lists.</dd>
+      <dt>Watch it</dt><dd>Press F12 and open the Network tab. Every request the site makes is listed there.</dd>
+      <dt>See the limit</dt><dd>The site tells your browser to block requests to anywhere but us and those two lists. <a href="#">Test it with Mozilla Observatory</a></dd>
+      <dt>Read the code</dt><dd><a href="#">All of it is on GitHub</a></dd>
+    </dl></section>
+    <section class="d"><h2>What you cannot check</h2><dl style="grid-template-columns:minmax(0,1fr)"><dd>What our server does with an ID after you send it. The code on GitHub does not store it, but you are trusting us to run that code. To avoid that, open files instead of store links, or run your own copy.</dd></dl></section>
+  </main>
+
+  <footer><a href="#">Source code</a><a href="#">Method</a><a href="#">Proof</a><a href="https://github.com/EvanStolz">GitHub</a></footer>
+</div>
+
+<script>
+{
+const D = {"classic":"                                            ░░░░░\n                                        ░▒▓▓▓▓█████▓░\n                                       ▓█▒▒▒▒▒▓██▒▒██▓\n                                      ▒██▒▒▒▒▒▒██░░███▒\n                                      ▒██▒▒▒▒▒▒▓████████████░\n                                     ░███▓▒▒▒▒▓████████████▓░░░\n                                    ░████▓▒▒▒▓███████████████▒\n                                   ░██████▓▒▓███████████▒▒▒▒░\n                                  ░███████████████▓▓▓▓▒\n                                 ▒███████████████\n                               ▒████████████████\n                            ░▓██████████████████\n                           ░████████████████████\n                          ░█████████████████████\n                         ░██████████████████████\n                        ░███████████████████████\n                      ░▒█▓▓█████████████▓▓▓▓█████\n                   ░▓█▓▓█████▓▓▓▓███████▓▓▓██████\n                  ▓█▓████████████▓██████▓▓▓██████\n                 █████████████████▓█████▓▓▓██████\n                ███████████████████▓████▓▓▓██████\n               ░████████████████████▓███▓▓▓██████\n               ░████████████████████████▓▓▓██████\n                ████████████████████████▓▓▓██████\n                ▒███████████████████████▓▓▓██████\n                 ▒██████████████████████▓▓▓██████\n     ░░░░░▒▓▓▓▓▓▓▓████████████████▓▓▓▒░▒▓▓▓██████░░\n███████████████████████████████▓▒░     ░▓▓▓▓███████▓\n▒▓▓▓█████████████▓▓▓▓▓▓▓▓▓▓▓▒░           ░░░░▒▓░░░░\n     ░░░","nose":"                        ░░░░▒▓▓▓▓▓▓▓▓▒░░░     ░░░░░\n          ░░░░░▒▓▓▓▓▒▓▓▓██▓▓▓██████████████▓████████▓▒\n░▓▓▒▒▓███████████████████████▓▓████████████████████████\n██████████████████████████████▓█████████████████████████▒\n    ░▒▓▓▓▓▒░░░░░ ▓████████████▓███████████████████████████▒\n                 ░████▓███████▓█████████████████████████████▒\n                   ▓▓▓▓▓█████████████████████████████████████▓░\n                    ▓▓▓██████████████████▓▓▓▓▓███████▓▓▓▓▒█████▓░\n                    ▓▓▓▓█████▓▓▓▓▓▓▓▓▒░░░▓▓▓▓▓███████▒▒▒▒▒▒██████▒\n                   ░▓▓▓▓█████░           ▓▓▓▓▓███████▒▒▒▒▒▒▓██████▒\n                   ░▓▓▓▓█████░           ▒▓▓▓▓███████▒▒▒▒▒▒▓██▓▓███\n                   ░▓▓▓▓█████░           ▒▓▓▓▓██████ ▒▒▒▒▒▓███░ ▓█▓\n                   ░▓▓▓▓█████▓           ▒▓▓▓▓██████ ▒▒▒▒▓████████\n                   ░▓▓▓▓█████▓           ▒▓▓▓▓██████ ██▒▓███████▒\n                   ▒▓▓▓▓█████▓           ░▓▓▓▓██████ ░███████████\n                   ▒▓▓▓▓█████▓           ░▓▓▓▓██████  ░▓█████████▓\n                   ▒▓▓▓▓███████▓         ░▓▓▓▓▓██████▓░  ░░▓███▓▒▓\n                    ▒▒▒░░▓██▓▓▒░          ░▒▒▒░▒██▓▓▓░     ░▒██▒░░","peers":{"reach":[[0,23],[5,40],[6,1],[8,4],[10,22],[13,1],[15,28],[17,2],[18,1],[19,1],[20,12],[21,1],[23,2],[25,13],[28,5],[30,37],[31,1],[33,3],[34,1],[35,31],[36,1],[38,1],[39,2],[40,37],[42,2],[43,3],[44,1],[45,48],[47,1],[48,5],[50,30],[51,2],[52,1],[53,2],[55,23],[56,1],[58,2],[60,24],[61,1],[63,4],[64,2],[65,17],[66,1],[68,4],[69,1],[70,18],[73,3],[74,1],[75,17],[78,6],[80,12],[83,3],[85,13],[86,2],[88,1],[90,15],[91,1],[93,2],[95,7],[96,1],[97,1],[98,4],[100,9],[103,1],[105,7],[108,7],[110,7],[115,1],[118,3],[119,1],[120,6],[122,1],[123,1],[127,1],[130,5],[134,1],[135,3],[140,1],[143,1],[145,2]],"code":[[0,267],[5,37],[10,39],[15,111],[20,31],[25,55],[30,27],[35,10],[40,16],[45,4],[50,7],[55,5],[75,1]],"reputation":[[0,257],[5,210],[10,83],[15,49],[20,1],[25,2],[30,3],[40,1],[45,2],[50,1],[55,1]]},"files":{"manifest.json":{"whole":true,"from":1,"lines":["{\r","  \"author\": \"Raymond Hill & contributors\",\r","  \"background\": {\r","    \"page\": \"background.html\"\r","  },\r","  \"browser_action\": {\r","    \"default_icon\": {\r","      \"16\": \"img/icon_16.png\",\r","      \"32\": \"img/icon_32.png\",\r","      \"64\": \"img/icon_64.png\"\r","    },\r","    \"default_popup\": \"popup-fenix.html\",\r","    \"default_title\": \"uBlock Origin\"\r","  },\r","  \"commands\": {\r","    \"launch-element-picker\": {\r","      \"description\": \"__MSG_popupTipPicker__\"\r","    },\r","    \"launch-element-zapper\": {\r","      \"description\": \"__MSG_popupTipZapper__\"\r","    },\r","    \"launch-logger\": {\r","      \"description\": \"__MSG_popupTipLog__\"\r","    },\r","    \"open-dashboard\": {\r","      \"description\": \"__MSG_popupTipDashboard__\"\r","    },\r","    \"relax-blocking-mode\": {\r","      \"description\": \"__MSG_relaxBlockingMode__\"\r","    },\r","    \"toggle-cosmetic-filtering\": {\r","      \"description\": \"__MSG_toggleCosmeticFiltering__\"\r","    },\r","    \"toggle-javascript\": {\r","      \"description\": \"__MSG_toggleJavascript__\"\r","    }\r","  },\r","  \"content_scripts\": [\r","    {\r","      \"all_frames\": true,\r","      \"js\": [\r","        \"/js/vapi.js\",\r","        \"/js/vapi-client.js\",\r","        \"/js/contentscript.js\"\r","      ],\r","      \"match_about_blank\": true,\r","      \"matches\": [\r","        \"http://*/*\",\r","        \"https://*/*\"\r","      ],\r","      \"run_at\": \"document_start\"\r","    },\r","    {\r","      \"all_frames\": false,\r","      \"js\": [\r","        \"/js/scriptlets/subscriber.js\"\r","      ],\r","      \"matches\": [\r","        \"https://easylist.to/*\",\r","        \"https://*.fanboy.co.nz/*\",\r","        \"https://filterlists.com/*\",\r","        \"https://forums.lanik.us/*\",\r","        \"https://github.com/*\",\r","        \"https://*.github.io/*\"\r","      ],\r","      \"run_at\": \"document_idle\"\r","    },\r","    {\r","      \"all_frames\": false,\r","      \"js\": [\r","        \"/js/scriptlets/updater.js\"\r","      ],\r","      \"matches\": [\r","        \"https://github.com/uBlockOrigin/*\",\r","        \"https://ublockorigin.github.io/*\",\r","        \"https://*.reddit.com/r/uBlockOrigin/*\"\r","      ],\r","      \"run_at\": \"document_idle\"\r","    }\r","  ],\r","  \"content_security_policy\": \"script-src 'self'; object-src 'self'\",\r","  \"default_locale\": \"en\",\r","  \"description\": \"__MSG_extShortDesc__\",\r","  \"icons\": {\r","    \"16\": \"img/icon_16.png\",\r","    \"32\": \"img/icon_32.png\",\r","    \"64\": \"img/icon_64.png\",\r","    \"128\": \"img/icon_128.png\"\r","  },\r","  \"incognito\": \"split\",\r","  \"manifest_version\": 2,\r","  \"minimum_chrome_version\": \"119.0\",\r","  \"name\": \"uBlock Origin\",\r","  \"options_ui\": {\r","    \"open_in_tab\": true,\r","    \"page\": \"dashboard.html\"\r","  },\r","  \"permissions\": [\r","    \"alarms\",\r","    \"contextMenus\",\r","    \"privacy\",\r","    \"storage\",\r","    \"tabs\",\r","    \"unlimitedStorage\",\r","    \"webNavigation\",\r","    \"webRequest\",\r","    \"webRequestBlocking\",\r","    \"\u003call_urls>\"\r","  ],\r","  \"short_name\": \"uBlock₀\",\r","  \"storage\": {\r","    \"managed_schema\": \"managed_storage.json\"\r","  },\r","  \"version\": \"2026.1220.78.0\",\r","  \"web_accessible_resources\": [\r","    \"/web_accessible_resources/*\"\r","  ],\r","  \"version_name\": \"1.78.0\",\r","  \"update_url\": \"https://edge.microsoft.com/extensionwebstorebase/v1/crx\"\r","}"]},"js/vapi-scripting.js":{"from":98,"lines":["    let { url } = details;","    if ( frameId !== 0 && frameManager.isHTTP(url) === false ) {","        url = frameManager.getEffectiveURL(tabId, frameId);","        if ( url === undefined ) { return; }","    }","    if ( frameManager.isHTTP(url) === false ) { return; }","    const hostname = hostnameFromURI(url);","    if ( hostname === '' ) { return; }","    const entry = contentScriptDict.get(hostname) ??","        registerContentScript(url);","    if ( Boolean(entry?.code) === false ) { return; }","    webext.tabs.executeScript(tabId, {","        frameId,","        matchAboutBlank: true,","        runAt: 'document_start',","        code: entry.code,","    });","    entry.t = Date.now();","    if ( contentScriptDict.size \u003c= CONTENTSCRIPT_DICT_MAX_HIGH ) { return; }","    const sortedKeys = Array.from(contentScriptDict.keys()).toSorted((a, b) =>","        contentScriptDict.get(a).t - contentScriptDict.get(b).t"]},"js/vapi-background-ext.js":{"from":161,"lines":["    const onHeadersReceived = function(details) {","        details.responseHeaders.push({","            name: 'X-DNS-Prefetch-Control',","            value: 'off'","        });","        return { responseHeaders: details.responseHeaders };","    };","","    return state => {","        const wr = chrome.webRequest;","        if ( state && listening ) {","            wr.onHeadersReceived.removeListener(onHeadersReceived);","            listening = false;","        } else if ( !state && !listening ) {","            wr.onHeadersReceived.addListener(","                onHeadersReceived,","                {","                    urls: [ 'http://*/*', 'https://*/*' ],","                    types: [ 'main_frame', 'sub_frame' ]","                },","                [ 'blocking', 'responseHeaders' ]","            );","            listening = true;","        }","    };"]}}};
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+$('dogbig').textContent = D.classic; $('dogsmall').textContent = D.nose; $('dogsmall').style.fontSize = '1.7px';
+const size = () => { $('dogbig').style.fontSize = innerWidth < 640 ? '2.6px' : '4.2px'; }; size(); addEventListener('resize', size);
+const wide = () => innerWidth > 860;
+
+const M = 'manifest.json';
+const finds = [
+  [30, 'All sites', 'Can read and change any page you open.', M, 108],
+  [15, 'Code built from data', 'Runs text as code, so the package does not show all that can run.', 'js/vapi-scripting.js', 109],
+  [15, 'Privacy settings', 'Can change browser privacy settings.', M, 101],
+  [10, 'Rewrites headers', 'Can change the headers of pages as they load.', 'js/vapi-background-ext.js', 175],
+  [10, 'Web requests', 'Can watch the requests pages make.', M, 106],
+  [5, 'Binary code', 'Compiled code, which we can find but not read.', 'lib/lz4/lz4-block-codec.wasm', 0],
+  [5, 'Manifest V2', 'Uses the older extension format.', M, 91],
+  [5, 'Navigation', 'Can see when pages load and move.', M, 105],
+  [5, 'Tabs', 'Can see the address and title of open tabs.', M, 103],
+];
+function source([, , why, path, hit]) {
+  const box = el('div', 'src'), head = el('div', 'path'), file = D.files[path];
+  head.append(el('b', '', path)); box.append(head, el('p', 'why', why));
+  if (!file) return box;
+  head.append(el('span', 'soft', file.whole ? `${file.lines.length} lines` : `Lines ${file.from} to ${file.from + file.lines.length - 1}`));
+  const pre = el('pre', file.whole ? '' : 'part'); pre.tabIndex = 0; pre.setAttribute('aria-label', path);
+  file.lines.forEach((t, i) => { const n = file.from + i, l = el('span', n === hit ? 'l hit' : 'l', t || ' '); l.dataset.n = n; pre.append(l); });
+  box.append(pre);
+  requestAnimationFrame(() => { const h = pre.querySelector('.hit'); if (h) pre.scrollTop = h.offsetTop - pre.offsetTop - 130; });
+  return box;
+}
+const all = [];
+function open(b, on) {
+  for (const s of $('list').querySelectorAll('.src')) s.remove();
+  for (const o of all) o.setAttribute('aria-expanded', String(o === b && on));
+  if (on) { b.after(source(b.f)); $('pane').replaceChildren(source(b.f)); }
+}
+const fh = el('div', 'fh'); fh.append(el('span', '', 'Points'), el('span', '', 'Finding'), el('span', '', 'Where')); $('list').append(fh);
+for (const f of finds) {
+  const b = el('button', 'f'); b.type = 'button'; b.f = f; const name = f[3].split('/').pop();
+  b.append(el('span', '', f[0]), el('span', 'nm', f[1]), el('span', 'at', f[4] ? `${name}:${f[4]}` : name));
+  b.onclick = () => open(b, wide() || b.getAttribute('aria-expanded') !== 'true');
+  $('list').append(b); all.push(b);
+}
+function chart(axis, points, step, count) {
+  const bins = Array(count).fill(0); let below = 0, total = 0;
+  for (const [p, n] of D.peers[axis]) { bins[Math.min(count - 1, Math.floor(p / step))] += n; total += n; if (p < points) below += n; }
+  const mine = Math.min(count - 1, Math.floor(points / step)), top = Math.max(...bins), pct = Math.round(100 * below / total);
+  const cap = points ? `More points than ${pct}% of ${total} popular extensions` : `Same as ${Math.round(100 * D.peers[axis].find(([p]) => p === 0)[1] / total)}% of ${total} popular extensions`;
+  const bars = el('div', 'bars'); bars.setAttribute('role', 'img'); bars.setAttribute('aria-label', cap);
+  bins.forEach((n, i) => { const b = el('i', i === mine ? 'me' : ''); b.style.height = `${100 * n / top}%`; b.title = `${i * step} to ${(i + 1) * step - 1} points: ${n} extensions`; bars.append(b); });
+  $('c-' + axis).append(bars, el('p', 'cap', cap));
+}
+chart('reach', 70, 10, 15); chart('code', 30, 5, 16); chart('reputation', 0, 5, 16); $('c-reputation').style.setProperty('--c', 'var(--low)');
+
+const VIEWS = ['home', 'report', 'details', 'privacy'];
+function view(v) {
+  const rep = v === 'report' || v === 'details';
+  $('home').hidden = v !== 'home'; $('privacy').hidden = v !== 'privacy'; $('report').hidden = !rep; $('findings').hidden = v !== 'report'; $('facts').hidden = v !== 'details';
+  $('dogsmall').style.visibility = v === 'home' ? 'hidden' : '';
+  for (const b of document.querySelectorAll('.mockbar button')) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.v === v));
+  if (v === 'report') open(all[1], wide());
+  history.replaceState(null, '', '#' + v);
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-v]'), a = e.target.closest('a[href^="#"]');
+  if (b) { const tab = b.closest('.tabs'); view(b.dataset.v); if (!tab) scrollTo(0, 0); }
+  if (a) { e.preventDefault(); const v = a.getAttribute('href').slice(1); if (VIEWS.includes(v)) { view(v); scrollTo(0, 0); } }
+});
+document.addEventListener('submit', (e) => { e.preventDefault(); view('report'); scrollTo(0, 0); });
+view(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home');
+}
+</script>
+</body>
+</html>
