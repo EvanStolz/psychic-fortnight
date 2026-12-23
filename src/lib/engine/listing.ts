@@ -19,12 +19,21 @@ export function amoDetailsUrl(id: string): string {
   return `https://addons.mozilla.org/api/v5/addons/addon/${encodeURIComponent(id)}/?lang=en-US`;
 }
 
+/** A Chrome page starts the Developer block with one of these when the name is under "Offered by" instead. */
+const PAGE_LABEL = /^(Website|Email|Phone)$/;
+
+/** Null for a page label. Libraries saved before Dec 23, 2026 can hold one as the publisher. */
+export function publisherName(name: string | null | undefined): string | null {
+  const trimmed = name?.trim();
+  return trimmed && !PAGE_LABEL.test(trimmed) ? trimmed : null;
+}
+
 /** Chrome Web Store detail page HTML. Returns null when the page is not this item's listing. */
 export function parseChromeListing(html: string, id: string): Listing | null {
   const canonical = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1] ?? '';
   if (!canonical.includes(id)) return null;
   const text = pageText(html);
-  const developer = /\nDeveloper\n([^\n]+)/.exec(text)?.[1]?.trim() ?? null;
+  const developer = publisherName(/\nDeveloper\n([^\n]+)/.exec(text)?.[1]) ?? publisherName(/\nOffered by\n([^\n]+)/.exec(text)?.[1]);
   const website = /<a href="(https?:\/\/[^"]+)"[^>]*>(?:\s*<svg[\s\S]*?<\/svg>)?\s*Website\s*<\/a>/.exec(html)?.[1] ?? null;
   const email = /\n\s*Email\s*\n\s*([^\s@]+@[^\s@]+\.[^\s@]+)\s*\n/.exec(text)?.[1] ?? null;
   const trader = /has not identified itself as a trader/.test(text) ? false : /has identified itself as a trader/.test(text) ? true : null;

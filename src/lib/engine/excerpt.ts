@@ -1,7 +1,7 @@
 // The lines of source behind a finding. They are plain text for the page to show, and are never run.
 
 import { hostReach, isHostPattern } from './manifest';
-import { SECRETS } from './rules';
+import { SECRETS, STORE_UPDATE_HOSTS } from './rules';
 
 /** Excerpts kept for one finding. */
 export const MAX_EXCERPTS = 3;
@@ -143,10 +143,18 @@ export function manifestSpot(manifest: string, rule: string): number {
     case 'csp-remote':
       return manifest.indexOf('"content_security_policy"');
     case 'off-store-updates':
-      return manifest.indexOf('"update_url"');
+      return offStoreUpdate(manifest);
     default:
       return -1;
   }
+}
+
+/** The first update address that is not a store's. */
+function offStoreUpdate(manifest: string): number {
+  for (const m of manifest.matchAll(/"update_url"\s*:\s*"([^"]*)"/g)) {
+    if (![...STORE_UPDATE_HOSTS].some((host) => m[1]?.includes(`//${host}/`))) return m.index;
+  }
+  return -1;
 }
 
 /** The first text that passes in any list with this key. */

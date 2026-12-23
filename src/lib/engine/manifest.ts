@@ -81,7 +81,8 @@ export function parseLooseJson(source: string): Json {
   }
 }
 
-export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Array>): ManifestResult {
+/** `chromium` is for a package known to be for Chrome or Edge, which ignore the settings meant for Firefox. */
+export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Array>, chromium = false): ManifestResult {
   const mv = typeof manifest.manifest_version === 'number' ? manifest.manifest_version : 2;
   const reach = new Tally();
   const code = new Tally();
@@ -127,7 +128,7 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
   if (mv < 3) reach.add('mv2', REACH_RULES.mv2.points, REACH_RULES.mv2.label);
 
   // Updates served from anywhere but the store let the publisher ship unreviewed code.
-  for (const url of updateUrls(manifest)) {
+  for (const url of updateUrls(manifest, chromium)) {
     let host = '';
     try {
       host = new URL(url).hostname;
@@ -208,9 +209,10 @@ export function hostReach(patterns: string[]): { all: boolean; count: number } {
   return { all: false, count: hosts.size };
 }
 
-function updateUrls(manifest: JsonObject): string[] {
+function updateUrls(manifest: JsonObject, chromium: boolean): string[] {
   const urls: string[] = [];
   if (typeof manifest.update_url === 'string') urls.push(manifest.update_url);
+  if (chromium) return urls;
   for (const key of ['browser_specific_settings', 'applications']) {
     const bss = manifest[key];
     if (isObject(bss) && isObject(bss.gecko) && typeof bss.gecko.update_url === 'string') urls.push(bss.gecko.update_url);

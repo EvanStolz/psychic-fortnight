@@ -15,7 +15,12 @@ import { RULES_VERSION } from '../src/lib/engine/types.ts';
 const NAMED = 15;
 /** Chrome extensions need this many users to count as popular. */
 const MIN_USERS = 100_000;
-const FIREFOX = 200;
+/** How many of each store's most used extensions reports compare with. */
+const KEEP = { chrome: 750, firefox: 250 };
+/** Spares, since a few are always too large or cannot be read. */
+const FIREFOX = KEEP.firefox + 20;
+/** The store has no list by users, and its pages leave out many big names. One "id name" per line. */
+const KNOWN = new URL('known.txt', import.meta.url);
 const DIR = fileURLToPath(new URL('../.cache/peers/', import.meta.url));
 const LIST = `${DIR}list.json`;
 const AGENT = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36', 'Accept-Language': 'en-US,en;q=0.9' };
@@ -41,21 +46,25 @@ async function list() {
     for (const m of (await res.text()).matchAll(/detail\/[^/"]+\/([a-p]{32})/g)) chrome.add(m[1]);
     await new Promise((r) => setTimeout(r, 300));
   }
+  const shown = chrome.size;
+  for (const line of readFileSync(KNOWN, 'utf8').split('\n').filter(Boolean)) chrome.add(line.slice(0, 32));
   const firefox = [];
   for (let page = 1; firefox.length < FIREFOX; page++) {
     const res = await fetch(`https://addons.mozilla.org/api/v5/addons/search/?app=firefox&type=extension&sort=users&page_size=50&page=${page}`);
     firefox.push(...(await res.json()).results.map((r) => r.guid));
   }
+  firefox.length = FIREFOX;
   const all = [...[...chrome].map((id) => ['chrome', id]), ...firefox.map((id) => ['firefox', id])];
   writeFileSync(LIST, JSON.stringify(all));
-  console.log(`${chrome.size} Chrome, ${firefox.length} Firefox`);
+  console.log(`${chrome.size} Chrome (${shown} from the store's pages), ${firefox.length} Firefox`);
 }
 
 function save() {
-  const scored = readdirSync(DIR)
+  const all = readdirSync(DIR)
     .filter((f) => f.startsWith('scores-'))
     .flatMap((f) => readFileSync(DIR + f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)))
     .filter((x) => x.axes);
+  const scored = Object.entries(KEEP).flatMap(([store, n]) => all.filter((x) => x.store === store).sort((a, b) => b.users - a.users).slice(0, n));
   // [points, how many extensions have them], lowest first.
   const counts = (axis) => {
     const by = new Map();

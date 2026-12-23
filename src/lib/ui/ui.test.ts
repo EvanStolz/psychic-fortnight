@@ -183,7 +183,7 @@ describe('format', () => {
   });
 
   it('says where points stand, and never that more than none have fewer', () => {
-    expect(standing('code', 0)).toMatch(/^Same as \d+% of \d+ popular extensions$/);
+    expect(standing('code', 0)).toMatch(/^Same as \d+% of [\d,]+ popular extensions$/);
     expect(standing('code', 60)).toMatch(/^More points than \d+% of /);
   });
 

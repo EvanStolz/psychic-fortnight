@@ -12,7 +12,7 @@ import peers from '@/lib/engine/peers.json';
 import proof from '@/lib/engine/proof.json';
 import { HARD_FAILS, tierFor } from '@/lib/engine/rules';
 import type { Report, Tier } from '@/lib/engine/types';
-import { AXIS_NAME, compact, day, firstTwo, TIER_NAME, TIER_STEPS, tierText } from '@/lib/ui/format';
+import { AXIS_NAME, compact, day, firstTwo, thousands, TIER_NAME, TIER_STEPS, tierText } from '@/lib/ui/format';
 
 export const metadata: Metadata = { title: 'Proof' };
 
@@ -67,7 +67,7 @@ export default function ProofPage() {
   const fails = FAILS.map(([rule, label]): [number, string] => [(proof.hardFails as Record<string, number>)[rule] ?? 0, label]).sort((a, b) => b[0] - a[0]);
   const inTier = (axis: 'code' | 'reputation', tier: Tier): number => peers[axis].reduce((sum, [points = 0, n = 0]) => sum + (tierFor(points) === tier ? n : 0), 0);
   const figures = [
-    ['Checked', String(proof.count)],
+    ['Checked', thousands(proof.count)],
     ['Every check ran', percent(proof.complete)],
     ['Hard fail', `${proof.hardFailed} (${percent(proof.hardFailed)})`],
     ['Typical time', `${(proof.medianMs / 1000).toFixed(2)} s`],
@@ -77,7 +77,7 @@ export default function ProofPage() {
     <>
       <h1 className="title-only">Proof</h1>
       <div className="meta">
-        {proof.count} popular extensions, scored {day(proof.date)} · rules v{proof.rulesVersion}
+        {thousands(proof.count)} popular extensions, scored {day(proof.date)} · rules v{proof.rulesVersion}
       </div>
 
       <h2>
@@ -137,7 +137,7 @@ export default function ProofPage() {
       </div>
 
       <h2>
-        Most used <span className="grey">Chrome</span>
+        Most used <span className="grey">Chrome, of those checked</span>
       </h2>
       <table className="tb">
         <thead>

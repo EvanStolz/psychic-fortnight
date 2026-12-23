@@ -6,7 +6,7 @@ Add the extensions you use to a library kept in your browser, and save it as CSV
 
 ## How it scores
 
-Reach (permissions and sites) is rated against 610 popular extensions: Narrow, Typical or Wide. It has no color, since
+Reach (permissions and sites) is rated against 1,000 popular extensions: Narrow, Typical or Wide. It has no color, since
 wide reach is normal for useful extensions. Warning signs have points and a tier: Code (what the scripts do, read as
 syntax trees, plus bundled libraries with known flaws from retire.js), Reputation (the Malicious Extension Sentry list
 and the publisher's contact details) and Change (what is new since the version in your library, such as added
@@ -50,6 +50,7 @@ Before a commit, `npm run typecheck`, `npm run lint` and `npm test` must pass. `
 extensions from all three stores to check the integration end to end.
 
 `node scripts/peers.mjs` refreshes the popular extensions that reports compare with. Run it again after changing points: it
-also writes the totals on the Proof page, and a test fails while they are out of date.
+also writes the totals on the Proof page, and a test fails while they are out of date. The Chrome store has no list by
+users and its own pages leave out many big names, so `scripts/known.txt` adds those.
 
 Research and design rationale: `docs/research/reports/Browser extension vetting approaches.md`.

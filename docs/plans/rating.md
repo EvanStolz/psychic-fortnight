@@ -18,6 +18,17 @@ Firefox add-ons that could be scored. Some appear in both stores. Two were too l
 Capability is the axis that does not work: 381 of 610 (62%) are High or Critical, because 63% can reach every site. Code
 and Reputation already separate extensions well.
 
+### 1,000 extensions, 2026-12-23
+
+750 Chrome extensions with at least 100,000 users and the 250 most used on Firefox. The first sample came from the
+store's own pages, which leave out names like Microsoft Single Sign On, Webex, LastPass and Bitwarden. The store has no
+list by users, so `scripts/known.txt` adds 374 found by looking up product names in its public index. It is a list of
+popular extensions, not the exact top 750.
+
+- Of 602 in both samples, 601 kept their points. Norton Password Manager had a new version.
+- Typical reach is now 16 to 75 points, from 16 to 78.
+- Hard fails: 20 of 1,000. MEGA had one by mistake, for a setting only Firefox reads.
+
 ## The rating: reach apart from warning signs
 
 - **Reach** replaces Capability. It says how much an extension could do, which is not a fault, so it has no color. It

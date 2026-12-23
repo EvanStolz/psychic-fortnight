@@ -1,6 +1,7 @@
 // The facts about one version that a later version is compared with. Small, since the library saves one per extension.
 
 import { sha256 } from './hash';
+import { publisherName } from './listing';
 import type { Axis, AxisName, HardFail, Listing } from './types';
 
 type Scored = Exclude<AxisName, 'change'>;
@@ -120,7 +121,7 @@ export function readSnapshot(raw: unknown): Snapshot | null {
     const fields = [listing.publisher, listing.email, listing.website, listing.privacyPolicy];
     if (!fields.every((f) => f === null || isText(f))) return null;
     const [publisher = null, email = null, website = null, privacyPolicy = null] = fields as (string | null)[];
-    kept = { publisher, email, website, privacyPolicy };
+    kept = { publisher: publisherName(publisher), email, website, privacyPolicy };
   }
   return {
     v: 1, rulesVersion, name, version, ...(lists as Record<(typeof LISTS)[number], string[]>),

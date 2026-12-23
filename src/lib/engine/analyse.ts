@@ -64,7 +64,7 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
   try {
     unpacked = unpack(archive);
     const parsed = parseManifest(unpacked.files);
-    manifest = analyseManifest(parsed, unpacked.files);
+    manifest = analyseManifest(parsed, unpacked.files, container.kind === 'crx3' || input.store === 'chrome' || input.store === 'edge');
     manifestText = readableManifest(text(unpacked.files.get('manifest.json') ?? new Uint8Array()), parsed);
   } catch (e) {
     // A package that fails its signature still gets a report, when its contents are unreadable.
