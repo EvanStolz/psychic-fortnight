@@ -42,6 +42,8 @@ export interface ManifestResult {
   webScripts: string[] | null;
   /** What the manifest asks for, with hosts as names and `*` for every site. */
   asks: { permissions: string[]; optional: string[]; hosts: string[]; optionalHosts: string[] };
+  /** The host patterns it is given at install, as written. */
+  patterns: string[];
 }
 
 /** The stores allow 132 characters, and Firefox a few more. */
@@ -183,6 +185,7 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
       hosts: hostNames(hosts),
       optionalHosts: hostNames(optionalHosts),
     },
+    patterns: hosts,
   };
 }
 

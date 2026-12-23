@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { crx, zip } from './__fixtures__/build';
 import { analyse } from './analyse';
+import { MAX_SCRIPT_BYTES } from './code';
 import { parseRetire } from './libs';
 import { parseMalExt } from './lists';
 import type { Listing } from './types';
@@ -43,6 +44,16 @@ describe('analyse', () => {
     const r = await analyse({ bytes: other.bytes, store: 'chrome', id: 'a'.repeat(32), libraries, badList: null, listing: { status: 'none' } });
     expect(r.hardFails[0]?.rule).toBe('signature');
     expect(r.signature?.detail).toContain(`not ${'a'.repeat(32)}`);
+  });
+
+  it('lists facts without scoring them', async () => {
+    const host = { manifest_version: 3, name: 'T', version: '1', host_permissions: ['https://github.com/*'] };
+    const run = (js: string) => analyse({ bytes: zip({ 'manifest.json': JSON.stringify(host), 'a.js': js }), store: null, id: null, libraries, badList: null, listing: { status: 'none' } });
+    const r = await run('fetch("https://api.mixpanel.com/track"); fetch("https://a.example/config.json")');
+    expect(r.facts).toEqual({ work: ['GitHub'], ai: [], usage: ['Mixpanel'], errors: [], settings: ['a.example/config.json'], tooLarge: 0 });
+    expect(r.axes.code.points).toBe(0);
+    expect(r.axes.reach.points).toBe((await run('1')).axes.reach.points);
+    expect((await run(' '.repeat(MAX_SCRIPT_BYTES + 1))).facts?.tooLarge).toBe(1);
   });
 
   it('names checks that could not run', async () => {

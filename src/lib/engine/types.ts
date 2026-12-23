@@ -1,6 +1,7 @@
 // Shared result schema. The server returns it as JSON and the UI renders it, so it holds plain data only.
 
 import type { Excerpt } from './excerpt';
+import type { Services } from './services';
 import type { Snapshot } from './snapshot';
 
 export const RULES_VERSION = 4;
@@ -89,6 +90,15 @@ export interface PackageInfo {
   icon: string | null;
 }
 
+/** Worth knowing, but never points. */
+export interface Facts extends Services {
+  /** Well-known work and AI sites it can read. `*` stands for every site. */
+  work: string[];
+  ai: string[];
+  /** Scripts too large to look through, so a service could be missing. */
+  tooLarge: number;
+}
+
 export interface Report {
   rulesVersion: number;
   store: Store | null;
@@ -102,6 +112,8 @@ export interface Report {
   /** The manifest as text, or null when it is missing or very long. */
   manifest: string | null;
   listing: Listing | null;
+  /** Null when the package could not be read. */
+  facts: Facts | null;
   /** What a later version is compared with. Null when the package could not be read. */
   snapshot: Snapshot | null;
   analysedAt: string;

@@ -6,10 +6,12 @@ type Fact = [name: string, value: ReactNode, mono?: boolean];
 
 /** Plain facts about the package and its listing. Nothing here is a judgement. */
 export function Details({ report }: { report: Report }) {
-  const { package: pkg, listing, snapshot, signature } = report;
+  const { package: pkg, listing, snapshot, signature, facts } = report;
   const listingGap = report.axes.reputation.gaps.find((g) => /store/i.test(g)) ?? 'Not listed in a store';
   const more = (key: 'permissions' | 'optional' | 'hosts' | 'optionalHosts' | 'domains' | 'libraries') => (snapshot?.cut[key] ? ', and more' : '');
   const list = (items: string[], rest = '') => (items.length > 0 ? `${items.map((h) => (h === '*' ? 'All sites' : h)).join(', ')}${rest}` : 'None');
+
+  const sites = (names: string[]) => (names[0] === '*' ? 'All' : list(names));
 
   return (
     <>
@@ -62,10 +64,27 @@ export function Details({ report }: { report: Report }) {
             title="Manifest asks for"
             facts={[
               ['Sites', list(snapshot.hosts, more('hosts'))],
+              ...(facts
+                ? ([
+                    ['Work sites', sites(facts.work)],
+                    ['AI sites', sites(facts.ai)],
+                  ] satisfies Fact[])
+                : []),
               ['Permissions', list(snapshot.permissions, more('permissions')), snapshot.permissions.length > 0],
               ['Optional', list([...snapshot.optionalHosts, ...snapshot.optional], more('optional') || more('optionalHosts'))],
             ]}
           />
+          {facts ? (
+            <Facts
+              title="Services named in the code"
+              facts={[
+                ...(facts.tooLarge ? ([['Not analysed', `${facts.tooLarge === 1 ? '1 script' : `${facts.tooLarge} scripts`}, too large to read`]] satisfies Fact[]) : []),
+                ['Usage tracking', list(facts.usage)],
+                ['Error reports', list(facts.errors)],
+                ['Online settings', list(facts.settings)],
+              ]}
+            />
+          ) : null}
           <section className="d">
             <h2>Domains named in the code</h2>
             {snapshot.domains.length > 0 ? (

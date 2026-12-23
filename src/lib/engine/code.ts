@@ -11,6 +11,8 @@ import { needsParsing } from './prefilter';
 import { CODE_RULES, HARD_FAILS, MANY_SITES, SECRETS } from './rules';
 import type { CleanBodies, Reader } from './script';
 import { readScript } from './script';
+import type { Services } from './services';
+import { ServiceNames } from './services';
 import type { HardFail } from './types';
 import { text } from './unzip';
 
@@ -27,6 +29,9 @@ export interface CodeResult {
   unreadable: string[];
   /** Domains the scripts name. */
   domains: Set<string>;
+  services: Services;
+  /** Scripts too large to look through at all. */
+  tooLarge: number;
   /** The lines behind each finding and hard fail. */
   seen: Evidence;
 }
@@ -48,6 +53,8 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
   const loads: RemoteCode[] = [];
   const removals: Removal[] = [];
   const domains = new Set<string>();
+  const services = new ServiceNames();
+  let tooLarge = 0;
   const seen = new Evidence();
   const bodies: CleanBodies = new Map();
 
@@ -57,10 +64,11 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
     scripts++;
     if (bytes.length > MAX_SCRIPT_BYTES) {
       unreadable.push(`${path} (too large)`);
+      tooLarge++;
       continue;
     }
     const source = text(bytes);
-    addDomains(source, domains);
+    addDomains(source, domains, services);
     if (!needsParsing(source)) continue;
     const script = readScript(source, () => scriptReader(path, source), bodies);
     if (script) script.score({ code, hardFails, imports, loads, removals, seen });
@@ -91,7 +99,7 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
   }
   scoreRemovals(removals, code, hardFails);
 
-  return { code, hardFails: dedupe(hardFails), scripts, unreadable, domains, seen };
+  return { code, hardFails: dedupe(hardFails), scripts, unreadable, domains, services: services.all(), tooLarge, seen };
 }
 
 /** One place that removes a page security header. */

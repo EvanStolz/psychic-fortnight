@@ -49,7 +49,6 @@ Evan agreed to these, in this order, on 2026-12-23.
 
 | # | Item | Done when |
 | --- | --- | --- |
-| 14 | New indicators, shown as facts with no points: work and AI sites it can read, trackers in its code, settings it downloads that could change what it does | Each is in the report, the share of popular extensions with it is known, and Evan has seen that share before any of them scores |
 | 15 | Check a whole list: paste many IDs, get one table | 30 IDs finish without passing the request limit, and the page says the server sees those IDs |
 
 ## Later, not for nights
@@ -93,6 +92,8 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
   Evan's call.
 - A service worker that downloads code with `importScripts` still hard fails on Manifest V3, though Chrome blocks that too.
   None of the 1,000 do it. Evan's 20-point rule covers pages only.
+- The domain list leaves out Sentry addresses, which hold a key before the host. Adding them would show as a new domain on
+  saved libraries, so it needs the same guard as a new rule.
 
 ## Log
 
@@ -109,3 +110,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-23 | New look | `claude/look-mock` | Plainer look after feedback from IT testers, code shown behind each finding, a Details tab, a Privacy page people can check |
 | 2026-12-23 | 1,000 extensions | `claude/thousand` | Compared with 1,000 popular extensions, with the big names the first sample missed. Publisher names and a false MEGA hard fail fixed |
 | 2026-12-23 | Kinds | `claude/kinds` | Reach compared within a kind, such as password managers. Remote scripts Chrome blocks score 20 instead of a hard fail |
+| 2026-12-23 | Facts | `claude/facts` | Details lists work and AI sites it can read, and tracking, error and settings services in its code. No points. Shares are in `docs/plans/rating.md` |

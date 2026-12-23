@@ -131,3 +131,26 @@ It counts as blocked only when all of these hold, and stays a hard fail otherwis
 Scoring everything again moved exactly three extensions: Pear Deck Power-Up (Code Medium), EmojiCopy (Medium) and Speed
 Dial (Critical, since it had 30 points already). Diigo, Feedbro and Teleparty keep the hard fail. Hard fails among the
 1,000 went from 20 to 17.
+
+## Facts with no points, 2026-12-23
+
+Shown on the Details tab. Evan decides whether any of them should ever score. Shares are of 991 popular extensions; nine
+downloads timed out.
+
+| Fact | Popular ones | Most common |
+| --- | ---: | --- |
+| Can read work sites | 68.6% | 63.8% read every site; 4.8% name one, such as Gmail (23) or Google Docs (18) |
+| Can read AI sites | 65.5% | 63.8% read every site; 1.7% name one, mostly through a pattern for all of Google |
+| Usage tracking | 16.5% | Google Analytics 101, Amplitude 20, Mixpanel 19, Segment 15, PostHog 13 |
+| Error reports | 13.7% | Sentry 102, Datadog 21, Bugsnag 9 |
+| Online settings | 9.7% | A file on its own server (67 extensions), GrowthBook 13, LaunchDarkly 7 |
+
+- **Only full addresses count.** Ad blockers name trackers in order to block them, so `hotjar.com` in a script means
+  nothing. `https://api.mixpanel.com/track` is where data goes. None of the ad blockers in the sample is named for a tracker
+  it blocks.
+- **Meta Pixel is left out.** The only two hits were SEO tools that look for it on pages.
+- **What it cannot see:** an address put together while the code runs, and scripts too large to read (9 extensions), which
+  the tab says.
+- **What it does not prove:** that the code uses the address. Libraries carry addresses their owner never turns on.
+- **Online settings** matter because they can change what an extension does without a new version. Most are ordinary, such as
+  Proton Pass's form rules. No points rest on it.
