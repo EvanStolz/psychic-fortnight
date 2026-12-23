@@ -17,8 +17,8 @@ extension's own name, or its description when the name does not say. Without a c
 ones to compare with, the report says nothing. The kind never changes points.
 
 Hard fails are flagged in red whatever the points say: known malware, updates from outside the store, running downloaded
-code, stripping page security headers on every site, obfuscated code that talks to the network, and a CRX signature that
-fails. Stripping headers on a few pages scores points instead, and so does a remote script that only the extension's own
+code, stripping page security headers on every site, obfuscated code that talks to the network, and a store signature that
+is missing or fails. Stripping headers on a few pages scores points instead, and so does a remote script that only the extension's own
 pages could run, since Chrome blocks it there. Store ratings, user counts and badges are shown but never
 score. A check that could not run is shown as not analysed; it never counts as a pass. The full rules are on the Method
 page and in `src/lib/engine/rules.ts`.

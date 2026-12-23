@@ -46,6 +46,11 @@ describe('analyse', () => {
     expect(r.signature?.detail).toContain(`not ${'a'.repeat(32)}`);
   });
 
+  it.each(['chrome', 'edge'] as const)('flags a plain zip sent in place of a signed %s package', async (store) => {
+    const r = await analyse({ bytes: zip({ 'manifest.json': manifest }), store, id: 'a'.repeat(32), libraries, badList: null, listing: { status: 'none' } });
+    expect(r).toMatchObject({ package: { name: 'T' }, signature: { status: 'failed' }, hardFails: [{ rule: 'signature' }] });
+  });
+
   it('lists facts without scoring them', async () => {
     const host = { manifest_version: 3, name: 'T', version: '1', host_permissions: ['https://github.com/*'] };
     const run = (js: string) => analyse({ bytes: zip({ 'manifest.json': JSON.stringify(host), 'a.js': js }), store: null, id: null, libraries, badList: null, listing: { status: 'none' } });

@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { PackageError } from './crx';
+import type { LIMITS } from './unzip';
 import { isSafePath, text, unpack } from './unzip';
 
 describe('unpack', () => {
@@ -35,6 +36,23 @@ describe('unpack', () => {
     const z = zipSync({ big: new Uint8Array(1_000_000) }, { level: 9 });
     expect(z.length).toBeLessThan(10_000);
     expect(() => unpack(z, { files: 10, bytes: 500_000, fileBytes: 1e9 })).toThrow(/limit/);
+  });
+
+  it.each([0, 9] as const)('holds the size limits when the archive gives a false size, at compression level %i', (level) => {
+    const z = zipSync({ a: new Uint8Array(1000), b: new Uint8Array(1000) }, { level });
+    const view = new DataView(z.buffer);
+    // Each directory entry gives the unpacked size 24 bytes in.
+    for (let i = 0; i < z.length - 28; i++) if (view.getUint32(i, true) === 0x02014b50) view.setUint32(i + 24, 1, true);
+    const read = (limits: typeof LIMITS) => {
+      try {
+        return unpack(z, limits).bytes;
+      } catch (e) {
+        expect(e).toBeInstanceOf(PackageError);
+        return 0;
+      }
+    };
+    expect(read({ files: 10, bytes: 1e9, fileBytes: 500 })).toBeLessThanOrEqual(500);
+    expect(read({ files: 10, bytes: 1500, fileBytes: 1e9 })).toBeLessThanOrEqual(1500);
   });
 
   it('reports a broken archive as a package error', () => {

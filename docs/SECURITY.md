@@ -17,9 +17,9 @@ Extension packages, store listings, the two public lists, pasted text and saved 
 | Risk | What stops it | Where |
 | --- | --- | --- |
 | An extension's code runs | Scripts are read as text and syntax trees. Nothing in a package is ever run. | `src/lib/engine/code.ts` |
-| A zip that unpacks to a huge size | At most 30,000 files, 128 MB for one file and 512 MB in total, going by the sizes the zip gives. | `src/lib/engine/unzip.ts` |
+| A zip that unpacks to a huge size | At most 30,000 files, 128 MB for one file and 512 MB in total. A file that gives a false size cannot unpack past these. | `src/lib/engine/unzip.ts` |
 | A path that leaves the package | The file is skipped and the report says so. Nothing is written to disk. | `src/lib/engine/unzip.ts` |
-| A changed Chrome or Edge package | In a CRX file, every signature is checked and the signed ID must be the one asked for. A failure is a red flag on the report. | `src/lib/engine/crx.ts` |
+| A changed Chrome or Edge package | Every signature is checked, and the signed ID must be the one asked for. A failure, or a download with no signature, is a red flag on the report. | `src/lib/engine/crx.ts` |
 | A slow or endless download | 128 MB and 25 seconds at most. | `src/lib/server/fetch.ts` |
 | Our server being sent to other addresses | Lookups only go to fixed store addresses, with an ID in a known format. A package download must start at the store's own hosts. | `src/lib/server/stores.ts` |
 | Text or links that attack the page | React escapes text. Only web addresses become links. Icons are shown as images, where an SVG cannot run scripts. | `src/components/` |
@@ -47,9 +47,8 @@ The [Privacy page](https://crxsniffer.com/privacy) says the same for visitors an
 
 - Reading code is not running it. Well-hidden behavior can be missed, so a low rating is not proof that an extension is safe.
 - Firefox packages come over HTTPS from Mozilla, and we rely on Mozilla's signing. We do not check that signature ourselves.
-- Edge sends packages over plain HTTP. The signature check catches a changed CRX file, but a plain zip sent in its place is
-  shown as unsigned, not as a red flag.
-- The unzip limits trust the sizes a zip gives, so one that lies can unpack to more.
+- Edge sends packages over plain HTTP. The signature check catches a changed one, but not an older signed version sent in
+  its place. The report names the version it read.
 - A download's host is checked at the start, but not again if the store redirects it.
 - The two public lists, retire.js and MalExt Sentry, are taken as they are. A mistake there becomes a mistake here.
 - Opening a file asks GitHub for those two lists, so GitHub sees the visitor's IP address, but not the file or its ID.
