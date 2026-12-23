@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Tally } from './findings';
-import { count, isoDate, parseAmoListing, parseChromeListing, parseEdgeListing, scoreListing } from './listing';
+import { count, isoDate, parseAmoListing, parseChromeListing, parseEdgeListing, publisherName, scoreListing } from './listing';
 
 const ID = 'eimadpbcbfnmbkopoojfekhnkhdbieeh';
 // Trimmed from the real Dark Reader page, keeping the markup each field is read from.
@@ -32,6 +32,13 @@ describe('Chrome listing', () => {
   it('reads a user count split into a short number and a word', () => {
     const split = CWS.replace('<div>7,000,000 users</div>', '<div class="x5MnV"><span class="MH16jb">7M</span><span class="OPaHCf">users</span></div>');
     expect(parseChromeListing(split, ID)?.users).toBe(7_000_000);
+  });
+
+  it('takes the name from "Offered by" when the developer block has none', () => {
+    const offered = CWS.replace('<div class="mdSapd">Dark Reader Ltd<br>London</div><a href="https://darkreader.org/" rel="ugc nofollow"><svg><path d="M1"/></svg> Website</a>', '')
+      .replace('<li><div class="QDHp8e">Developer', '<li><div class="QDHp8e">Offered by</div><div>SimpleSAMLphp</div></li>\n<li><div class="QDHp8e">Developer');
+    expect(parseChromeListing(offered, ID)?.publisher).toEqual({ name: 'SimpleSAMLphp', website: null, email: 'support@darkreader.org', trader: true });
+    expect(['Email', ' Website ', '', null].map(publisherName)).toEqual([null, null, null, null]);
   });
 
   it('returns null for a page about something else', () => {

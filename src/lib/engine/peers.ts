@@ -1,4 +1,4 @@
-// Compares points with several hundred popular extensions. `scripts/peers.mjs` writes the data; it holds no names.
+// Compares points with 1,000 popular extensions. `scripts/peers.mjs` writes the data; it holds no names.
 
 import type { ScoredAxis } from './axes';
 import data from './peers.json';

@@ -1,21 +1,21 @@
 {
  "rulesVersion": 3,
- "date": "2026-12-21",
- "count": 610,
- "complete": 601,
- "hardFailed": 8,
+ "date": "2026-12-23",
+ "count": 1000,
+ "complete": 978,
+ "hardFailed": 20,
  "hardFails": {
-  "malware": 3,
-  "strips-headers": 3,
-  "remote-code": 1,
-  "off-store-updates": 1
+  "strips-headers": 8,
+  "malware": 5,
+  "remote-code": 6,
+  "obfuscated-network": 1
  },
- "medianMs": 145,
+ "medianMs": 70,
  "mostUsed": [
   {
    "id": "efaidnbmnnnibpcajpcglclefindmkaj",
    "name": "Adobe Acrobat",
-   "users": 348000000,
+   "users": 343000000,
    "reach": 127,
    "code": 15,
    "reputation": 0,
@@ -24,7 +24,7 @@
   {
    "id": "gighmmpiobklfepjocnamgkkbiglidom",
    "name": "AdBlock",
-   "users": 64000000,
+   "users": 63000000,
    "reach": 78,
    "code": 25,
    "reputation": 0,
@@ -33,7 +33,7 @@
   {
    "id": "inomeogfingihgjfjlpeplalcfajhgai",
    "name": "Chrome Remote Desktop",
-   "users": 41000000,
+   "users": 40000000,
    "reach": 25,
    "code": 0,
    "reputation": 0,
@@ -42,7 +42,7 @@
   {
    "id": "cfhdojbkjhnklbpkdaibdccddilifddb",
    "name": "Adblock Plus",
-   "users": 40000000,
+   "users": 39000000,
    "reach": 83,
    "code": 15,
    "reputation": 0,
@@ -51,7 +51,7 @@
   {
    "id": "kbfnbcaeplbcioakkpcpgfkobkghlhen",
    "name": "Grammarly",
-   "users": 39000000,
+   "users": 38000000,
    "reach": 90,
    "code": 15,
    "reputation": 0,
@@ -60,19 +60,37 @@
   {
    "id": "aapbdbdomjkkjkaonfhkkikfgjllcleb",
    "name": "Google Translate",
-   "users": 38000000,
+   "users": 37000000,
    "reach": 40,
    "code": 15,
    "reputation": 0,
    "hardFail": false
   },
   {
+   "id": "ppnbnpeolgkicgegkbkbjmhlideopiji",
+   "name": "Microsoft Single Sign On",
+   "users": 35000000,
+   "reach": 50,
+   "code": 0,
+   "reputation": 10,
+   "hardFail": false
+  },
+  {
    "id": "ddkjiahejlhfcafbddmgiahcphecmpfh",
    "name": "uBlock Origin Lite",
-   "users": 23000000,
+   "users": 22000000,
    "reach": 60,
    "code": 0,
    "reputation": 10,
+   "hardFail": false
+  },
+  {
+   "id": "jlhmfgmfgeifomenelglieieghnjghma",
+   "name": "Cisco Webex Extension",
+   "users": 21000000,
+   "reach": 25,
+   "code": 0,
+   "reputation": 5,
    "hardFail": false
   },
   {
@@ -103,48 +121,30 @@
    "hardFail": false
   },
   {
-   "id": "dhdgffkkebhmkfjojejmpbldmpobfkfo",
-   "name": "Tampermonkey",
-   "users": 12000000,
-   "reach": 108,
+   "id": "ecnphlgnajanjnkcmbpancdjoidceilk",
+   "name": "Kami for Google Chrome™",
+   "users": 15000000,
+   "reach": 65,
    "code": 15,
    "reputation": 5,
-   "hardFail": true
+   "hardFail": false
   },
   {
-   "id": "cmedhionkhpnakcndndgjdbohmhepckk",
-   "name": "Adblock for Youtube™",
-   "users": 11000000,
-   "reach": 65,
-   "code": 0,
-   "reputation": 5,
-   "hardFail": true
-  },
-  {
-   "id": "nenlahapcbofgnanklpelkaejcehkggg",
-   "name": "Capital One Shopping",
-   "users": 11000000,
-   "reach": 85,
-   "code": 25,
+   "id": "ljglajjnnkapghbckkcmodicjhacbfhk",
+   "name": "Microsoft Power Automate",
+   "users": 14000000,
+   "reach": 110,
+   "code": 15,
    "reputation": 5,
    "hardFail": false
   },
   {
-   "id": "fdpohaocaechififmbbbbbknoalclacl",
-   "name": "GoFullPage",
-   "users": 11000000,
-   "reach": 34,
+   "id": "mfhehppjhmmnlfbbopchdfldgimhfhfk",
+   "name": "Google Classroom",
+   "users": 13000000,
+   "reach": 5,
    "code": 0,
-   "reputation": 0,
-   "hardFail": false
-  },
-  {
-   "id": "llbcnfanfmjhpedaedhbcnpgeepdnnok",
-   "name": "Online Security",
-   "users": 11000000,
-   "reach": 145,
-   "code": 30,
-   "reputation": 0,
+   "reputation": 5,
    "hardFail": false
   }
  ]

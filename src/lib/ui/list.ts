@@ -1,6 +1,7 @@
 // The reviewer's library of checked extensions. It lives only in this browser (and only if they allow it) and in
 // files they save; the server never sees it.
 
+import { publisherName } from '@/lib/engine/listing';
 import type { Snapshot } from '@/lib/engine/snapshot';
 import { readSnapshot } from '@/lib/engine/snapshot';
 import type { Store } from '@/lib/engine/types';
@@ -87,7 +88,7 @@ function readEntry(raw: unknown): Entry | null {
     summary: summary.slice(0, 300),
     date,
     rulesVersion,
-    publisher: publisher === null ? null : publisher.slice(0, 200),
+    publisher: publisherName(publisher)?.slice(0, 200) ?? null,
     // A bad baseline costs only the comparison, not the whole library.
     baseline: readSnapshot(baseline),
   };

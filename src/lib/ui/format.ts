@@ -72,7 +72,7 @@ export function metaLine(report: Report): string {
 /** Where the points stand among popular extensions. */
 export function standing(axis: ScoredAxis, points: number): string {
   const below = shareBelow(axis, points);
-  return `${below > 0 ? `More points than ${below}%` : `Same as ${shareEqual(axis, points)}%`} of ${PEERS.count} popular extensions`;
+  return `${below > 0 ? `More points than ${below}%` : `Same as ${shareEqual(axis, points)}%`} of ${thousands(PEERS.count)} popular extensions`;
 }
 
 /** The report in one line, such as "Wide reach, Code High". A check that did not finish is always named. */

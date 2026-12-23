@@ -70,5 +70,8 @@ describe('snapshot', () => {
     const bad: Record<string, unknown>[] = [{ v: 2 }, { domains: 'x' }, { domains: [1] }, { findings: [['a']] }, { points: null }, { scriptBytes: -1 }, { listing: { publisher: 1 } }, { cut: { hosts: 5 } }, { hosts: Array(MAX_LIST + 1).fill('a') }];
     for (const over of bad) expect(readSnapshot({ ...raw(), ...over })).toBeNull();
     expect(readSnapshot(null)).toBeNull();
+    const listing = { email: null, website: null, privacyPolicy: null };
+    expect(readSnapshot({ ...raw(), listing: { ...listing, publisher: 'Email' } })?.listing?.publisher).toBeNull();
+    expect(readSnapshot({ ...raw(), listing: { ...listing, publisher: 'Co' } })?.listing?.publisher).toBe('Co');
   });
 });

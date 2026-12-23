@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { Json } from './manifest';
 import { analyseManifest, hostReach, parseLooseJson, parseManifest, remoteScriptSources } from './manifest';
 
-function run(manifest: Record<string, Json>, extra: Record<string, string> = {}) {
+function run(manifest: Record<string, Json>, extra: Record<string, string> = {}, chromium = false) {
   const files = new Map<string, Uint8Array>([['manifest.json', strToU8(JSON.stringify(manifest))]]);
   for (const [k, v] of Object.entries(extra)) files.set(k, strToU8(v));
-  return analyseManifest(parseManifest(files), files);
+  return analyseManifest(parseManifest(files), files, chromium);
 }
 
 const base = { manifest_version: 3, name: 'T', version: '1.0' };
@@ -72,7 +72,11 @@ describe('hard fails and code findings', () => {
   it('fails updates from outside the store', () => {
     expect(run({ ...base, update_url: 'https://evil.example/updates.xml' }).hardFails[0]?.detail).toBe('Updates come from evil.example.');
     expect(run({ ...base, update_url: 'https://clients2.google.com/service/update2/crx' }).hardFails).toEqual([]);
-    expect(run({ ...base, browser_specific_settings: { gecko: { id: 'x@y', update_url: 'https://x.example/u.json' } } }).hardFails).toHaveLength(1);
+    const gecko = { ...base, browser_specific_settings: { gecko: { id: 'x@y', update_url: 'https://x.example/u.json' } } };
+    expect(run(gecko).hardFails).toHaveLength(1);
+    // Chrome and Edge ignore the Firefox settings, which MEGA leaves in its Chrome package.
+    expect(run(gecko, {}, true).hardFails).toEqual([]);
+    expect(run({ ...gecko, update_url: 'https://evil.example/updates.xml' }, {}, true).hardFails).toHaveLength(1);
   });
 
   it('scores a CSP that allows remote scripts', () => {

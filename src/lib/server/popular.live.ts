@@ -46,6 +46,8 @@ describe('popular extensions', () => {
     expect(report.package).not.toBeNull();
     for (const axis of ['reach', 'code', 'reputation'] as const) expect(report.axes[axis]).toMatchObject({ status: 'scored', gaps: [] });
     expect(report.listing).toMatchObject({ users: NO_COUNT.has(name) ? null : expect.any(Number), rating: expect.any(Number), updated: expect.any(String) });
-    expect(report.listing?.publisher.name).toBeTruthy();
+    // The store shows only the website for some publishers. A page label is never a name.
+    expect(report.listing?.publisher.name ?? report.listing?.publisher.website).toBeTruthy();
+    expect(['Email', 'Website', 'Phone']).not.toContain(report.listing?.publisher.name);
   });
 });

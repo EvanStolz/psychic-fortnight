@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { PEERS, reachBounds } from '@/lib/engine/peers';
 import { CHANGE_RULES, CODE_RULES, HARD_FAILS, LIBRARY_POINTS, PERMISSION_POINTS, REACH_RULES, REPUTATION_RULES, TIERS } from '@/lib/engine/rules';
 import { RULES_VERSION } from '@/lib/engine/types';
-import { day } from '@/lib/ui/format';
+import { day, thousands } from '@/lib/ui/format';
 
 export const metadata: Metadata = { title: 'Method' };
 
@@ -80,7 +80,7 @@ export default function MethodPage() {
         ))}
       </div>
       <p className="note">
-        Percentages compare with {PEERS.count} popular Chrome and Firefox extensions, scored {day(PEERS.date)}. Narrow is the bottom fifth and Wide the top fifth.
+        Percentages compare with {thousands(PEERS.count)} popular extensions, scored {day(PEERS.date)}: 750 on Chrome with at least 100,000 users each, and the 250 most used on Firefox. Narrow is the bottom fifth and Wide the top fifth.
       </p>
 
       <h2>Hard fails</h2>
