@@ -62,6 +62,21 @@ describe('hard fails', () => {
     expect(r.hardFails.map((f) => f.rule)).toEqual(['remote-code']);
   });
 
+  it('scores a remote script instead when only the extension\'s own pages could run it', () => {
+    const load = 'const s = document.createElement("script"); s.src = "https://ssl.google-analytics.com/ga.js"; document.head.append(s);';
+    const run = (scripts: Record<string, string>, web: string[] | null) => analyseCode(new Map(Object.entries(scripts).map(([k, v]) => [k, strToU8(v)])), [], undefined, web);
+    const own = run({ 'js/ga.js': load, 'popup.html': '<script src="js/ga.js"></script>' }, ['content.js']);
+    expect(own.hardFails).toEqual([]);
+    expect(own.code.findings()).toEqual([{ rule: 'remote-own', points: 20, label: 'Blocked remote script', where: ['js/ga.js:1'] }]);
+    expect(own.seen.all()['remote-own']).toHaveLength(1);
+
+    const fails = (scripts: Record<string, string>, web: string[] | null) => run(scripts, web).hardFails.map((f) => f.rule);
+    // The manifest does not rule web pages out, puts this script in them, or another script could.
+    expect(fails({ 'js/ga.js': load }, null)).toEqual(['remote-code']);
+    expect(fails({ 'js/ga.js': load }, ['/js/ga.js'])).toEqual(['remote-code']);
+    expect(fails({ 'js/ga.js': load, 'content.js': 'add(chrome.runtime.getURL("js/ga.js"))' }, ['content.js'])).toEqual(['remote-code']);
+  });
+
   it('does not fail a local script tag', () => {
     expect(run({ 'a.js': 'const s = document.createElement("script"); s.src = chrome.runtime.getURL("x.js");' }).hardFails).toEqual([]);
   });

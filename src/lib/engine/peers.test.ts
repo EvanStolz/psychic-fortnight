@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PEERS, reachBounds, reachWord, shareBelow, shareEqual, spread } from './peers';
+import { KINDS, kindOf, MIN_KIND } from './kinds';
+import { amongKind, KIND_COUNTS, PEERS, reachBounds, reachWord, shareBelow, shareEqual, spread } from './peers';
 import data from './peers.json';
 import proof from './proof.json';
 import { RULES_VERSION } from './types';
@@ -31,6 +32,16 @@ describe('popular extensions', () => {
     expect([0, 19, 20, 79, 80, 99].map(reachWord)).toEqual(['Narrow', 'Narrow', 'Typical', 'Typical', 'Wide', 'Wide']);
     const [typical, wide] = reachBounds();
     expect([typical - 1, typical, wide - 1, wide].map((p) => reachWord(shareBelow('reach', p)))).toEqual(['Narrow', 'Typical', 'Typical', 'Wide']);
+  });
+
+  it('compares within a kind, and says nothing when there are too few', () => {
+    expect(KIND_COUNTS.length).toBeGreaterThan(5);
+    expect(Math.min(...KIND_COUNTS.map((k) => k.count))).toBeGreaterThanOrEqual(MIN_KIND);
+    const kind = kindOf('Password Manager', '')!;
+    const { count } = amongKind(kind, 0)!;
+    expect(amongKind(kind, 10_000)).toEqual({ below: count, same: 0, count });
+    expect(amongKind({ ...kind, id: 'none' }, 0)).toBeNull();
+    expect(Object.keys(data.kinds).every((id) => KINDS.some((k) => k.id === id))).toBe(true);
   });
 
   it('were scored with the current rules, so the Proof page is not out of date', () => {

@@ -115,6 +115,7 @@ footer { margin-top: 80px; padding: 18px 0 64px; border-top: 1px solid var(--lin
 .bars i { flex: 1; background: var(--bars); min-height: 2px; }
 .bars i.me { background: currentColor; }
 .cap { font-size: 14px; color: var(--soft); margin-top: 10px; }
+.cap + .cap { margin-top: 2px; }
 .changes th:first-child { width: 80px; }
 
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 40px; align-items: start; margin-top: 48px; }

@@ -9,6 +9,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { kindOf, MIN_KIND } from '../src/lib/engine/kinds.ts';
 import { RULES_VERSION } from '../src/lib/engine/types.ts';
 
 /** How many of the most used Chrome extensions the Proof page names. */
@@ -66,12 +67,19 @@ function save() {
     .filter((x) => x.axes);
   const scored = Object.entries(KEEP).flatMap(([store, n]) => all.filter((x) => x.store === store).sort((a, b) => b.users - a.users).slice(0, n));
   // [points, how many extensions have them], lowest first.
-  const counts = (axis) => {
+  const counts = (axis, from = scored) => {
     const by = new Map();
-    for (const x of scored) by.set(x.axes[axis].points, (by.get(x.axes[axis].points) ?? 0) + 1);
+    for (const x of from) by.set(x.axes[axis].points, (by.get(x.axes[axis].points) ?? 0) + 1);
     return [...by].sort((a, b) => a[0] - b[0]);
   };
-  const data = { date: new Date().toLocaleDateString('sv'), count: scored.length, reach: counts('reach'), code: counts('code'), reputation: counts('reputation') };
+  const kinds = {};
+  for (const x of scored) {
+    const id = kindOf(x.name, x.description)?.id;
+    // One that is in both stores counts once.
+    if (id && !kinds[id]?.some((y) => y.store !== x.store && title(y.name) === title(x.name))) (kinds[id] ??= []).push(x);
+  }
+  const byKind = Object.fromEntries(Object.entries(kinds).filter(([, of]) => of.length >= MIN_KIND).sort().map(([id, of]) => [id, counts('reach', of)]));
+  const data = { date: new Date().toLocaleDateString('sv'), count: scored.length, reach: counts('reach'), code: counts('code'), reputation: counts('reputation'), kinds: byKind };
   writeFileSync(new URL('../src/lib/engine/peers.json', import.meta.url), `${JSON.stringify(data)}\n`);
 
   const fails = {};
@@ -86,11 +94,15 @@ function save() {
     hardFailed: scored.filter((x) => x.hardFails.length > 0).length,
     hardFails: fails,
     medianMs: times[times.length >> 1],
-    // Store names carry a slogan after a dash, a bar or a colon.
-    mostUsed: top.map((x) => ({ id: x.id, name: x.name.split(/ [-–—|] |: /)[0].trim(), users: x.users, reach: x.axes.reach.points, code: x.axes.code.points, reputation: x.axes.reputation.points, hardFail: x.hardFails.length > 0 })),
+    mostUsed: top.map((x) => ({ id: x.id, name: title(x.name), users: x.users, reach: x.axes.reach.points, code: x.axes.code.points, reputation: x.axes.reputation.points, hardFail: x.hardFails.length > 0 })),
   };
   writeFileSync(new URL('../src/lib/engine/proof.json', import.meta.url), `${JSON.stringify(proof, null, 1)}\n`);
   console.log(`${scored.length} extensions saved`);
+}
+
+/** Store names carry a slogan after a dash, a bar or a colon. */
+function title(name) {
+  return name.split(/ [-–—|] |: /)[0].trim();
 }
 
 async function score(index, shares) {
@@ -122,7 +134,7 @@ async function score(index, shares) {
       return [n, { status: a.status, points: a.points, tier: a.tier, gaps: a.gaps, findings: a.findings.map((f) => [f.rule, f.points, f.label]) }];
     }));
     return {
-      store, id: release.id, name: report.package?.name ?? null, version: release.version, users: report.listing?.users ?? null, manifest: report.package?.manifestVersion ?? null,
+      store, id: release.id, name: report.package?.name ?? null, description: report.package?.description ?? '', version: release.version, users: report.listing?.users ?? null, manifest: report.package?.manifestVersion ?? null,
       megabytes: +(bytes.length / 1048576).toFixed(2), ms: Math.round(performance.now() - started), hardFails: report.hardFails.map((f) => [f.rule, f.detail]), axes,
     };
   }

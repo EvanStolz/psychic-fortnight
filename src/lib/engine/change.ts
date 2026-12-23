@@ -18,7 +18,7 @@ export interface Change {
 }
 
 /** Rules added after snapshots began, by the rules version that brought them. A new rule is not a new behaviour. */
-const RULE_SINCE: Record<string, number> = {};
+const RULE_SINCE: Record<string, number> = { 'remote-own': 4 };
 
 /** These come from the store listing, so they say nothing when an earlier listing was not saved. */
 const LISTING_RULES = new Set(['no-privacy-policy', 'not-trader', 'free-email', 'no-website']);

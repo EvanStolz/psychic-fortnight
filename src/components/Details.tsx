@@ -20,6 +20,7 @@ export function Details({ report }: { report: Report }) {
           ...(pkg
             ? ([
                 ['SHA-256', pkg.sha256, true],
+                ['Description', pkg.description || 'None'],
                 ['Version', pkg.version],
                 ['Manifest', `Version ${pkg.manifestVersion}`],
                 ['Size', megabytes(pkg.bytes)],

@@ -1,16 +1,16 @@
 {
- "rulesVersion": 3,
+ "rulesVersion": 4,
  "date": "2026-12-23",
  "count": 1000,
  "complete": 978,
- "hardFailed": 20,
+ "hardFailed": 17,
  "hardFails": {
   "strips-headers": 8,
   "malware": 5,
-  "remote-code": 6,
-  "obfuscated-network": 1
+  "obfuscated-network": 1,
+  "remote-code": 3
  },
- "medianMs": 70,
+ "medianMs": 76,
  "mostUsed": [
   {
    "id": "efaidnbmnnnibpcajpcglclefindmkaj",

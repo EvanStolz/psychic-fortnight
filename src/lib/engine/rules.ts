@@ -114,6 +114,7 @@ export const MANY_SITES = 5;
 
 export const CODE_RULES = {
   obfuscated: { points: 20, label: 'Obfuscated code' },
+  remoteOwn: { points: 20, label: 'Blocked remote script' },
   builtCode: { points: 15, label: 'Code built from data' },
   disablesExtensions: { points: 15, label: 'Turns off extensions' },
   stripsSome: { points: 15, label: 'Strips headers on a few pages' },

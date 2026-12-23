@@ -1,7 +1,7 @@
 // The rules, rendered from the same tables the engine scores with, so this page cannot drift from the code.
 
 import type { Metadata } from 'next';
-import { PEERS, reachBounds } from '@/lib/engine/peers';
+import { KIND_COUNTS, PEERS, reachBounds } from '@/lib/engine/peers';
 import { CHANGE_RULES, CODE_RULES, HARD_FAILS, LIBRARY_POINTS, PERMISSION_POINTS, REACH_RULES, REPUTATION_RULES, TIERS } from '@/lib/engine/rules';
 import { RULES_VERSION } from '@/lib/engine/types';
 import { day, thousands } from '@/lib/ui/format';
@@ -98,6 +98,9 @@ export default function MethodPage() {
           </div>
         ))}
       </div>
+      <p className="note">
+        A remote script counts as code it downloads, unless only the extension&apos;s own pages could run it. Chrome blocks outside scripts there, so it scores {CODE_RULES.remoteOwn.points} points instead.
+      </p>
 
       <h2>
         Reach <span className="grey">optional permissions count half</span>
@@ -118,6 +121,14 @@ export default function MethodPage() {
       <Rows rows={[['New', 'Any new finding above, by its own points'], ...byPoints(Object.values(CHANGE_RULES))]} />
       <p className="note">
         Anything removed never scores. Domains are the addresses written in the code; one put together while it runs cannot be seen.
+      </p>
+
+      <h2>
+        Kinds <span className="grey">popular extensions of each</span>
+      </h2>
+      <Rows rows={KIND_COUNTS.map(({ label, count }) => [String(count), label.charAt(0).toUpperCase() + label.slice(1)])} />
+      <p className="note">
+        Reach is also compared within a kind. The kind comes from words in the extension&apos;s own name, or its description when the name does not say. Without a clear match, or with too few to compare, the report leaves it out. It never changes points.
       </p>
 
       <h2>Sources</h2>

@@ -79,7 +79,7 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
 
   // Code: manifest findings, then the scripts, then bundled libraries.
   const codeGaps: string[] = [];
-  const code = analyseCode(unpacked.files, manifest.ruleFiles, manifest.code);
+  const code = analyseCode(unpacked.files, manifest.ruleFiles, manifest.code, manifest.webScripts);
   hardFails.push(...code.hardFails);
   if (code.unreadable.length > 0) codeGaps.push(`${plural(code.unreadable.length, 'script')} could not be read: ${code.unreadable.slice(0, 3).join(', ')}`);
   if (unpacked.unsafePaths.length > 0) codeGaps.push(`${plural(unpacked.unsafePaths.length, 'file')} with unsafe paths skipped`);
@@ -121,6 +121,7 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
     id,
     package: {
       name: manifest.info.name,
+      description: manifest.info.description,
       version: manifest.info.version,
       manifestVersion: manifest.info.manifestVersion,
       bytes: input.bytes.length,

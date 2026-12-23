@@ -3,7 +3,7 @@
 import type { Excerpt } from './excerpt';
 import type { Snapshot } from './snapshot';
 
-export const RULES_VERSION = 3;
+export const RULES_VERSION = 4;
 
 export type Store = 'chrome' | 'edge' | 'firefox';
 export type Tier = 'low' | 'medium' | 'high' | 'critical';
@@ -75,6 +75,8 @@ export interface Signature {
 
 export interface PackageInfo {
   name: string;
+  /** The publisher's one line about it, from the manifest. */
+  description: string;
   version: string;
   manifestVersion: number;
   bytes: number;
