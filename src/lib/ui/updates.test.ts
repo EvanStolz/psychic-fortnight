@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { askStore } from './ask';
 import type { Entry } from './list';
-import { askStore, checkUpdates, currentUpdates, resultFor } from './updates';
+import { checkUpdates, currentUpdates, resultFor } from './updates';
 
 const entry = (n: number): Entry => ({ store: 'chrome', id: String.fromCharCode(97 + n).repeat(32), name: `E${n}`, version: '1.0', icon: null, summary: '', date: '2026-12-01', rulesVersion: 3, publisher: null, baseline: null });
 const same = { status: 'same', listing: null, findings: [], hardFails: [], gaps: [] };

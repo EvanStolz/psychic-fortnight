@@ -7,6 +7,7 @@ const SENT = [
   ['Check a store link', "That extension's ID. Our host, Vercel, logs the web address of the request, which includes the ID."],
   ['Open a file', 'Its extension ID, to find the store listing. Never the file. Your browser also downloads two public lists from GitHub to check it against.'],
   ['Save to your library', 'Nothing'],
+  ['Check a list', 'The extension IDs in it, one at a time, kept out of the web address so they are not in those logs. Nothing else you paste.'],
   ['Check your library for updates', 'One ID and version at a time, kept out of the web address so they are not in those logs.'],
 ];
 

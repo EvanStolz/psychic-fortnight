@@ -29,8 +29,9 @@ Every change keeps these true. `npm run test:live` checks the first.
 
 ## 1. Results people can believe
 
-Done, except that a few of the very largest extensions still take more than 3 seconds to read: 4 of the 75 slowest and
-most varied ones, with Sider the worst at about 7. Reading less of their code would mean checking less of it.
+The results are done. The speed is not: earlier times were measured on Evan's computer, and the live server is 3 to 4 times
+slower. On 2026-12-23 the first check of a small extension took 1 second there, and of six large ones 7 to 18. A repeat
+within a few hours takes under 0.2. About two thirds of the work is reading JavaScript.
 
 ## 2. See what changed
 
@@ -49,7 +50,8 @@ Evan agreed to these, in this order, on 2026-12-23.
 
 | # | Item | Done when |
 | --- | --- | --- |
-| 15 | Check a whole list: paste many IDs, get one table | 30 IDs finish without passing the request limit, and the page says the server sees those IDs |
+| 16 | Faster first checks on the live site. Show Reach and Reputation while the code is still being read, never read the same version twice, and try a faster JavaScript reader | A large extension shows its first results within 3 seconds on crxsniffer.com, with the same findings as before |
+| 17 | Search by name in the search box | Typing "dark reader" lists it for the stores we can search, and the page says what our server sees |
 
 ## Later, not for nights
 
@@ -94,6 +96,10 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
   None of the 1,000 do it. Evan's 20-point rule covers pages only.
 - The domain list leaves out Sentry addresses, which hold a key before the host. Adding them would show as a new domain on
   saved libraries, so it needs the same guard as a new rule.
+- A list of 30 took 37 seconds on the live server, and up to 155 seconds of the free plan's 4 hours of processor time a month.
+  At worst that is about 28 full lists of 100. Item 16 should cut it.
+- Search by name: Firefox has a public search. Chrome's robots.txt asks programs not to use its search pages, but its sitemap
+  names every extension, about 418,000, so we could keep our own index of names. Edge has not been worked out.
 
 ## Log
 
@@ -111,3 +117,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-23 | 1,000 extensions | `claude/thousand` | Compared with 1,000 popular extensions, with the big names the first sample missed. Publisher names and a false MEGA hard fail fixed |
 | 2026-12-23 | Kinds | `claude/kinds` | Reach compared within a kind, such as password managers. Remote scripts Chrome blocks score 20 instead of a hard fail |
 | 2026-12-23 | Facts | `claude/facts` | Details lists work and AI sites it can read, and tracking, error and settings services in its code. No points. Shares are in `docs/plans/rating.md` |
+| 2026-12-23 | List check | `claude/list` | The library checks a pasted list of up to 100 and adds them. Reads IDs, links, exports and browser policies |

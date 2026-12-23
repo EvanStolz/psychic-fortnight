@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRef, useState } from 'react';
+import { askStore } from '@/lib/ui/ask';
 import { download } from '@/lib/ui/download';
 import { EXPORTS, exportText } from '@/lib/ui/exports';
 import type { Update } from '@/lib/ui/compare';
@@ -10,7 +11,7 @@ import { day, entryLine, findingTier, libraryCount, STORAGE_ERROR, TIER_NAME, ti
 import { shrinkIcon } from '@/lib/ui/icon';
 import type { Entry } from '@/lib/ui/list';
 import { keyOf, ListFileError, parseListFile, remove, upsert } from '@/lib/ui/list';
-import { askStore, checkUpdates, resultFor, useUpdates } from '@/lib/ui/updates';
+import { checkUpdates, resultFor, useUpdates } from '@/lib/ui/updates';
 import { useList } from '@/lib/ui/useList';
 import { dozedOff, LabArt } from './LabArt';
 import { TierBar } from './TierBar';
@@ -80,6 +81,9 @@ export function LibraryView() {
           <button type="button" className="try" disabled={list.length === 0 || updates.progress !== null} onClick={() => void checkUpdates(rows)}>
             {updates.progress ? 'Checking' : 'Check for updates'}
           </button>
+          <Link className="try" href="/library/list">
+            Check a list
+          </Link>
           <button type="button" className="try" onClick={() => fileRef.current?.click()}>
             Import
           </button>
@@ -122,7 +126,7 @@ export function LibraryView() {
           <div className="empty">
             <LabArt art={dozedOff} size={3.5} />
             <p>
-              Nothing here yet. <Link href="/">Check an extension</Link> to add it.
+              Nothing here yet. <Link href="/">Check an extension</Link>, or <Link href="/library/list">a whole list</Link>, to add it.
             </p>
           </div>
         ) : (
