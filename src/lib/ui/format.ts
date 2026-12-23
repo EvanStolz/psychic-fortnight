@@ -1,7 +1,8 @@
 // Turns a report into the short strings the pages show.
 
 import type { ScoredAxis } from '@/lib/engine/axes';
-import { PEERS, reachWord, shareBelow, shareEqual } from '@/lib/engine/peers';
+import { kindOf } from '@/lib/engine/kinds';
+import { amongKind, PEERS, reachWord, shareBelow, shareEqual } from '@/lib/engine/peers';
 import { tierFor } from '@/lib/engine/rules';
 import type { Axis, Report, Store, Tier } from '@/lib/engine/types';
 import type { Entry } from './list';
@@ -73,6 +74,18 @@ export function metaLine(report: Report): string {
 export function standing(axis: ScoredAxis, points: number): string {
   const below = shareBelow(axis, points);
   return `${below > 0 ? `More points than ${below}%` : `Same as ${shareEqual(axis, points)}%`} of ${thousands(PEERS.count)} popular extensions`;
+}
+
+/** Where its reach stands among popular extensions of its kind. Null when its kind is unknown or has too few. */
+export function kindStanding(report: Report): string | null {
+  const kind = report.package && kindOf(report.package.name, report.package.description);
+  const { points } = report.axes.reach;
+  const among = kind && amongKind(kind, points);
+  if (!among) return null;
+  const { below, same, count } = among;
+  if (below === count) return `More points than all ${count} ${kind.label}`;
+  if (below > 0) return `More points than ${below} of ${count} ${kind.label}`;
+  return same > 0 ? `Same as ${same} of ${count} ${kind.label}, and none have fewer` : `Fewer points than all ${count} ${kind.label}`;
 }
 
 /** The report in one line, such as "Wide reach, Code High". A check that did not finish is always named. */

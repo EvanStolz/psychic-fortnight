@@ -84,6 +84,16 @@ describe('hard fails and code findings', () => {
     expect(r.code.findings()[0]).toMatchObject({ label: 'Allows remote scripts', points: 15 });
   });
 
+  it('lists the scripts web pages get only when nothing else could put one there', () => {
+    const mv3 = { ...base, manifest_version: 3, content_scripts: [{ matches: ['https://a.com/*'], js: ['c.js'] }] };
+    expect(run(mv3, {}, true).webScripts).toEqual(['c.js']);
+    expect(run(mv3).webScripts).toBeNull();
+    const looser: Record<string, Json>[] = [{ manifest_version: 2 }, { permissions: ['scripting'] }, { optional_permissions: ['userScripts'] }, { sandbox: { pages: ['s.html'] } }];
+    for (const more of looser) {
+      expect(run({ ...mv3, ...more }, {}, true).webScripts).toBeNull();
+    }
+  });
+
   it('lists declarativeNetRequest rule files', () => {
     const r = run({ ...base, declarative_net_request: { rule_resources: [{ id: 'r', enabled: true, path: '/rules.json' }] } });
     expect(r.ruleFiles).toEqual(['rules.json']);
@@ -93,10 +103,11 @@ describe('hard fails and code findings', () => {
 describe('package details', () => {
   it('resolves a localized name and picks an icon', () => {
     const r = run(
-      { ...base, name: '__MSG_appName__', default_locale: 'en', icons: { '16': 'i16.png', '128': 'i128.png', '512': 'i512.png' } },
+      { ...base, name: '__MSG_appName__', description: '__MSG_missing__', default_locale: 'en', icons: { '16': 'i16.png', '128': 'i128.png', '512': 'i512.png' } },
       { '_locales/en/messages.json': '{"APPNAME":{"message":"Real Name"}}' },
     );
-    expect(r.info.name).toBe('Real Name');
+    expect(r.info).toMatchObject({ name: 'Real Name', description: '' });
+    expect(run({ ...base, description: ' Blocks ads ' }).info.description).toBe('Blocks ads');
     expect(r.info.icon).toEqual({ path: 'i128.png', size: 128 });
   });
 

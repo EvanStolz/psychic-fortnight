@@ -25,6 +25,7 @@ Every change keeps these true. `npm run test:live` checks the first.
 - The library checks for new versions on a button, not by itself.
 - A publisher rename or a new contact email domain scores 25 until the comparison data says otherwise.
 - A new domain in the code scores 5.
+- A remote script that only the extension's own pages could run scores 20 and says why, instead of a hard fail.
 
 ## 1. Results people can believe
 
@@ -48,7 +49,6 @@ Evan agreed to these, in this order, on 2026-12-23.
 
 | # | Item | Done when |
 | --- | --- | --- |
-| 13 | Compare within a kind, such as password managers with password managers | A report says how its reach compares with others of its kind, and says nothing where there are too few to compare |
 | 14 | New indicators, shown as facts with no points: work and AI sites it can read, trackers in its code, settings it downloads that could change what it does | Each is in the report, the share of popular extensions with it is known, and Evan has seen that share before any of them scores |
 | 15 | Check a whole list: paste many IDs, get one table | 30 IDs finish without passing the request limit, and the page says the server sees those IDs |
 
@@ -91,9 +91,8 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
   button for all of them would help anyone moving from 1.0.
 - The code rules miss indirect eval, `(0,eval)(code)`, which Sider and MetaMask use. Catching it changes scores, so it is
   Evan's call.
-- Three Manifest V3 extensions (Pear Deck Power-Up, Speed Dial, EmojiCopy) hard fail for code that loads a script from
-  Google. Chrome blocks that on an extension's own pages, so it may never run. Whether that stays a hard fail is Evan's
-  call.
+- A service worker that downloads code with `importScripts` still hard fails on Manifest V3, though Chrome blocks that too.
+  None of the 1,000 do it. Evan's 20-point rule covers pages only.
 
 ## Log
 
@@ -109,3 +108,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-22 | Speed and first visit | `claude/speed-and-first-visit` | Large extensions read about a third faster with the same results, checks explain themselves, an endless loop on some Edge extensions fixed |
 | 2026-12-23 | New look | `claude/look-mock` | Plainer look after feedback from IT testers, code shown behind each finding, a Details tab, a Privacy page people can check |
 | 2026-12-23 | 1,000 extensions | `claude/thousand` | Compared with 1,000 popular extensions, with the big names the first sample missed. Publisher names and a false MEGA hard fail fixed |
+| 2026-12-23 | Kinds | `claude/kinds` | Reach compared within a kind, such as password managers. Remote scripts Chrome blocks score 20 instead of a hard fail |

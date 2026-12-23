@@ -1,6 +1,8 @@
 // Compares points with 1,000 popular extensions. `scripts/peers.mjs` writes the data; it holds no names.
 
 import type { ScoredAxis } from './axes';
+import type { Kind } from './kinds';
+import { KINDS } from './kinds';
 import data from './peers.json';
 
 /** How many popular extensions there are to compare with, and when they were scored. */
@@ -25,6 +27,23 @@ export function shareEqual(axis: ScoredAxis, points: number): number {
 
 export function reachWord(share: number): ReachWord {
   return share < REACH_SHARES[0] ? 'Narrow' : share < REACH_SHARES[1] ? 'Typical' : 'Wide';
+}
+
+/** Reach points of the popular extensions of each kind, for kinds with enough of them. */
+const BY_KIND: Record<string, number[][] | undefined> = data.kinds;
+
+/** The kinds there are enough of to compare with, largest first. */
+export const KIND_COUNTS: { label: string; count: number }[] = KINDS.flatMap(({ id, label }) => (BY_KIND[id] ? [{ label, count: total(BY_KIND[id]) }] : [])).sort((a, b) => b.count - a.count);
+
+/** How many popular extensions of this kind have fewer reach points, and how many the same. Null when there are too few. */
+export function amongKind(kind: Kind, points: number): { below: number; same: number; count: number } | null {
+  const rows = BY_KIND[kind.id];
+  if (!rows) return null;
+  return { below: total(rows.filter(([p = 0]) => p < points)), same: total(rows.filter(([p]) => p === points)), count: total(rows) };
+}
+
+function total(rows: number[][]): number {
+  return rows.reduce((sum, [, n = 0]) => sum + n, 0);
 }
 
 /** Points in each bar of the comparison chart, and how many bars. The last bar holds everything above. */

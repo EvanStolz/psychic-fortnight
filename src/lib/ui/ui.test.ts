@@ -6,7 +6,7 @@ import type { Axis, Report } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
 import { canUpdate, changeRow, checkEntry, entryOf, updateLine } from './compare';
 import { toCsv, toMarkdown, toTxt } from './exports';
-import { compact, day, entryLine, findingTier, libraryCount, listLine, megabytes, metaLine, standing, summaryLine, updateCount } from './format';
+import { compact, day, entryLine, findingTier, kindStanding, libraryCount, listLine, megabytes, metaLine, standing, summaryLine, updateCount } from './format';
 import type { Entry } from './list';
 import { keyOf, ListFileError, parseListFile, serialise, upsert } from './list';
 import { explain } from './explain';
@@ -160,7 +160,7 @@ describe('format', () => {
   const axis = (over: Partial<Axis>): Axis => ({ name: 'code', status: 'scored', points: 0, tier: 'low', share: 0, findings: [], gaps: [], ...over });
   const report = {
     store: 'chrome', hardFails: [], analysedAt: '2026-11-09T12:00:00Z',
-    package: { name: 'Dark Reader', version: '4.9.135', manifestVersion: 3, bytes: 858_730, files: 90, scripts: 9, icon: null },
+    package: { name: 'Dark Reader', description: 'Dark mode for every website.', version: '4.9.135', manifestVersion: 3, bytes: 858_730, files: 90, scripts: 9, icon: null },
     listing: { publisher: { name: 'x', website: 'w', email: 'a@b.org', trader: true }, hasPrivacyPolicy: true },
   } as unknown as Report;
 
@@ -180,6 +180,15 @@ describe('format', () => {
     expect(line({ status: 'partial' }, {}, { share: 4 })).toBe('Narrow reach, Code partly analysed');
     expect(line({}, { status: 'not-analysed', tier: null, share: null })).toBe('Wide reach, Reputation not analysed');
     expect(line({}, {}, { status: 'partial' })).toBe('Wide reach, unknown permission, no warning signs');
+  });
+
+  it('says where reach stands among its kind, or nothing', () => {
+    const among = (name: string, points: number) => kindStanding({ ...report, package: { ...report.package, name, description: '' }, axes: { reach: axis({ name: 'reach', points }) } } as unknown as Report);
+    expect(among('Some Password Manager', 10_000)).toMatch(/^More points than all \d+ password managers$/);
+    expect(among('Some Password Manager', 60)).toMatch(/^More points than \d+ of \d+ password managers$/);
+    expect(among('Some Password Manager', -1)).toMatch(/^Fewer points than all \d+ password managers$/);
+    expect(among('Something else', 60)).toBeNull();
+    expect(kindStanding({ ...report, package: null, axes: { reach: axis({ name: 'reach' }) } } as unknown as Report)).toBeNull();
   });
 
   it('says where points stand, and never that more than none have fewer', () => {

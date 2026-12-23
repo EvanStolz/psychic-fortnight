@@ -31,6 +31,12 @@ describe('what scores', () => {
     expect(rules(withFindings(['perm:cookies:optional', 8]), withFindings(['perm:cookies', 15]))).toEqual([]);
   });
 
+  it('leaves out a rule newer than the saved version', () => {
+    const now = { rulesVersion: 4, ...withFindings(['remote-own', 20]) };
+    expect(change(now, { hardFails: ['remote-code'] })).toMatchObject({ points: 0, notes: ['Some rules are newer than the saved version and were left out', 'Scripts are the same'] });
+    expect(rules(now, { rulesVersion: 4 })).toEqual([['remote-own', 20]]);
+  });
+
   it('scores new hard fails once', () => {
     expect(change({ hardFails: ['malware', 'remote-code'] }).findings).toEqual([{ rule: 'hardFail', points: 50, label: 'New hard fail', where: ['On a known-malware list', 'Runs code it downloads'] }]);
     expect(rules({ hardFails: ['malware'] }, { hardFails: ['malware'] })).toEqual([]);

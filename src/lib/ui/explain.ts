@@ -70,6 +70,7 @@ const RULES: Record<string, string> = {
   malware: 'Researchers list this extension as harmful.',
   'off-store-updates': 'New versions skip the store and its review.',
   'remote-code': 'Loads code from the internet that is not in the package.',
+  'remote-own': "The code loads a script from the internet, but only the extension's own pages could run it. Chrome blocks outside scripts there, so it may never run. That is why it adds points and is not a hard fail.",
   'strips-headers': 'Removes headers that protect pages from attack.',
   'obfuscated-network': 'Hides its code and contacts servers.',
   signature: 'The package does not match its signature.',

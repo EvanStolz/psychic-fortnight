@@ -29,6 +29,31 @@ popular extensions, not the exact top 750.
 - Typical reach is now 16 to 75 points, from 16 to 78.
 - Hard fails: 20 of 1,000. MEGA had one by mistake, for a setting only Firefox reads.
 
+### Kinds, 2026-12-23
+
+Reach is also compared within a kind: Bitwarden has more reach than 89% of all 1,000, but than only 7 of 16 password managers.
+
+- **How a kind is found:** `src/lib/engine/kinds.ts` holds a list of kinds with the words that give each away. It looks in the
+  extension's name first, and the kind named first wins, so "Adblock for YouTube" is an ad blocker. Only when the name says
+  nothing does it look in the publisher's one-line description, with stricter words.
+- **Why not the store's categories:** they mix kinds and split them. Chrome files Bitwarden, uBlock Origin Lite and NordVPN
+  under privacy, but 1Password under workflow.
+- **When it says nothing:** no clear match, or fewer than 10 popular ones. An extension in both stores counts once.
+- **What it changes:** one line under Reach. No points, and no effect on Narrow, Typical or Wide.
+
+Of the 1,000, 387 are counted across 21 kinds. Claude read through every match in the sample, and some of the matches among
+5,593 names outside it. A publisher could pick words to land in another kind, which is why the report names the kind.
+
+| Kind | Popular ones | Middle reach |
+| --- | ---: | ---: |
+| VPNs and proxies | 34 | 118 |
+| Password managers | 16 | 100 |
+| Shopping tools | 31 | 70 |
+| Ad and tracker blockers | 30 | 65 |
+| Translators and dictionaries | 26 | 48 |
+| YouTube tools | 30 | 15 |
+| Games | 11 | 0 |
+
 ## The rating: reach apart from warning signs
 
 - **Reach** replaces Capability. It says how much an extension could do, which is not a fault, so it has no color. It
@@ -91,3 +116,18 @@ Rebuilt as harmless packages in `src/lib/engine/attacks.test.ts`.
 | Cyberhaven, 2024 | Missed: Code Low, only its reach stands out |
 
 Comparing versions is what should catch the last one.
+
+## Remote scripts Chrome blocks: 20 points, approved 2026-12-23
+
+Code that loads a script from the internet stays a hard fail, unless only the extension's own pages could run it. Chrome
+blocks outside scripts there under Manifest V3, so it may never run. It then scores 20 and the finding says why.
+
+It counts as blocked only when all of these hold, and stays a hard fail otherwise:
+
+- It is a Chrome or Edge package on Manifest V3 with no sandboxed pages.
+- It does not ask for `scripting`, `userScripts` or `debugger`, which could put the code into a web page.
+- The file is not one of its content scripts, and no other script or JSON file in the package names it.
+
+Scoring everything again moved exactly three extensions: Pear Deck Power-Up (Code Medium), EmojiCopy (Medium) and Speed
+Dial (Critical, since it had 30 points already). Diigo, Feedbro and Teleparty keep the hard fail. Hard fails among the
+1,000 went from 20 to 17.

@@ -6,7 +6,7 @@ import { reachWord, shareBelow, spread } from '@/lib/engine/peers';
 import type { Snapshot } from '@/lib/engine/snapshot';
 import type { Axis, Report } from '@/lib/engine/types';
 import { changeRow } from '@/lib/ui/compare';
-import { metaLine, standing, TIER_NAME, tierText } from '@/lib/ui/format';
+import { kindStanding, metaLine, standing, TIER_NAME, tierText } from '@/lib/ui/format';
 import type { Entry } from '@/lib/ui/list';
 import { keyOf } from '@/lib/ui/list';
 import { useList } from '@/lib/ui/useList';
@@ -92,6 +92,7 @@ function Score({ title, name, axis, report, before }: { title: string; name: Sco
   const { bars, step, mine } = spread(name, points);
   const most = Math.max(...bars);
   const caption = standing(name, points);
+  const kind = name === 'reach' ? kindStanding(report) : null;
   // Shares can only be compared when both were scored by the same rules.
   const then = before?.rulesVersion === report.rulesVersion ? before.points[name] : null;
   const was = then === null || then === points ? '' : `, ${shareBelow(name, then)}% when saved`;
@@ -119,6 +120,7 @@ function Score({ title, name, axis, report, before }: { title: string; name: Sco
         {was}
         {axis.status === 'partial' ? '. Not every check could run' : ''}
       </p>
+      {kind ? <p className="cap">{kind}</p> : null}
     </div>
   );
 }

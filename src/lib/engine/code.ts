@@ -36,12 +36,16 @@ const NETWORK = new Set(['fetch', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', '
 const SECURITY_HEADERS = /^(content-security-policy|x-frame-options)$/i;
 const REMOTE_URL = /^(https?:)?\/\//i;
 
-/** Adds to `code` when given, so manifest and code findings share one Code axis. */
-export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[], code = new Tally()): CodeResult {
+/**
+ * Adds to `code` when given, so manifest and code findings share one Code axis. `webScripts` is from the manifest: a
+ * list when only those scripts reach web pages and Chrome keeps outside scripts off the extension's own pages.
+ */
+export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[], code = new Tally(), webScripts: string[] | null = null): CodeResult {
   const hardFails: HardFail[] = [];
   const unreadable: string[] = [];
   let scripts = 0;
-  const imports: RemoteImport[] = [];
+  const imports: RemoteCode[] = [];
+  const loads: RemoteCode[] = [];
   const removals: Removal[] = [];
   const domains = new Set<string>();
   const seen = new Evidence();
@@ -59,7 +63,7 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
     addDomains(source, domains);
     if (!needsParsing(source)) continue;
     const script = readScript(source, () => scriptReader(path, source), bodies);
-    if (script) script.score({ code, hardFails, imports, removals, seen });
+    if (script) script.score({ code, hardFails, imports, loads, removals, seen });
     // JSON saved as .js is a syntax error in a browser too, so it can only be read as data.
     else if (!isJson(source)) unreadable.push(path);
   }
@@ -69,6 +73,16 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
     if (!isNamedElsewhere(path, files)) continue;
     hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail });
     show('remote-code');
+  }
+
+  for (const { path, detail, place, show } of loads) {
+    if (webScripts && !reachesWebPages(path, webScripts, files)) {
+      code.add('remote-own', CODE_RULES.remoteOwn.points, CODE_RULES.remoteOwn.label, place);
+      show('remote-own');
+    } else {
+      hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail });
+      show('remote-code');
+    }
   }
 
   for (const path of ruleFiles) {
@@ -114,14 +128,17 @@ function scoreRemovals(removals: Removal[], code: Tally, hardFails: HardFail[]):
 interface Scores {
   code: Tally;
   hardFails: HardFail[];
-  imports: RemoteImport[];
+  imports: RemoteCode[];
+  loads: RemoteCode[];
   removals: Removal[];
   seen: Evidence;
 }
 
-interface RemoteImport {
+/** One place that runs a script from the internet: `imports` in a worker, `loads` in a page. */
+interface RemoteCode {
   path: string;
   detail: string;
+  place: string;
   show: Show;
 }
 
@@ -139,12 +156,17 @@ function isJson(source: string): boolean {
   }
 }
 
-function isNamedElsewhere(path: string, files: Map<string, Uint8Array>): boolean {
-  const base = path.slice(path.lastIndexOf('/') + 1);
-  for (const [other, bytes] of files) {
-    if (other !== path && /\.(m?js|cjs|json|html?)$/i.test(other) && text(bytes).includes(base)) return true;
-  }
+const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
+
+function isNamedElsewhere(path: string, files: Map<string, Uint8Array>, by = /\.(m?js|cjs|json|html?)$/i): boolean {
+  const base = baseName(path);
+  for (const [other, bytes] of files) if (other !== path && by.test(other) && text(bytes).includes(base)) return true;
   return false;
+}
+
+/** True when a page the user visits could get this script: the manifest puts it there, or another script names it and might. */
+function reachesWebPages(path: string, webScripts: string[], files: Map<string, Uint8Array>): boolean {
+  return webScripts.some((s) => baseName(s) === baseName(path)) || isNamedElsewhere(path, files, /\.(m?js|cjs|json)$/i);
 }
 
 /** Collects what one script does. Nothing is scored until `score`, since a script may be read twice. */
@@ -158,11 +180,8 @@ function scriptReader(path: string, source: string): Reader & { score(out: Score
       seen.add(rule, path, source, node.start, node.end);
     });
   };
-  const fail = (node: Node, detail: () => string): void => {
-    events.push(({ hardFails, seen }) => {
-      hardFails.push({ rule: 'remote-code', label: HARD_FAILS.remoteCode, detail: detail() });
-      seen.add('remote-code', path, source, node.start, node.end);
-    });
+  const load = (node: Node, detail: () => string): void => {
+    events.push(({ loads, seen }) => loads.push({ path, detail: detail(), place: at(node), show: (rule) => seen.add(rule, path, source, node.start, node.end) }));
   };
   const removed: { node: Node; header: string }[] = [];
   const rules: { node: Node; sites: string[] }[] = [];
@@ -192,7 +211,7 @@ function scriptReader(path: string, source: string): Reader & { score(out: Score
       const codeProp = details && property(details, 'code');
       if (codeProp && !isStaticString(codeProp)) add('built-code', CODE_RULES.builtCode, node);
     } else if (name === 'importScripts' && args.some((a) => isRemoteUrl(a))) {
-      events.push(({ imports, seen }) => imports.push({ path, detail: `importScripts of a remote URL at ${at(node)}.`, show: (rule) => seen.add(rule, path, source, node.start, node.end) }));
+      events.push(({ imports, seen }) => imports.push({ path, detail: `importScripts of a remote URL at ${at(node)}.`, place: at(node), show: (rule) => seen.add(rule, path, source, node.start, node.end) }));
     }
   };
 
@@ -203,11 +222,11 @@ function scriptReader(path: string, source: string): Reader & { score(out: Score
         call(node, node.callee, node.arguments);
         break;
       case 'ImportExpression':
-        if (isRemoteUrl(node.source)) fail(node, () => `import() of a remote URL at ${at(node)}.`);
+        if (isRemoteUrl(node.source)) load(node, () => `import() of a remote URL at ${at(node)}.`);
         break;
       case 'AssignmentExpression':
         if (createsScript && node.left.type === 'MemberExpression' && chain(node.left).endsWith('.src') && isRemoteUrl(node.right) && /\.m?js([?#]|$)/i.test(staticString(node.right) ?? '')) {
-          fail(node, () => `Loads a remote script at ${at(node)}.`);
+          load(node, () => `Loads a remote script at ${at(node)}.`);
         }
         break;
       case 'ObjectExpression': {

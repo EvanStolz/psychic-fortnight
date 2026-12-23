@@ -17,6 +17,8 @@ type JsonObject = { [key: string]: Json };
 
 export interface ManifestInfo {
   name: string;
+  /** Empty when there is none. */
+  description: string;
   version: string;
   manifestVersion: number;
   /** Firefox add-on ID, when declared. */
@@ -33,9 +35,17 @@ export interface ManifestResult {
   unknown: string[];
   /** Files holding declarativeNetRequest rules, to check for header stripping. */
   ruleFiles: string[];
+  /**
+   * The scripts put into web pages, when those are the only way its code gets there and Chrome keeps outside scripts off
+   * the extension's own pages. Null otherwise.
+   */
+  webScripts: string[] | null;
   /** What the manifest asks for, with hosts as names and `*` for every site. */
   asks: { permissions: string[]; optional: string[]; hosts: string[]; optionalHosts: string[] };
 }
+
+/** The stores allow 132 characters, and Firefox a few more. */
+const MAX_DESCRIPTION = 300;
 
 export class ManifestError extends Error {}
 
@@ -146,9 +156,16 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
   const dnr = manifest.declarative_net_request;
   const ruleFiles = isObject(dnr) ? objects(dnr.rule_resources).flatMap((r) => (typeof r.path === 'string' ? [r.path.replace(/^\//, '')] : [])) : [];
 
+  // Manifest V3 lets the extension's own pages run only packaged scripts, except sandboxed ones.
+  const injects = ['scripting', 'userScripts', 'debugger'].some((p) => required.includes(p) || optional.includes(p));
+  const webScripts = chromium && mv >= 3 && manifest.sandbox === undefined && !injects ? contentScripts.flatMap((cs) => strings(cs.js)) : null;
+
+  const description = typeof manifest.description === 'string' ? resolveMessage(manifest.description, manifest, files) : '';
+
   return {
     info: {
       name: resolveMessage(typeof manifest.name === 'string' ? manifest.name : 'Unnamed', manifest, files),
+      description: description.startsWith('__MSG_') ? '' : description.trim().slice(0, MAX_DESCRIPTION),
       version: typeof manifest.version === 'string' ? manifest.version : '0',
       manifestVersion: mv,
       geckoId: geckoId(manifest),
@@ -159,6 +176,7 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
     hardFails,
     unknown,
     ruleFiles,
+    webScripts,
     asks: {
       permissions: required.filter((p) => !isHostPattern(p)),
       optional: optional.filter((p) => !isHostPattern(p)),
