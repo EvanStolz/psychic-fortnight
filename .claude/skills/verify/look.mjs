@@ -26,6 +26,9 @@ const SAVED = ['eimadpbcbfnmbkopoojfekhnkhdbieeh', 'kbfnbcaeplbcioakkpcpgfkobkgh
 const entries = SAVED.map((id, i) => ({ store: 'chrome', id, name: `Saved ${i + 1}`, version: '1.0', icon: null, summary: '', date: '2026-01-01T00:00:00Z', rulesVersion: 1, publisher: null, baseline: null }));
 const LIBRARY = JSON.stringify({ format: 'crx-sniffer-list', version: 3, entries });
 
+/** Vercel adds its toolbar to previews only, and our Content-Security-Policy blocks it. */
+const TOOLBAR = /^Loading the script 'https:\/\/vercel\.live\//;
+
 mkdirSync(folder, { recursive: true });
 const away = !/^https?:\/\/(localhost|127\.0\.0\.1)/.test(site);
 const proxy = away && process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY } : undefined;
@@ -44,7 +47,7 @@ async function look(width) {
 async function visit(context, name, path, width) {
   const problems = [];
   const page = await context.newPage();
-  page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text()}`));
+  page.on('console', (m) => m.type() === 'error' && !TOOLBAR.test(m.text()) && problems.push(`console: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`error: ${e.message}`));
   if (name === 'library') page.on('request', (r) => SAVED.some((id) => r.url().includes(id)) && problems.push(`names a saved extension: ${r.url()}`));
   const res = await page.goto(new URL(path, site).href, { waitUntil: 'load' });
