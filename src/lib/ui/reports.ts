@@ -25,16 +25,28 @@ export async function* jsonLines(body: ReadableStream<Uint8Array>): AsyncGenerat
   }
 }
 
+/** What is left when the code could not be read. The rest still stands, and Code says it was not analysed. */
+export function withoutCode(early: Report): Report {
+  const left = { ...early, axes: { ...early.axes, code: { ...early.axes.code, gaps: ['The code could not be read'] } } };
+  delete left.pending;
+  return left;
+}
+
 /** Calls `show` with each report. Returns null once the full one came, or else the last thing the server said. */
 export async function readReports(body: ReadableStream<Uint8Array> | null, show: (report: Report) => void): Promise<{ said: unknown } | null> {
   let said: unknown = null;
   if (body) {
-    for await (const value of jsonLines(body)) {
-      if (!isReport(value)) said = value;
-      else {
-        show(value);
-        if (!value.pending) return null;
+    try {
+      for await (const value of jsonLines(body)) {
+        if (!isReport(value)) said = value;
+        else {
+          show(value);
+          if (!value.pending) return null;
+        }
       }
+    } catch (e) {
+      // The server cuts the answer off after giving its reason.
+      if (said === null) throw e;
     }
   }
   return { said };

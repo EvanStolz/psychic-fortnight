@@ -60,6 +60,7 @@ export function readZip(data: Uint8Array, filter: (entry: ZipEntry) => boolean, 
     let offset = b4(data, at + 42);
     if (zip64 && (size === MAX32 || originalSize === MAX32 || offset === MAX32)) {
       // The sizes too big for the header are in the extra field numbered 1, in this order.
+      let found = false;
       for (let field = extra; field + 4 < extra + extraLength; field += 4 + b2(data, field + 2)) {
         if (b2(data, field) !== 1) continue;
         const bigOriginal = originalSize === MAX32;
@@ -67,8 +68,10 @@ export function readZip(data: Uint8Array, filter: (entry: ZipEntry) => boolean, 
         if (offset === MAX32) offset = b8(data, field + 4 + 8 * (Number(bigOriginal) + Number(bigSize)));
         if (bigSize) size = b8(data, field + 4 + 8 * Number(bigOriginal));
         if (bigOriginal) originalSize = b8(data, field + 4);
+        found = true;
         break;
       }
+      if (!found) throw new Error('invalid zip data');
     }
     at = extra + extraLength + b2(data, at + 32);
     if (!filter({ name, originalSize })) continue;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Report } from '@/lib/engine/types';
-import { readReports } from './reports';
+import { readReports, withoutCode } from './reports';
 
 const early = { pending: true, axes: {}, hardFails: [], name: 'é' };
 const full = { axes: {}, hardFails: [], name: '日本' };
@@ -33,5 +33,13 @@ describe('readReports', () => {
     // Cut off half way.
     expect((await read(`${JSON.stringify(early)}\n`)).problem).toEqual({ said: null });
     await expect(read(`${JSON.stringify(early)}\n{"axes":`)).rejects.toThrow();
+  });
+});
+
+describe('withoutCode', () => {
+  it('keeps what was found and never calls the code clean', () => {
+    const code = { status: 'not-analysed', share: null, gaps: [] };
+    const left = withoutCode({ pending: true, hardFails: [{ rule: 'malware' }], axes: { code } } as unknown as Report);
+    expect(left).toEqual({ hardFails: [{ rule: 'malware' }], axes: { code: { ...code, gaps: ['The code could not be read'] } } });
   });
 });

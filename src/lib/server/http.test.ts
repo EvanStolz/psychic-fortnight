@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PackageError } from '@/lib/engine/crx';
-import { jsonLines } from '@/lib/ui/reports';
+import { jsonLines, readReports } from '@/lib/ui/reports';
 import { twoParts } from './http';
 
 const read = async (res: Response) => {
@@ -22,8 +22,10 @@ describe('twoParts', () => {
     expect((await lines.next()).done).toBe(true);
   });
 
-  it('says why a package could not be read', async () => {
-    expect(await read(twoParts(1, () => Promise.reject(new PackageError('Bad zip.')), ''))).toEqual([1, { error: 'The package could not be read: Bad zip.' }]);
+  it('says why a package could not be read, then cuts off so the CDN does not keep it', async () => {
+    const bad = () => twoParts({}, () => Promise.reject(new PackageError('Bad zip.')), '');
+    await expect(read(bad())).rejects.toThrow('could not be read');
+    expect(await readReports(bad().body, () => {})).toEqual({ said: { error: 'The package could not be read: Bad zip.' } });
   });
 
   it('cuts off an unexpected failure, so it is not kept as an answer', async () => {

@@ -163,7 +163,8 @@ export async function begin(input: AnalyseInput): Promise<Started> {
       if (named.size > 0) for (const [path, bytes] of unpack(archive, LIMITS, (path) => named.has(path), input.inflate).files) unpacked.files.set(path, bytes);
       if (!code) {
         code = await readCode(unpacked.files, manifest);
-        readings?.set(codeKey, code);
+        // A script can fail to parse because memory ran short, which the next check may not. Its size will not change.
+        if (code.unreadable.length === code.tooLarge) readings?.set(codeKey, code);
       }
       if (db && !libraries) {
         libraries = readLibraries(unpacked.files, db);

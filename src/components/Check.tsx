@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { Report } from '@/lib/engine/types';
 import { SITE } from '@/lib/site';
 import { reportFor } from '@/lib/ui/bulk';
-import { readReports } from '@/lib/ui/reports';
+import { readReports, withoutCode } from '@/lib/ui/reports';
 import { setSniffing } from '@/lib/ui/sniff';
 import { Home, OpenFile, SearchForm } from './Home';
 import { ReportView } from './ReportView';
 
-type State = { kind: 'idle' } | { kind: 'loading'; what: string } | { kind: 'error'; message: string; retry: boolean } | { kind: 'done'; report: Report };
+type State = { kind: 'idle' } | { kind: 'loading'; what: string } | { kind: 'error'; message: string; retry: boolean } | { kind: 'done'; report: Report; codeError?: string };
 
 /** After this long, a check says why it is taking a while. */
 const SLOW_MS = 4000;
@@ -63,13 +63,19 @@ export function Check() {
       setState({ kind: 'loading', what: 'Checking' });
       try {
         const res = await fetch(`/api/check?q=${encodeURIComponent(q)}`, { signal: controller.signal });
+        let early: Report | null = null;
         const problem = await readReports(res.body, (report) => {
+          early = report;
           if (ticket === run.current) setState({ kind: 'done', report });
         }).catch((e: unknown) => {
           if (controller.signal.aborted) throw e;
           return { said: null };
         });
-        if (problem && ticket === run.current) setState({ kind: 'error', message: errorText(problem.said, res.status), retry: res.ok ? problem.said === null : res.status >= 500 || res.status === 429 });
+        if (!problem || ticket !== run.current) return;
+        const message = errorText(problem.said, res.status);
+        // What was found before the code still counts, above all a hard fail.
+        if (early) setState({ kind: 'done', report: withoutCode(early), codeError: message });
+        else setState({ kind: 'error', message, retry: res.ok || res.status >= 500 || res.status === 429 });
       } catch (e) {
         if (ticket === run.current && !(e instanceof DOMException && e.name === 'AbortError')) {
           setState({ kind: 'error', message: 'The server could not be reached. Check your connection.', retry: true });
@@ -174,7 +180,7 @@ export function Check() {
           </div>
         </div>
       ) : null}
-      {state.kind === 'done' ? <ReportView key={`${key}:${state.report.package?.version}`} report={state.report} /> : null}
+      {state.kind === 'done' ? <ReportView key={`${key}:${state.report.package?.version}`} report={state.report} codeError={state.codeError} onRetry={() => submit(q)} /> : null}
     </>
   );
 }

@@ -32,6 +32,8 @@ export function AddToLibrary({ report }: { report: Report }) {
       </button>
     );
   }
+  // Without the code there is nothing whole to save.
+  if (!saved && !report.snapshot) return null;
   if (saved && !canUpdate(saved, report)) {
     return (
       <button type="button" className="add on" aria-pressed="true" title="Remove from library" onClick={() => update((l) => remove(l, key))}>

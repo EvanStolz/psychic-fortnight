@@ -20,12 +20,16 @@ export function json(body: unknown, status: number, cache: string): Response {
  */
 const HEAD_START_MS = 100;
 
-/** Sends `early` at once and the result of `finish` when it is ready, each as a line of JSON. */
+/**
+ * Sends `early` at once and the result of `finish` when it is ready, each as a line of JSON. The status and cache time have
+ * already left by then, so a failure cuts the response off, which keeps it out of the CDN. A known reason is sent first.
+ */
 export function twoParts(early: unknown, finish: () => Promise<unknown>, cache: string): Response {
   const encoder = new TextEncoder();
   const line = (value: unknown): Uint8Array => encoder.encode(`${JSON.stringify(value)}\n`);
   let sent = false;
   let left = false;
+  let failed = false;
   // With no room to queue, `pull` is called again only after the line before it was taken.
   const body = new ReadableStream<Uint8Array>(
     {
@@ -36,6 +40,10 @@ export function twoParts(early: unknown, finish: () => Promise<unknown>, cache: 
           return;
         }
         await new Promise((done) => setTimeout(done, HEAD_START_MS));
+        if (failed) {
+          controller.error(new Error('The package could not be read'));
+          return;
+        }
         let last: unknown;
         try {
           last = await finish();
@@ -43,15 +51,15 @@ export function twoParts(early: unknown, finish: () => Promise<unknown>, cache: 
           const known = packageProblem(e);
           if (!known) {
             logError(e);
-            // Cutting the response off keeps a broken one out of the CDN.
             controller.error(e);
             return;
           }
           last = { error: known };
+          failed = true;
         }
         if (left) return;
         controller.enqueue(line(last));
-        controller.close();
+        if (!failed) controller.close();
       },
       cancel() {
         left = true;

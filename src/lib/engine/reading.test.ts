@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { crx, zip } from './__fixtures__/build';
 import type { AnalyseInput } from './analyse';
 import { analyse, begin } from './analyse';
+import { MAX_SCRIPT_BYTES } from './code';
 import type { LibraryDb } from './libs';
 import { parseRetire } from './libs';
 import { parseMalExt } from './lists';
@@ -101,6 +102,17 @@ describe('a kept reading', () => {
     const r = await analyse(await input({ libraries: null, readings }));
     expect(r.axes.code.gaps).toContain('Library check did not run');
     expect(kept.size).toBe(1);
+  });
+
+  it('is not kept when a script could not be read, which may have been a passing fault', async () => {
+    const { kept, readings } = memory('one');
+    const { bytes, id } = await crx({ ...files, 'c.js': 'eval(' });
+    const asked = await input({ bytes, id, readings });
+    expect((await analyse(asked)).axes.code.gaps).toEqual(['1 script could not be read: c.js']);
+    expect([...kept.keys()].filter((key) => key.startsWith('code:'))).toEqual([]);
+    const large = await crx({ ...files, 'c.js': new Uint8Array(MAX_SCRIPT_BYTES + 1).fill(32) });
+    await analyse({ ...asked, bytes: large.bytes, id: large.id });
+    expect([...kept.keys()].filter((key) => key.startsWith('code:'))).toHaveLength(1);
   });
 
   it('is kept by the package, with no ID or name in the key', async () => {
