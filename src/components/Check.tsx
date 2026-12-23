@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { Report } from '@/lib/engine/types';
 import { SITE } from '@/lib/site';
+import { reportFor } from '@/lib/ui/bulk';
 import { setSniffing } from '@/lib/ui/sniff';
 import { Home, OpenFile, SearchForm } from './Home';
 import { ReportView } from './ReportView';
@@ -56,6 +57,12 @@ export function Check() {
     const controller = new AbortController();
     const setState = (next: State) => setHeld({ key: q, state: next });
     void (async () => {
+      // Just checked as part of a list. Asking again still goes to the store.
+      const known = attempt === 0 ? reportFor(q) : null;
+      if (known) {
+        setState({ kind: 'done', report: known });
+        return;
+      }
       setState({ kind: 'loading', what: 'Checking' });
       try {
         const res = await fetch(`/api/check?q=${encodeURIComponent(q)}`, { signal: controller.signal });

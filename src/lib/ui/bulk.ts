@@ -5,7 +5,10 @@ import type { Target } from '@/lib/engine/input';
 import type { HardFail, Report, Store, Tier } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
 import { askPatiently, forEachOf } from './ask';
+import { entryOf } from './compare';
+import { toCsv } from './exports';
 import { STORE_NAME, STORE_SITE, TIER_STEPS } from './format';
+import type { Entry } from './list';
 import { keyOf } from './list';
 
 // Checks a pasted list of extensions, one request each. The results live in this tab's memory, so opening a report and
@@ -123,6 +126,54 @@ export function inOrder(items: Item[]): (Item & { outcome: Outcome })[] {
       const y = rank(b.outcome);
       return y.group - x.group || y.tier - x.tier || y.points - x.points || y.reach - x.reach;
     });
+}
+
+/** What the library does not have yet. A saved one keeps its details, so the update check can still tell what changed. */
+export function entriesToAdd(rows: Item[], library: Entry[]): Entry[] {
+  const saved = new Set(library.map(keyOf));
+  return rows.flatMap(({ outcome }) => {
+    if (outcome?.kind !== 'report') return [];
+    const entry = entryOf(outcome.report, outcome.report.package?.icon ?? null);
+    return entry && !saved.has(keyOf(entry)) ? [entry] : [];
+  });
+}
+
+/** Every row, with the ones that were not checked and why. */
+export function listCsv(rows: Item[]): string {
+  return toCsv(
+    rows.flatMap(({ target: { store, id }, outcome }) => {
+      if (outcome?.kind === 'report') return entryOf(outcome.report, null) ?? [];
+      const summary = outcome?.kind === 'gone' ? [...outcome.hardFails.map((f) => f.label), `Not in ${storeNames(outcome.stores)}`].join(', ') : `Not analysed: ${outcome?.reason ?? ''}`;
+      return { store, id, name: '', version: '', icon: null, summary, date: '', rulesVersion: 0, publisher: null, baseline: null };
+    }),
+  );
+}
+
+/** The grey line above the table: how far along it is, then what it found. */
+export function listCount({ items, left, running, waiting }: Bulk): string {
+  const done = items.filter((i) => i.outcome);
+  if (running) return `Checked ${done.length} of ${items.length}.${waiting ? ' Pausing at the request limit.' : ''}`;
+  const rows = inOrder(items);
+  const count = (test: (o: Outcome) => boolean) => rows.filter((r) => test(r.outcome)).length;
+  const hard = count((o) => o.kind !== 'failed' && (o.kind === 'gone' ? o.hardFails : o.report.hardFails).length > 0);
+  const gone = count((o) => o.kind === 'gone');
+  const failed = count((o) => o.kind === 'failed');
+  const high = count((o) => o.kind === 'report' && o.report.hardFails.length === 0 && [o.report.axes.code, o.report.axes.reputation].some((a) => steps(a.tier) >= TIER_STEPS.high));
+  const found = [
+    ...(hard > 0 ? [`${hard} hard ${hard === 1 ? 'fail' : 'fails'}`] : []),
+    ...(gone > 0 ? [`${gone} not in a store`] : []),
+    ...(failed > 0 ? [`${failed} could not be checked`] : []),
+    ...(high > 0 ? [`${high} with High warnings`] : []),
+  ];
+  return [`${rows.length} ${rows.length === 1 ? 'extension' : 'extensions'}`, ...(found.length > 0 ? [found.join(', ')] : []), ...(left > 0 ? [`${left} past the first ${MAX_LIST} were not checked`] : [])].join('. ') + '.';
+}
+
+/** The report behind a row, so opening it does not check the extension again. `q` is the address the row links to. */
+export function reportFor(q: string): Report | null {
+  for (const { outcome } of state.items) {
+    if (outcome?.kind === 'report' && q === `${outcome.report.store}:${outcome.report.id}`) return outcome.report;
+  }
+  return null;
 }
 
 const steps = (tier: Tier | null): number => (tier ? TIER_STEPS[tier] : 0);

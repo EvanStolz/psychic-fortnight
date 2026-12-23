@@ -90,14 +90,22 @@ export function kindStanding(report: Report): string | null {
 
 /** The report in one line, such as "Wide reach, Code High". A check that did not finish is always named. */
 export function summaryLine(report: Report): string {
+  return summaryParts(report)
+    .map((p) => p.text)
+    .join(', ');
+}
+
+/** The same line in pieces, with the tier of each warning for its color. */
+export function summaryParts(report: Report): { text: string; tier: Tier | null }[] {
   const { reach, code, reputation } = report.axes;
-  const parts = [reach.share === null ? 'Reach not analysed' : `${reachWord(reach.share)} reach`];
-  if (reach.status === 'partial') parts.push('unknown permission');
+  const plain = (text: string) => ({ text, tier: null });
+  const parts = [plain(reach.share === null ? 'Reach not analysed' : `${reachWord(reach.share)} reach`)];
+  if (reach.status === 'partial') parts.push(plain('unknown permission'));
   const signs = [code, reputation].flatMap((a) => [
-    ...(a.tier && a.tier !== 'low' ? [`${AXIS_NAME[a.name]} ${TIER_NAME[a.tier]}`] : []),
-    ...(a.status === 'not-analysed' ? [`${AXIS_NAME[a.name]} not analysed`] : a.status === 'partial' ? [`${AXIS_NAME[a.name]} partly analysed`] : []),
+    ...(a.tier && a.tier !== 'low' ? [{ text: `${AXIS_NAME[a.name]} ${TIER_NAME[a.tier]}`, tier: a.tier }] : []),
+    ...(a.status === 'not-analysed' ? [plain(`${AXIS_NAME[a.name]} not analysed`)] : a.status === 'partial' ? [plain(`${AXIS_NAME[a.name]} partly analysed`)] : []),
   ]);
-  return [...parts, ...(signs.length > 0 ? signs : ['no warning signs'])].join(', ');
+  return [...parts, ...(signs.length > 0 ? signs : [plain('no warning signs')])];
 }
 
 /** What the malware lists said, for the facts table. */

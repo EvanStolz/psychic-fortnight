@@ -3,13 +3,14 @@ import type { Target } from '@/lib/engine/input';
 import type { Report, Tier } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
 import type { Item, Outcome } from './bulk';
-import { checkList, checkTarget, currentBulk, inOrder, MAX_LIST } from './bulk';
+import { checkList, checkTarget, currentBulk, entriesToAdd, inOrder, listCount, listCsv, MAX_LIST, reportFor } from './bulk';
+import { entryOf } from './compare';
 
 const id = (n: number): string => String.fromCharCode(97 + (n >> 4)) + String.fromCharCode(97 + (n & 15)).repeat(31);
 const bare = (n: number): Target => ({ store: 'chrome', id: id(n), assumed: true });
 const axis = (points: number, tier: Tier | null) => ({ points, tier });
 const report = (store: string, itsId: string, reach = 0, code = 0, tier: Tier = 'low', hard = false) =>
-  ({ store, id: itsId, package: { name: itsId }, hardFails: hard ? [{ rule: 'x', label: 'X', detail: '' }] : [], axes: { reach: axis(reach, null), code: axis(code, tier), reputation: axis(0, 'low') } }) as unknown as Report;
+  ({ store, id: itsId, package: { name: itsId, version: '1.0', icon: null }, listing: null, snapshot: null, rulesVersion: 4, hardFails: hard ? [{ rule: 'x', label: 'X', detail: '' }] : [], axes: { reach: { ...axis(reach, null), share: 50, status: 'scored' }, code: axis(code, tier), reputation: axis(0, 'low') } }) as unknown as Report;
 const gone = (rule?: string): UpdateResult => ({ status: 'gone', listing: null, findings: [], hardFails: rule ? [{ rule, label: 'Listed as harmful', detail: '' }] : [], gaps: [] });
 
 describe('checking one extension from a list', () => {
@@ -99,5 +100,40 @@ describe('the order of a finished list', () => {
   it('shows an add-on given by both its short name and its ID once', () => {
     const same: Outcome = { kind: 'report', report: report('firefox', 'a@b') };
     expect(inOrder([item('slug', same), item('a@b', same)])).toHaveLength(1);
+  });
+});
+
+describe('using a finished list', () => {
+  const done = (name: string, tier: Tier = 'low', hard = false): Item => ({ target: { store: 'chrome', id: name }, outcome: { kind: 'report', report: report('chrome', name, 1, 1, tier, hard) } });
+  const missing: Item = { target: { store: 'chrome', id: 'missing' }, outcome: { kind: 'gone', stores: ['chrome', 'edge'], hardFails: [{ rule: 'malware', label: 'On a known-malware list', detail: '' }] } };
+  const failed: Item = { target: { store: 'edge', id: 'broken' }, outcome: { kind: 'failed', reason: 'The store took too long to answer' } };
+
+  it('adds only what was read and is not in the library, so saved details stay', () => {
+    const saved = entryOf(report('chrome', 'a'), null);
+    if (!saved) throw new Error('no entry');
+    expect(entriesToAdd([done('a'), done('b'), missing, failed], [saved]).map((e) => e.id)).toEqual(['b']);
+  });
+
+  it('names what was not checked in the file, with the reason', () => {
+    const csv = listCsv([done('a'), missing, failed]);
+    expect(csv.trim().split('\r\n')).toHaveLength(4);
+    expect(csv).toContain('"missing","","","On a known-malware list, Not in the Chrome or Edge store"');
+    expect(csv).toContain('"broken","","","Not analysed: The store took too long to answer"');
+  });
+
+  it('counts what stands out', () => {
+    const bulk = { items: [done('a'), done('b', 'high'), done('c', 'low', true), missing, failed], left: 5, running: false, waiting: false };
+    expect(listCount(bulk)).toBe('5 extensions. 2 hard fails, 1 not in a store, 1 could not be checked, 1 with High warnings. 5 past the first 100 were not checked.');
+    expect(listCount({ ...bulk, items: [done('a')], left: 0 })).toBe('1 extension.');
+    expect(listCount({ ...bulk, items: [done('a'), { ...failed, outcome: null }], running: true })).toBe('Checked 1 of 2.');
+  });
+
+  it('opens a report it already has', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ status: 'report', report: report('chrome', id(1)) }));
+    await checkList([bare(1)]);
+    vi.unstubAllGlobals();
+    expect(reportFor(`chrome:${id(1)}`)?.id).toBe(id(1));
+    expect(reportFor(`edge:${id(1)}`)).toBeNull();
+    expect(reportFor('')).toBeNull();
   });
 });

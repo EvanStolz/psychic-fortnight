@@ -81,6 +81,9 @@ export function LibraryView() {
           <button type="button" className="try" disabled={list.length === 0 || updates.progress !== null} onClick={() => void checkUpdates(rows)}>
             {updates.progress ? 'Checking' : 'Check for updates'}
           </button>
+          <Link className="try" href="/library/list">
+            Check a list
+          </Link>
           <button type="button" className="try" onClick={() => fileRef.current?.click()}>
             Import
           </button>
@@ -123,7 +126,7 @@ export function LibraryView() {
           <div className="empty">
             <LabArt art={dozedOff} size={3.5} />
             <p>
-              Nothing here yet. <Link href="/">Check an extension</Link> to add it.
+              Nothing here yet. <Link href="/">Check an extension</Link>, or <Link href="/library/list">a whole list</Link>, to add it.
             </p>
           </div>
         ) : (
