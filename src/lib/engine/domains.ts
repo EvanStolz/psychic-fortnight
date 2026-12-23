@@ -1,5 +1,7 @@
 // Which domains a script names, and how hosts shorten to the part someone registered.
 
+import type { ServiceNames } from './services';
+
 /** Endings where the name in front is the registered part, including hosts that give each customer a subdomain. */
 const TWO_PART = new Set([
   'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'com.au', 'net.au', 'org.au', 'co.nz', 'co.jp', 'ne.jp', 'or.jp', 'com.br', 'com.cn', 'com.tr', 'com.mx',
@@ -24,8 +26,14 @@ export function domainOf(url: string | null): string | null {
 }
 
 /** An address right after a quote, so most comments do not match. One built while running cannot be seen. */
-const ADDRESS = /["'`](?:https?|wss?):(?:\\?\/){2}([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]+)(?![a-z0-9.@-])/gi;
+const ADDRESS = /["'`](?:https?|wss?):(?:\\?\/){2}([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]+)(?![a-z0-9.@-])((?:\\?\/[^"'`\\\s<>$?#{}/]{0,80}){0,12})/gi;
 
-export function addDomains(source: string, domains: Set<string>): void {
-  for (const m of source.matchAll(ADDRESS)) if (m[1]) domains.add(registeredDomain(m[1]));
+export function addDomains(source: string, domains: Set<string>, services?: ServiceNames): void {
+  for (const [, host, path = ''] of source.matchAll(ADDRESS)) {
+    if (!host) continue;
+    const domain = registeredDomain(host);
+    domains.add(domain);
+    services?.add(host.toLowerCase(), path.replaceAll('\\', ''), domain);
+  }
+  services?.addSource(source);
 }

@@ -13,6 +13,7 @@ import type { ManifestResult } from './manifest';
 import { analyseManifest, parseManifest } from './manifest';
 import { checkReputation } from './reputation';
 import { HARD_FAILS } from './rules';
+import { AI_SITES, sitesRead, WORK_SITES } from './sites';
 import { takeSnapshot } from './snapshot';
 import type { HardFail, ListingResult, Report, Signature, Store } from './types';
 import { RULES_VERSION } from './types';
@@ -136,6 +137,12 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
     code: code.seen.all(),
     manifest: manifestText.length > MAX_MANIFEST ? null : mask(manifestText),
     listing,
+    facts: {
+      work: sitesRead(manifest.patterns, WORK_SITES),
+      ai: sitesRead(manifest.patterns, AI_SITES),
+      ...code.services,
+      tooLarge: code.tooLarge,
+    },
     snapshot,
     analysedAt: (input.now ?? new Date()).toISOString(),
   };
@@ -154,6 +161,7 @@ function unreadableReport(input: AnalyseInput, signature: Signature, hardFails: 
     code: {},
     manifest: null,
     listing: input.listing.status === 'ok' ? input.listing.listing : null,
+    facts: null,
     snapshot: null,
     analysedAt: (input.now ?? new Date()).toISOString(),
   };

@@ -131,6 +131,13 @@ export default function MethodPage() {
         Reach is also compared within a kind. The kind comes from words in the extension&apos;s own name, or its description when the name does not say. Without a clear match, or with too few to compare, the report leaves it out. It never changes points.
       </p>
 
+      <h2>
+        Facts <span className="grey">never score</span>
+      </h2>
+      <p className="note">
+        Details also lists the work and AI sites an extension can read, and the tracking, error and settings services its code names. A service counts only by the full address data goes to, since ad blockers name trackers to block them. An address shows what the code could contact, not that it does.
+      </p>
+
       <h2>Sources</h2>
       <p className="note">
         Harmful extensions: <a href="https://github.com/toborrm9/malicious_extension_sentry">Malicious Extension Sentry</a> (CC BY 4.0). Library flaws:{' '}
