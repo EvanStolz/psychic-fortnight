@@ -54,7 +54,10 @@ function measure(name: string, packed: Uint8Array, stated: number, grow: Grow): 
   const stream = new InflateStream((chunk) => {
     size += chunk.length;
   });
-  for (let i = 0; i < packed.length; i += STEP) {
+  // fflate keeps this to itself: `f` is set in the last block, and `l` until a block has ended. Pushing on after the end
+  // makes it copy all the junk so far at every step, which takes minutes for a file padded to do that.
+  const { s: state } = stream as unknown as { s: { f?: number; l?: unknown } };
+  for (let i = 0; i < packed.length && !(state.f && !state.l); i += STEP) {
     stream.push(packed.subarray(i, i + STEP));
     if (size <= counted) continue;
     grow(name, size, counted);

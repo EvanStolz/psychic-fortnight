@@ -1,4 +1,4 @@
-import { strToU8, unzipSync, zipSync } from 'fflate';
+import { deflateSync, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { inflate } from '@/lib/server/inflate';
 import { readZip } from './zip';
@@ -72,6 +72,26 @@ describe('readZip', () => {
     };
     expect(() => readZip(lying, all, stop)).toThrow('enough');
     expect(seen).toBeLessThan(20_000_000);
+  });
+
+  it('stops measuring where the packed data ends, not at the junk after it', () => {
+    const junk = 32 * 1024 * 1024;
+    // Stored, so the junk is inside the entry. Then the directory calls the entry compressed.
+    const body = new Uint8Array(junk);
+    body.set(deflateSync(strToU8('eval(name)')));
+    const zip = patched(patched(zipSync({ 'a.js': [body, { level: 0 }] }), 10, 8), 24, 1);
+    const start = performance.now();
+    expect(new TextDecoder().decode(readZip(zip, all, grow)['a.js'])).toBe('eval(name)');
+    // Reading on through the junk took 20 seconds.
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  it('reads past blocks that hold nothing', () => {
+    // An empty stored block, enough times to fill several steps, then the code.
+    const empty = Uint8Array.from({ length: 100_000 }, (_, i) => [0, 0, 0, 255, 255][i % 5]!);
+    const code = deflateSync(strToU8('eval(name)'));
+    const zip = patched(patched(zipSync({ 'a.js': [new Uint8Array([...empty, ...code]), { level: 0 }] }), 10, 8), 24, 0);
+    for (const quick of [undefined, inflate]) expect(new TextDecoder().decode(readZip(zip, all, grow, quick)['a.js'])).toBe('eval(name)');
   });
 
   it('refuses a file that ends too soon, whatever size the archive gives', () => {
