@@ -25,6 +25,11 @@ export function publisherName(name: string | null | undefined): string | null {
   return trimmed && !PAGE_LABEL.test(trimmed) ? trimmed : null;
 }
 
+/** Null for the link to Google's own policy at the foot of every Chrome page, which saved libraries can hold. */
+export function developerPolicy(url: string | null): string | null {
+  return url?.startsWith('https://myaccount.google.com/privacypolicy') ? null : url;
+}
+
 /** Chrome Web Store detail page HTML. Returns null when the page is not this item's listing. */
 export function parseChromeListing(html: string, id: string): Listing | null {
   const text = pageText(html);
@@ -32,7 +37,8 @@ export function parseChromeListing(html: string, id: string): Listing | null {
   const inText = (re: RegExp): string | null => re.exec(text)?.[1] ?? null;
   const url = inHtml(/<link rel="canonical" href="([^"]+)"/);
   if (!url?.includes(id)) return null;
-  const privacyPolicy = inHtml(/<a [^>]*href="(https?:\/\/[^"]+)"[^>]*>privacy policy<\/a>/i);
+  // In small letters, as the page writes the developer's. Its last link is to Google's own Privacy Policy.
+  const privacyPolicy = inHtml(/<a [^<>]*href="(https?:\/\/[^"<>]+)"[^<>]*>privacy policy<\/a>/);
   const rating = inHtml(/aria-label="Average rating ([\d.]+) out of 5/);
   return {
     url,
@@ -47,8 +53,8 @@ export function parseChromeListing(html: string, id: string): Listing | null {
     hasPrivacyPolicy: hasPolicy(privacyPolicy, /collects and uses the following/i.test(text)),
     publisher: {
       name: publisherName(inText(/\nDeveloper\n([^\n]+)/)) ?? publisherName(inText(/\nOffered by\n([^\n]+)/)),
-      website: inHtml(/<a href="(https?:\/\/[^"]+)"[^>]*>(?:\s*<svg[\s\S]*?<\/svg>)?\s*Website\s*<\/a>/),
-      email: inText(/\n\s*Email\s*\n\s*([^\s@]+@[^\s@]+\.[^\s@]+)\s*\n/),
+      website: inHtml(/<a href="(https?:\/\/[^"<>]+)"[^<>]*>(?:\s*<svg(?:(?!<\/svg>)[\s\S]){0,5000}<\/svg>)?\s*Website\s*<\/a>/),
+      email: inText(/\nEmail\n([^\s@]+@[^\s@.]+\.[^\s@]+)\n/),
       trader: /has not identified itself as a trader/.test(text) ? false : /has identified itself as a trader/.test(text) || null,
     },
   };
@@ -129,17 +135,17 @@ export const emailDomain = (address: string): string => address.split('@')[1]?.t
 /** Visible text of a page, one block per line. */
 function pageText(html: string): string {
   const stripped = html
-    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, '\n');
-  return `\n${decode(stripped).replace(/[ \t]*\n\s*/g, '\n')}\n`;
+    .replace(/<(script|style)\b[^<>]*>[\s\S]*?(?:<\/\1>|$)/gi, '')
+    .replace(/<[^<>]+>/g, '\n');
+  const lines = decode(stripped).split('\n').map((line) => line.trim());
+  return `\n${lines.filter(Boolean).join('\n')}\n`;
 }
 
-const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const ENTITIES = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"], ['nbsp', ' ']]);
 
 function decode(s: string): string {
   return s.replace(/&(?:#x([0-9a-f]+)|#([0-9a-f]+)|([a-z]+));/gi, (whole, hex?: string, decimal?: string, name?: string) => {
-    if (name) return ENTITIES[name.toLowerCase()] ?? whole;
+    if (name) return ENTITIES.get(name.toLowerCase()) ?? whole;
     const code = hex ? parseInt(hex, 16) : parseInt(decimal ?? '', 10);
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
   });

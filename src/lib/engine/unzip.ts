@@ -36,28 +36,24 @@ export function unpack(archive: Uint8Array, limits = LIMITS, only = (path: strin
     if (total > limits.bytes) throw new PackageError('Unpacked size is over the limit.');
   };
   const wanted = (name: string, size: number): boolean => {
-    if (name.endsWith('/')) return false;
     if (++fileCount > limits.files) throw new PackageError(`More than ${limits.files} files.`);
+    if (name.endsWith('/')) return false;
     count(name, size);
-    const path = forwardSlashes(name);
     if (!isSafePath(name)) unsafePaths.push(name);
-    else if (only(path)) return true;
-    else skipped.add(path);
+    else if (only(name)) return true;
+    else skipped.add(name);
     return false;
   };
   try {
-    const entries = readZip(archive, (file) => wanted(file.name, file.originalSize), count, inflate);
-    return { files: new Map(Object.entries(entries).map(([name, data]) => [forwardSlashes(name), data])), skipped, unsafePaths };
+    return { files: readZip(archive, (file) => wanted(file.name, file.originalSize), count, inflate), skipped, unsafePaths };
   } catch (e) {
     if (e instanceof PackageError) throw e;
     throw new PackageError(`The archive could not be unzipped: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
-const forwardSlashes = (name: string): string => name.replace(/\\/g, '/');
-
 export function isSafePath(name: string): boolean {
-  const path = forwardSlashes(name);
+  const path = name.replace(/\\/g, '/');
   return !path.startsWith('/') && !/^[a-zA-Z]:/.test(path) && !path.split('/').includes('..');
 }
 

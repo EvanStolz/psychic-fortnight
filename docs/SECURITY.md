@@ -19,6 +19,8 @@ Extension packages, store listings, the two public lists, pasted text and saved 
 | An extension's code runs | Scripts are read as text and syntax trees. Nothing in a package is ever run. | `src/lib/engine/code.ts`, `nodes.ts` |
 | A zip that unpacks to a huge size | At most 30,000 files, 128 MB for one file and 512 MB in total. A file that gives a false size cannot unpack past these. | `src/lib/engine/unzip.ts` |
 | Code hidden behind a false size | A file that holds more than the archive says is read to its end, because Chrome unpacks and runs all of it. | `src/lib/engine/zip.ts` |
+| A zip that browsers and other tools read differently | We follow Chrome's own rules for names, sizes and places. A zip that could be read as two different packages is refused. | `src/lib/engine/zip.ts`, `analyse.ts` |
+| A script nested so deep that reading it crashes | It counts as not analysed past a set depth, well before the memory for it runs out. | `src/lib/engine/script.ts` |
 | A path that leaves the package | The file is skipped and the report says so. Nothing is written to disk. | `src/lib/engine/unzip.ts` |
 | A changed Chrome or Edge package | Every signature is checked, and the signed ID must be the one asked for. A failure, or a download with no signature, is a red flag on the report. | `src/lib/engine/crx.ts` |
 | A slow or endless download | 128 MB and 25 seconds at most. | `src/lib/server/fetch.ts` |
@@ -49,6 +51,8 @@ The [Privacy page](https://crxsniffer.com/privacy) says the same for visitors an
 - Reading code is not running it. Well-hidden behavior can be missed, so a low rating is not proof that an extension is safe.
 - Every script is searched in full for the shapes our rules look for, but in scripts over 64 KB only functions that hold one
   are parsed. A mistake in the grammar of a skipped function goes unnoticed, though a browser would refuse the whole script.
+- A package can be written to take very long to read, with hundreds of megabytes of script or text that the retire.js patterns
+  are slow on. It then gets no report, never a clean one.
 - Firefox packages come over HTTPS from Mozilla, and we rely on Mozilla's signing. We do not check that signature ourselves.
 - Edge sends packages over plain HTTP. The signature check catches a changed one, but not an older signed version sent in
   its place. The report names the version it read.

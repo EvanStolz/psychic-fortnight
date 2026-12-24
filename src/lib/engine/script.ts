@@ -41,6 +41,35 @@ interface Internals {
   finishNode(node: Node, type: string): Node;
   finishNodeAt(node: Node, type: string, pos: number, loc: unknown): Node;
   parseFunctionBody(node: { body: { type: string; body: unknown[] } }, isArrow: boolean, isMethod: boolean, forInit: unknown): void;
+  currentScope(): Record<(typeof DECLARED)[number], string[]>;
+  declareName(name: string, kind: number, pos: number): void;
+}
+
+/**
+ * The stack each way to nest code takes, in parts of `STACK`, which is about four fifths of what V8 gives. Running out can end
+ * the whole process, because V8 may have to compile a pattern with what is left. So code nested deeper counts as not read.
+ */
+const COST = { parseExprOp: 1, parseMaybeAssign: 2, parseStatement: 3, parseNew: 3, parseBindingAtom: 4, regexp_disjunction: 4, regexp_classSetExpression: 3, parseClass: 6, parseMaybeUnary: 8 };
+const STACK = 4000;
+let used = 0;
+
+const DECLARED = ['var', 'lexical', 'functions'] as const;
+/** Fewer names than this are quicker to look through than to remember. */
+const MANY_NAMES = 200;
+
+/** The names declared in one scope. The parser looks for each new one among them all, which takes minutes for 500,000. */
+class Names extends Array<string> {
+  private readonly known = new Set<string>();
+
+  override push(name: string): number {
+    this.known.add(name);
+    return super.push(name);
+  }
+
+  /** The parser only asks whether it is there. */
+  override indexOf(name: string): number {
+    return this.known.has(name) ? 0 : -1;
+  }
 }
 
 let reader: Reader;
@@ -61,6 +90,17 @@ const ReadingParser = Parser.extend((Base) => {
     }
     finishNodeAt(node: Node, type: string, pos: number, loc: unknown): Node {
       return visited(base.finishNodeAt.call(this, node, type, pos, loc));
+    }
+
+    declareName(name: string, kind: number, pos: number): void {
+      const scope = (this as unknown as Internals).currentScope();
+      for (const list of DECLARED) {
+        if (scope[list].length < MANY_NAMES || scope[list] instanceof Names) continue;
+        const names = new Names();
+        for (const known of scope[list]) names.push(known);
+        scope[list] = names;
+      }
+      base.declareName.call(this, name, kind, pos);
     }
 
     /** Skips a body no rule could match in. Bundles repeat the same functions, so one with the text of a clean one goes too. */
@@ -99,6 +139,19 @@ const ReadingParser = Parser.extend((Base) => {
       node.body.body = [];
     }
   }
+  const methods = Reading.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
+  for (const [name, cost] of Object.entries(COST)) {
+    const parse = methods[name] as (...args: unknown[]) => unknown;
+    methods[name] = function (...args) {
+      used += cost;
+      if (used > STACK) throw new Error('Nested too deep');
+      const result = parse.apply(this, args);
+      used -= cost;
+      return result;
+    };
+  }
+  // The parser's own looks at the error with a pattern, while the stack is still full.
+  methods.catchStackOverflow = (run) => (run as () => unknown)();
   return Reading;
 });
 
@@ -116,6 +169,7 @@ export function readScript<R extends Reader>(source: string, makeReader: () => R
       const fresh = makeReader();
       reader = fresh;
       quiet = blocks;
+      used = 0;
       try {
         ReadingParser.parse(source, { ...OPTIONS, sourceType });
         return fresh;

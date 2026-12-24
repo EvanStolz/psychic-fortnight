@@ -1,6 +1,6 @@
 // Builds synthetic CRX3 and zip packages for tests, signed with keys made on the fly.
 
-import { strToU8, zipSync } from 'fflate';
+import { deflateSync, strToU8, zipSync } from 'fflate';
 import { idFromPublicKey } from '../crx';
 
 export type Files = Record<string, string | Uint8Array>;
@@ -10,6 +10,41 @@ export function zip(files: Files): Uint8Array {
   for (const [name, body] of Object.entries(files)) entries[name] = typeof body === 'string' ? strToU8(body) : body;
   return zipSync(entries);
 }
+
+export interface Entry {
+  name: string;
+  body: string | Uint8Array;
+  /** The body as packed by hand, or `stored` for one that is not packed. */
+  packed?: Uint8Array | 'stored';
+  /** The unpacked size the archive gives, when it is not the real one. */
+  size?: number;
+  /** Extra fields for the list of files. */
+  extra?: Uint8Array;
+}
+
+/** A zip written field by field, for the ones no tool would make. */
+export function rawZip(entries: Entry[]): Uint8Array {
+  const locals: Uint8Array[] = [];
+  const list: Uint8Array[] = [];
+  let at = 0;
+  for (const { name, body, packed, size, extra = new Uint8Array() } of entries) {
+    const bytes = typeof body === 'string' ? strToU8(body) : body;
+    const data = packed === 'stored' ? bytes : (packed ?? deflateSync(bytes));
+    const title = strToU8(name);
+    const method = packed === 'stored' ? 0 : 8;
+    const sizes = [...u32(data.length), ...u32(size ?? bytes.length), ...u16(title.length)];
+    const local = concat(new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0), ...u16(method), ...u32(0), ...u32(0), ...sizes, ...u16(0)]), title, data);
+    list.push(concat(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0), ...u16(method), ...u32(0), ...u32(0), ...sizes, ...u16(extra.length), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(at)]), title, extra));
+    locals.push(local);
+    at += local.length;
+  }
+  const directory = concat(...list);
+  const count = u16(entries.length);
+  return concat(...locals, directory, new Uint8Array([...u32(0x06054b50), ...u32(0), ...count, ...count, ...u32(directory.length), ...u32(at), ...u16(0)]));
+}
+
+export const u16 = (n: number): number[] => [n & 255, (n >> 8) & 255];
+export const u32 = (n: number): number[] => [...u16(n & 0xffff), ...u16(n >>> 16)];
 
 export interface CrxOptions {
   /** Flip a byte of the archive after signing. */
@@ -77,7 +112,7 @@ function varint(n: number): Uint8Array {
   return new Uint8Array(out);
 }
 
-function concat(...parts: Uint8Array[]): Uint8Array {
+export function concat(...parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let i = 0;
   for (const p of parts) {

@@ -25,6 +25,14 @@ export function oncePerRule<T extends { rule: string }>(items: T[]): T[] {
   return items.filter((item, i) => items.findIndex((other) => other.rule === item.rule) === i);
 }
 
+/** Two paths that name one file on Windows and macOS, which ignore case, come out the same. */
+export const plainPath = (path: string): string =>
+  path
+    .toLowerCase()
+    .split(/[\\/]/)
+    .filter((part) => part && part !== '.')
+    .join('/');
+
 export const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
 export function concat(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {

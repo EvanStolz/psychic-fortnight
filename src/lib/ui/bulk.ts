@@ -7,7 +7,7 @@ import type { UpdateResult } from '@/lib/update';
 import { askPatiently, forEachOf } from './ask';
 import { entryOf } from './compare';
 import { toCsv } from './exports';
-import { STORE_NAME, STORE_SITE, TIER_STEPS } from './format';
+import { reportSummary, STORE_NAME, STORE_SITE, TIER_STEPS } from './format';
 import type { Entry } from './list';
 import { keyOf } from './list';
 import { shared } from './shared';
@@ -52,7 +52,11 @@ export async function checkTarget({ store, id, assumed }: Target, ask: Ask): Pro
   try {
     for (const s of stores) {
       const now = await ask(s, id);
-      if (now.status === 'report') return now.report.package ? { kind: 'report', report: now.report } : { kind: 'failed', reason: 'The package could not be read' };
+      if (now.status === 'report') {
+        // A red flag still counts when the rest could not be read.
+        const { report } = now;
+        return report.package || report.hardFails.length > 0 ? { kind: 'report', report } : { kind: 'failed', reason: 'The package could not be read' };
+      }
       if (now.status !== 'gone') return { kind: 'failed', reason: 'The check failed' };
       for (const f of now.hardFails) hardFails.set(f.rule, f);
       // Without the malware list, "not in the store" is only half an answer.
@@ -121,13 +125,19 @@ export function entriesToAdd(rows: Item[], library: Entry[]): Entry[] {
   });
 }
 
+/** What the file says about a row with no name or version. */
+function summaryOf(outcome: Outcome | null): string {
+  if (outcome?.kind === 'report') return `${reportSummary(outcome.report)}. The package could not be read`;
+  if (outcome?.kind === 'gone') return [...outcome.hardFails.map((f) => f.label), `Not in ${storeNames(outcome.stores)}`].join(', ');
+  return `Not analysed: ${outcome?.reason ?? ''}`;
+}
+
 /** Every row, with the ones that were not checked and why. */
 export function listCsv(rows: Item[]): string {
   return toCsv(
-    rows.flatMap(({ target: { store, id }, outcome }) => {
-      if (outcome?.kind === 'report') return entryOf(outcome.report, null) ?? [];
-      const summary = outcome?.kind === 'gone' ? [...outcome.hardFails.map((f) => f.label), `Not in ${storeNames(outcome.stores)}`].join(', ') : `Not analysed: ${outcome?.reason ?? ''}`;
-      return { store, id, name: '', version: '', icon: null, summary, date: '', rulesVersion: 0, publisher: null, baseline: null };
+    rows.map(({ target: { store, id }, outcome }) => {
+      const entry = outcome?.kind === 'report' ? entryOf(outcome.report, null) : null;
+      return entry ?? { store, id, name: '', version: '', icon: null, summary: summaryOf(outcome), date: '', rulesVersion: 0, publisher: null, baseline: null };
     }),
   );
 }

@@ -64,7 +64,7 @@ export function LibraryView() {
   const saveNew = async (entry: Entry, found: News) => {
     try {
       const report = found.report ?? (await askStore(entry, true).then((r) => (r.status === 'report' ? r.report : null)));
-      const next = report && entryOf(report, await shrinkIcon(report.package?.icon ?? null), entry);
+      const next = report?.snapshot && entryOf(report, await shrinkIcon(report.package?.icon ?? null), entry);
       if (!next) throw new Error('This version could not be read');
       const result = update((l) => upsert(l, next));
       if (result === 'ok') setMessage(null);

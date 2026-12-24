@@ -1,12 +1,11 @@
 // Runs every check on one package and returns the report. Shared by the server route and browser uploads.
 
 import { buildAxes } from './axes';
-import type { Container } from './crx';
 import { PackageError, readContainer, verifyCrx } from './crx';
 import { Evidence, manifestSpot, mask, MAX_MANIFEST, readableManifest } from './excerpt';
 import { Tally } from './findings';
 import { sha256 } from './hash';
-import { oncePerRule, plural } from './helpers';
+import { oncePerRule, plainPath, plural } from './helpers';
 import type { LibraryDb } from './libs';
 import { LibraryFinder, scoreLibraries } from './libs';
 import type { BadList } from './lists';
@@ -23,6 +22,8 @@ import { LIMITS, text, unpack } from './unzip';
 import type { Inflate } from './zip';
 
 const MAX_ICON_BYTES = 64 * 1024;
+/** Permissions named in a gap. A real package has one or two that are unknown. */
+const MAX_NAMED = 10;
 
 export interface AnalyseInput {
   bytes: Uint8Array;
@@ -59,21 +60,25 @@ const MANIFEST_FILES = /^(?:manifest\.json|_locales\/[^/]+\/messages\.json)$/;
 
 export async function begin(input: AnalyseInput): Promise<Started> {
   const { store, listing: listed, libraries: db, readings } = input;
-  const container = readContainer(input.bytes);
-  const { signature, archive, signedId } = await checkSignature(container, input);
-  const signatureFails = signature.status === 'failed' ? [hardFail('signature', signature.detail)] : [];
-  const chromium = container.kind === 'crx3' || store === 'chrome' || store === 'edge';
-  const unpackOnly = (only?: (path: string) => boolean) => unpack(archive, LIMITS, only, input.inflate);
+  const hash = await sha256(input.bytes);
+  let failure: unknown;
+  const outside = await checkSignature(input).catch((e: unknown) => {
+    failure = e;
+    return null;
+  });
+  const { signature = null, signedId = null } = outside ?? {};
+  const signatureFails = signature?.status === 'failed' ? [hardFail('signature', signature.detail)] : [];
   /** What every report says, starting from one whose package could not be read. */
   const nothing = { tally: new Tally(), gaps: ['The package could not be read'], none: true };
+  const known = checkReputation(input.badList, input.id ?? signedId, hash, listed);
   const unreadable: Report = {
     rulesVersion: RULES_VERSION,
     store,
     id: input.id ?? signedId,
     package: null,
     signature,
-    hardFails: signatureFails,
-    axes: buildAxes({ reach: nothing, code: nothing, reputation: nothing }),
+    hardFails: [...signatureFails, ...known.hardFails],
+    axes: buildAxes({ reach: nothing, code: nothing, reputation: known }),
     code: {},
     manifest: null,
     listing: listed.status === 'ok' ? listed.listing : null,
@@ -81,18 +86,27 @@ export async function begin(input: AnalyseInput): Promise<Started> {
     snapshot: null,
     analysedAt: (input.now ?? new Date()).toISOString(),
   };
-  /** A package that fails its signature still gets a report when its contents are unreadable. */
-  const orUnreadable = <T>(read: () => T): T | null => {
+  /** A package with a hard fail still gets a report when its contents are unreadable. */
+  const orUnreadable = <T>(hardFails: HardFail[], read: () => T): T | null => {
     try {
       return read();
     } catch (e) {
-      if (signatureFails.length === 0) throw e;
+      if (hardFails.length === 0) throw e;
       return null;
     }
   };
+  const chromium = signedId !== null || store === 'chrome' || store === 'edge';
+  const unpackOnly = (only?: (path: string) => boolean) => {
+    if (!outside) throw failure;
+    return unpack(outside.archive, LIMITS, only, input.inflate);
+  };
 
-  const opened = orUnreadable(() => {
+  const opened = orUnreadable(unreadable.hardFails, () => {
     const first = unpackOnly((path) => MANIFEST_FILES.test(path));
+    // Windows and macOS would keep only the last of them.
+    if ([...first.files.keys(), ...first.skipped].some((path) => path !== 'manifest.json' && /^manifest\.json[. ]*$/.test(plainPath(path)))) {
+      throw new PackageError('The package has two files called manifest.json.');
+    }
     const parsed = parseManifest(first.files);
     const manifest = analyseManifest(parsed, first.files, chromium);
     const { icon } = manifest.info;
@@ -108,9 +122,12 @@ export async function begin(input: AnalyseInput): Promise<Started> {
   const { info, unknown } = manifest;
 
   const id = unreadable.id ?? info.geckoId;
-  const hash = await sha256(input.bytes);
-  const reputation = checkReputation(input.badList, id, hash, listed);
-  const reach = { tally: manifest.reach, gaps: unknown.length > 0 ? [`Unknown ${unknown.length > 1 ? 'permissions' : 'permission'}: ${unknown.join(', ')}`] : [] };
+  const reputation = id === unreadable.id ? known : checkReputation(input.badList, id, hash, listed);
+  const unnamed = unknown.length - MAX_NAMED;
+  const reach = {
+    tally: manifest.reach,
+    gaps: unknown.length > 0 ? [`Unknown ${unknown.length > 1 ? 'permissions' : 'permission'}: ${unknown.slice(0, MAX_NAMED).join(', ')}${unnamed > 0 ? ` and ${unnamed} more` : ''}`] : [],
+  };
 
   /** The report with what is known about the code so far. */
   const reportWith = (code: Parameters<typeof buildAxes>[0]['code'], scripts: number, codeFails: HardFail[], seen: Evidence): Report => {
@@ -138,10 +155,11 @@ export async function begin(input: AnalyseInput): Promise<Started> {
   /** With both readings kept, the package is never unpacked. With only the library database changed, no script is parsed again. */
   const readPackage = async (): Promise<{ code: CodeReading; libraries: LibraryReading | null } | null> => {
     if (keptCode && (keptLibraries || !db)) return { code: keptCode, libraries: keptLibraries ?? null };
-    const files = orUnreadable(() => {
+    const files = orUnreadable(early.hardFails, () => {
       const unpacked = unpackOnly();
       // The manifest can name any file, so one it names is read whatever its type.
-      const named = new Set(manifest.ruleFiles.filter((path) => unpacked.skipped.has(path)));
+      const rules = new Set(manifest.ruleFiles.map(plainPath));
+      const named = new Set([...unpacked.skipped].filter((path) => rules.has(plainPath(path))));
       return named.size > 0 ? new Map([...unpacked.files, ...unpackOnly((path) => named.has(path)).files]) : unpacked.files;
     });
     if (!files) return null;
@@ -157,10 +175,11 @@ export async function begin(input: AnalyseInput): Promise<Started> {
 
   const finish = async (): Promise<Report> => {
     const read = await readPackage();
-    if (!read) return unreadable;
+    if (!read) return reportWith(nothing, 0, [], new Evidence());
     const { code, libraries } = read;
     const gaps: string[] = [];
     if (code.unreadable.length > 0) gaps.push(`${plural(code.unreadable.length, 'script')} could not be read: ${code.unreadable.slice(0, 3).join(', ')}`);
+    if (code.unreadableRules.length > 0) gaps.push(`${plural(code.unreadableRules.length, 'rule file')} could not be read: ${code.unreadableRules.slice(0, 3).join(', ')}`);
     if (first.unsafePaths.length > 0) gaps.push(`${plural(first.unsafePaths.length, 'file')} with unsafe paths skipped`);
     if (!libraries) gaps.push('Library check did not run');
     const tally = new Tally(code.code);
@@ -176,7 +195,8 @@ export async function begin(input: AnalyseInput): Promise<Started> {
 }
 
 /** Checks who signed the package, and that it is the one that was asked for. */
-async function checkSignature(container: Container, { store, id }: AnalyseInput): Promise<{ signature: Signature; archive: Uint8Array; signedId: string | null }> {
+async function checkSignature({ bytes, store, id }: AnalyseInput): Promise<{ signature: Signature; archive: Uint8Array; signedId: string | null }> {
+  const container = readContainer(bytes);
   if (container.kind === 'crx2') throw new PackageError('This is an old CRX2 package, which browsers no longer install.');
   if (container.kind === 'crx3') {
     const { archive, declaredId: signedId } = container.header;
@@ -192,10 +212,10 @@ async function checkSignature(container: Container, { store, id }: AnalyseInput)
 }
 
 /** Shown only in an <img>, where an SVG cannot run scripts or load anything. */
-const ICON_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
+const ICON_TYPES = new Map([['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['gif', 'image/gif'], ['webp', 'image/webp'], ['svg', 'image/svg+xml']]);
 
 function iconDataUrl(path: string, bytes: Uint8Array | undefined): string | null {
-  const type = ICON_TYPES[path.slice(path.lastIndexOf('.') + 1).toLowerCase()];
+  const type = ICON_TYPES.get(path.slice(path.lastIndexOf('.') + 1).toLowerCase());
   if (!bytes || !type || bytes.length > MAX_ICON_BYTES) return null;
   return `data:${type};base64,${btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))}`;
 }

@@ -2,7 +2,7 @@
 
 import { Tally } from './findings';
 import type { JsonObject } from './helpers';
-import { attempt, isRecord } from './helpers';
+import { attempt, isRecord, unique } from './helpers';
 import { hardFail, MANY_SITES, NO_REACH, optional, permissionRule, REACH_RULES, STORE_UPDATE_HOSTS } from './rules';
 import type { HardFail } from './types';
 import { text } from './unzip';
@@ -56,17 +56,22 @@ export function parseLooseJson(source: string): unknown {
     return JSON.parse(source);
   } catch {
     try {
-      return JSON.parse(withoutComments(source).replace(/,(\s*[}\]])/g, '$1'));
+      return JSON.parse(strictJson(source));
     } catch {
       throw new ManifestError('manifest.json is not valid JSON.');
     }
   }
 }
 
-/** Reads one character at a time. A pattern that repeats a group runs out of stack on a string of a few megabytes. */
-function withoutComments(source: string): string {
+/**
+ * Without comments and trailing commas. Reads one character at a time, since a pattern that repeats a group runs out of
+ * stack on a string of a few megabytes.
+ */
+function strictJson(source: string): string {
   let out = '';
   let inString = false;
+  /** A comma that is kept only when something follows it. */
+  let comma = '';
   for (let i = 0; i < source.length; i++) {
     const c = source[i];
     if (inString) {
@@ -79,8 +84,15 @@ function withoutComments(source: string): string {
       i = source.indexOf('*/', i + 2);
       if (i < 0) break;
       i++;
+    } else if (c === ',') {
+      out += comma;
+      comma = c;
     } else {
       if (c === '"') inString = true;
+      if (!/\s/.test(c as string)) {
+        if (c !== '}' && c !== ']') out += comma;
+        comma = '';
+      }
       out += c;
     }
   }
@@ -95,15 +107,16 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
   const asked = strings(manifest.permissions);
   const askedLater = strings(manifest.optional_permissions);
   const permissions = asked.filter((p) => !isHostPattern(p));
+  const atInstall = new Set(permissions);
   const later = askedLater.filter((p) => !isHostPattern(p));
   const hosts = [...strings(manifest.host_permissions), ...asked.filter(isHostPattern), ...contentScripts.flatMap((cs) => strings(cs.matches))];
   const hostsLater = [...strings(manifest.optional_host_permissions), ...askedLater.filter(isHostPattern)];
 
   const reach = new Tally();
-  const everyPermission = [...permissions, ...later.filter((p) => !permissions.includes(p))];
+  const everyPermission = [...permissions, ...later.filter((p) => !atInstall.has(p))];
   for (const p of everyPermission) {
     const rule = permissionRule(p);
-    if (rule && permissions.includes(p)) reach.add(`perm:${p}`, undefined, rule);
+    if (rule && atInstall.has(p)) reach.add(`perm:${p}`, undefined, rule);
     else if (rule) reach.add(`perm:${p}:optional`, undefined, optional(rule));
   }
 
@@ -142,8 +155,8 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
     reach,
     code,
     hardFails: offStoreUpdates(manifest, chromium),
-    unknown: everyPermission.filter((p) => !permissionRule(p) && !NO_REACH.has(p)),
-    ruleFiles: isRecord(network) ? records(network.rule_resources).flatMap((r) => string(r.path)?.replace(/^\//, '') ?? []) : [],
+    unknown: unique(everyPermission).filter((p) => !permissionRule(p) && !NO_REACH.has(p)),
+    ruleFiles: isRecord(network) ? records(network.rule_resources).flatMap((r) => string(r.path) ?? []) : [],
     webScripts: ownPagesAreSafe ? contentScripts.flatMap((cs) => strings(cs.js)) : null,
     asks: { permissions, optional: later, hosts: hostNames(hosts), optionalHosts: hostNames(hostsLater) },
     patterns: hosts,

@@ -2,7 +2,7 @@
 
 import { sha256 } from './hash';
 import { isRecord, unique } from './helpers';
-import { publisherName } from './listing';
+import { developerPolicy, publisherName } from './listing';
 import type { AxisName, Listing, Report } from './types';
 
 type Scored = Exclude<AxisName, 'change'>;
@@ -119,7 +119,7 @@ export function readSnapshot(raw: unknown): Snapshot | null {
   return {
     ...rest,
     points: pick(points, SCORED),
-    listing: listing && { ...pick(listing, CONTACTS), publisher: publisherName(listing.publisher) },
+    listing: listing && { ...pick(listing, CONTACTS), publisher: publisherName(listing.publisher), privacyPolicy: developerPolicy(listing.privacyPolicy) },
     cut: pick(cut, CAPPED.filter((key) => cut[key] !== undefined)),
   };
 }

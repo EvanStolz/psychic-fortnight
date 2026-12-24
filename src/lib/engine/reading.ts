@@ -10,7 +10,7 @@ import type { LibraryFinder, LibraryHit } from './libs';
 import type { ManifestResult } from './manifest';
 import { hashScripts } from './snapshot';
 
-export interface CodeReading extends Pick<CodeResult, 'hardFails' | 'scripts' | 'unreadable' | 'services' | 'tooLarge'> {
+export interface CodeReading extends Pick<CodeResult, 'hardFails' | 'scripts' | 'unreadable' | 'unreadableRules' | 'services' | 'tooLarge'> {
   /** The code findings, before bundled libraries. */
   code: Row[];
   domains: string[];
