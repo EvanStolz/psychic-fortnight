@@ -126,19 +126,19 @@ class Scores {
     const first = source.search(ODD_NAME);
     this.code.add('obfuscated', path);
     this.seen.add('obfuscated', path, source, first);
-    if (network) this.fail('obfuscated-network', `${path} hides its code and talks to the network.`, [path, source, first]);
+    if (network) this.fail('obfuscated-network', `${path} hides its code and talks to the network.`, [[path, source, first]]);
   }
 
   /** Scripts from the internet: a hard fail, unless nothing runs them or Chrome would block them. */
   addRemoteCode(files: Files, webScripts: string[] | null): void {
     for (const { path, spot } of this.imports) {
       // Firebase's push worker is often left in the package. Nothing runs it unless another file names it.
-      if (isNamedElsewhere(path, files, /\.(m?js|cjs|json|html?)$/i)) this.fail('remote-code', `importScripts of a remote URL at ${placeOf(spot)}.`, spot);
+      if (isNamedElsewhere(path, files, /\.(m?js|cjs|json|html?)$/i)) this.fail('remote-code', `importScripts of a remote URL at ${placeOf(spot)}.`, [spot]);
     }
     for (const { path, how, spot } of this.loads) {
       // A page the visitor opens can get this script when the manifest puts it there, or another script names it and might.
       const reachesWebPages = !webScripts || webScripts.some((s) => fileName(s) === fileName(path)) || isNamedElsewhere(path, files, /\.(m?js|cjs|json)$/i);
-      if (reachesWebPages) this.fail('remote-code', `${how} at ${placeOf(spot)}.`, spot);
+      if (reachesWebPages) this.fail('remote-code', `${how} at ${placeOf(spot)}.`, [spot]);
       else {
         this.code.add('remote-own', placeOf(spot));
         this.seen.add('remote-own', ...spot);
@@ -164,8 +164,8 @@ class Scores {
   addRemovals(): void {
     const everywhere = this.removals.find((r) => r.sites === null);
     const sites = new Set(this.removals.flatMap((r) => r.sites ?? []));
-    if (everywhere) this.fail('strips-headers', `Removes ${everywhere.header} ${everywhere.where}.`, everywhere.spot);
-    else if (sites.size >= MANY_SITES) this.fail('strips-headers', `Removes them on ${sites.size} sites.`, ...this.removals.map((r) => r.spot));
+    if (everywhere) this.fail('strips-headers', `Removes ${everywhere.header} ${everywhere.where}.`, [everywhere.spot]);
+    else if (sites.size >= MANY_SITES) this.fail('strips-headers', `Removes them on ${sites.size} sites.`, this.removals.map((r) => r.spot));
     else {
       for (const { header, where, sites: on, spot } of this.removals) {
         this.code.add('strips-some', `${header} on ${on?.join(', ') || 'chosen tabs'} ${where}`);
@@ -174,7 +174,7 @@ class Scores {
     }
   }
 
-  private fail(rule: Parameters<typeof hardFail>[0], detail: string, ...spots: Spot[]): void {
+  private fail(rule: Parameters<typeof hardFail>[0], detail: string, spots: Spot[]): void {
     this.hardFails.push(hardFail(rule, detail));
     for (const spot of spots) this.seen.add(rule, ...spot);
   }

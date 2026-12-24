@@ -120,6 +120,8 @@ Found in the review of pull request 20, all older than it.
    what scores, so they are Evan's call.
 7. The pattern that finds the privacy policy link in `src/lib/engine/listing.ts` takes a minute on a 57 KB page made of
    links that never close. Only a store's own page is read this way, so it is unlikely.
+8. A small package can keep the server busy: 150,000 header rules, or as many `eval` calls, take 20 seconds or more on a
+   good computer. Finding the line number of each one starts from the top of the file.
 
 ## How a night works
 
