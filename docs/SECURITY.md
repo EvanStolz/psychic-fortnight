@@ -47,6 +47,8 @@ The [Privacy page](https://crxsniffer.com/privacy) says the same for visitors an
 ## Known limits
 
 - Reading code is not running it. Well-hidden behavior can be missed, so a low rating is not proof that an extension is safe.
+- Every script is searched in full for the shapes our rules look for, but only functions that hold one are parsed. A mistake
+  in the grammar of a skipped function goes unnoticed, though a browser would refuse the whole script.
 - Firefox packages come over HTTPS from Mozilla, and we rely on Mozilla's signing. We do not check that signature ourselves.
 - Edge sends packages over plain HTTP. The signature check catches a changed one, but not an older signed version sent in
   its place. The report names the version it read.

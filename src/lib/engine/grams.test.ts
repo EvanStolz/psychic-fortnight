@@ -10,10 +10,12 @@ describe('grams', () => {
     expect(g.mayContain('jQuery v')).toBe(false);
   });
 
-  it('tells upper and lower case apart unless asked not to', () => {
-    const [exact, any] = [new Grams(), new Grams({ ignoreCase: true })];
-    for (const g of [exact, any]) g.load('é "X-Frame-Options"');
-    expect([exact.mayContain('x-frame-options'), any.mayContain('x-frame-options'), any.mayContain('x-frame-option_')]).toEqual([false, true, false]);
+  it('adds to a text without forgetting it', () => {
+    const g = new Grams();
+    g.load('window["ev\\x61l"]');
+    expect([g.mayContain('window'), g.mayContain('"eval"')]).toEqual([true, false]);
+    g.add('window["eval"]', 7, 14);
+    expect([g.mayContain('window'), g.mayContain('"eval"')]).toEqual([true, true]);
   });
 
   it('takes only text a match cannot do without', () => {

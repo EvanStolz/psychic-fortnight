@@ -184,7 +184,7 @@ export const FREE_EMAIL_DOMAINS = new Set([
 
 export const STORE_UPDATE_HOSTS = new Set(['clients2.google.com', 'edge.microsoft.com']);
 
-/** Live keys left in the code. `starts` is for prefilter.ts: a script holds one text of each list if it holds a key, in any letter case. */
+/** Live keys left in the code. `starts` is for prefilter.ts: a script with a key holds one of the texts in each. */
 export const SECRETS: { name: string; re: RegExp; starts: string[] }[] = [
   { name: 'AWS access key', re: /\bAKIA[0-9A-Z]{16}\b/, starts: ['AKIA'] },
   // The header alone is common in code that reads keys, so key data has to follow it.
@@ -192,6 +192,6 @@ export const SECRETS: { name: string; re: RegExp; starts: string[] }[] = [
   { name: 'GitHub token', re: /\bgh[pousr]_[A-Za-z0-9]{36}\b/, starts: ['ghp_|gho_|ghu_|ghs_|ghr_'] },
   { name: 'Slack token', re: /\bxox[abprs]-[A-Za-z0-9-]{10,}/, starts: ['xoxa-|xoxb-|xoxp-|xoxr-|xoxs-'] },
   { name: 'Stripe live key', re: /\bsk_live_[A-Za-z0-9]{20,}/, starts: ['sk_live_'] },
-  { name: 'OpenAI key', re: /\bsk-(proj-)?[A-Za-z0-9_-]{32,}/, starts: [[...'abcdefghijklmnopqrstuvwxyz0123456789_-'].map((c) => `sk-${c}`).join('|')] },
+  { name: 'OpenAI key', re: /\bsk-(proj-)?[A-Za-z0-9_-]{32,}/, starts: [[...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-'].map((c) => `sk-${c}`).join('|')] },
   { name: 'Anthropic key', re: /\bsk-ant-[A-Za-z0-9_-]{32,}/, starts: ['sk-ant-'] },
 ];

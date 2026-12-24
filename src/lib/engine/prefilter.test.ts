@@ -5,8 +5,11 @@ import { Grams } from './grams';
 import { ALWAYS_PARSE, findPlaces } from './prefilter';
 
 const pad = `/*${' '.repeat(ALWAYS_PARSE)}*/`;
-const grams = new Grams({ ignoreCase: true });
-const places = (script: string) => findPlaces(script, grams);
+const grams = new Grams();
+const places = (script: string) => {
+  grams.load(script);
+  return findPlaces(script, grams);
+};
 const key = (s: string) => `const k = "${s}";`;
 
 /** One script per rule in code.ts, some written to hide the word a plain search would look for. */

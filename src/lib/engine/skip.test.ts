@@ -1,7 +1,7 @@
 import type { FunctionDeclaration, Program } from 'acorn';
 import { parse } from 'acorn';
 import { describe, expect, it } from 'vitest';
-import { blockEnd } from './skip';
+import { blockEnd, QuietBlocks } from './skip';
 
 /** Where the parser says the function that `source` starts with ends its body, or null when it is not a script. */
 function parsedEnd(source: string): number | null {
@@ -67,5 +67,25 @@ describe('finding the end of a function', () => {
       if (found !== end) expect({ source, found }).toEqual({ source, found: end });
     }
     expect(compared).toBeGreaterThan(1000);
+  });
+});
+
+describe('functions that can be skipped', () => {
+  it('are the ones with no place in them', () => {
+    const inner = `{ ${'a;'.repeat(50)} }`;
+    const source = `{ ${inner} { eval(x); } ${inner} }`;
+    const at = source.indexOf('eval(');
+    const blocks = new QuietBlocks(source, [at, at + 5]);
+    const second = source.lastIndexOf('{');
+    expect([0, 2, source.indexOf('{ eval'), second].map((start) => blocks.endOf(start))).toEqual([-1, 2 + inner.length, -1, second + inner.length]);
+  });
+
+  it('are found quickly however deep they are', () => {
+    const deep = 200_000;
+    const source = `${'{'.repeat(deep)} eval(x) ${'}'.repeat(deep)}`;
+    const blocks = new QuietBlocks(source, [deep + 1, deep + 6]);
+    const started = performance.now();
+    for (let i = 0; i < deep; i++) if (blocks.endOf(i) !== -1) throw new Error(`skipped ${i}`);
+    expect(performance.now() - started).toBeLessThan(3000);
   });
 });

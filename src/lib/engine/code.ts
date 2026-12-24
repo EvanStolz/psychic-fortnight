@@ -7,6 +7,7 @@ import { Tally } from './findings';
 import { Grams } from './grams';
 import type { Condition } from './headers';
 import { limitedTo, OWN_PAGES } from './headers';
+import type { LibraryFinder } from './libs';
 import { isObject, parseLooseJson } from './manifest';
 import { ALWAYS_PARSE, findPlaces } from './prefilter';
 import { CODE_RULES, HARD_FAILS, MANY_SITES, SECRETS } from './rules';
@@ -45,8 +46,9 @@ const REMOTE_URL = /^(https?:)?\/\//i;
 /**
  * Adds to `code` when given, so manifest and code findings share one Code axis. `webScripts` is from the manifest: a
  * list when only those scripts reach web pages and Chrome keeps outside scripts off the extension's own pages.
+ * `libraries` gets to read each script too, so none is opened twice.
  */
-export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[], code = new Tally(), webScripts: string[] | null = null): CodeResult {
+export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[], code = new Tally(), webScripts: string[] | null = null, libraries?: LibraryFinder): CodeResult {
   const hardFails: HardFail[] = [];
   const unreadable: string[] = [];
   let scripts = 0;
@@ -58,18 +60,20 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
   let tooLarge = 0;
   const seen = new Evidence();
   const bodies: CleanBodies = new Map();
-  const grams = new Grams({ ignoreCase: true });
+  const grams = new Grams();
 
   for (const [path, bytes] of files) {
     if (/\.wasm$/i.test(path)) code.add('binary', CODE_RULES.binaryCode.points, CODE_RULES.binaryCode.label, path);
-    if (!SCRIPT.test(path) || isMacLeftover(bytes)) continue;
+    if (!SCRIPT.test(path)) continue;
+    const source = openScript(bytes, grams);
+    libraries?.read(path, source, grams);
+    if (isMacLeftover(bytes)) continue;
     scripts++;
-    if (bytes.length > MAX_SCRIPT_BYTES) {
+    if (source === null) {
       unreadable.push(`${path} (too large)`);
       tooLarge++;
       continue;
     }
-    const source = text(bytes);
     addDomains(source, domains, services);
     const places = findPlaces(source, grams);
     if (places?.length === 0 && source.length > ALWAYS_PARSE) continue;
@@ -103,6 +107,14 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
   scoreRemovals(removals, code, hardFails);
 
   return { code, hardFails: dedupe(hardFails), scripts, unreadable, domains, services: services.all(), tooLarge, seen };
+}
+
+/** The text of a script, which `grams` then holds, or null when it is too large to look through. */
+export function openScript(bytes: Uint8Array, grams: Grams): string | null {
+  if (bytes.length > MAX_SCRIPT_BYTES) return null;
+  const source = text(bytes);
+  grams.load(source);
+  return source;
 }
 
 /** One place that removes a page security header. */

@@ -24,7 +24,7 @@ const PLAIN_TEXT = String.raw`[\s,]*(?:(?:"[^"\\\n]*"|'[^'\\\n]*')[\s,]*)*\)`;
 interface Shape {
   at: RegExp;
   with?: RegExp;
-  /** The script must hold one text of each list, or `at` cannot match. */
+  /** The script must hold one text of each list, or `at` cannot match. Upper and lower case differ here. */
   needs: string[][];
 }
 
@@ -48,13 +48,13 @@ const SHAPES: Shape[] = [
   shape(`\\bimport(?:\\s*\\([\\s(]*${REMOTE}|[\\s(]*${COMMENT})`, ['import'], { flags: 'i' }),
   // The element can be made anywhere in the script.
   shape(`src(?:${QUOTE}\\s*\\])?[\\s)]*(?:=[\\s(]*(?:${REMOTE}|${COMMENT})|${COMMENT})`, ['createElement(', 'script'], { flags: 'i', with: /createElement\(\s*["'`]script["'`]\s*\)/ }),
-  shape(`${QUOTE}(?:content-security-policy|x-frame-options)${QUOTE}`, ['content-security-policy|x-frame-options', 'remove'], { flags: 'i', with: new RegExp(`${QUOTE}remove${QUOTE}`) }),
+  shape(`${QUOTE}(?:content-security-policy|x-frame-options)${QUOTE}`, ['remove'], { flags: 'i', with: new RegExp(`${QUOTE}remove${QUOTE}`) }),
   ...SECRETS.map((s) => shape(s.re.source, s.starts)),
 ];
 
 /** Fewer than the rule needs, so a miscount here cannot hide a file. */
 const ODD_NAMES = 10;
-const ODD_STARTS = [...'0123456789abcdef'].map((digit) => `_0x${digit}`);
+const ODD_STARTS = [...'0123456789abcdefABCDEF'].flatMap((digit) => [`_0x${digit}`, `_0X${digit}`]);
 
 function hasOddNames(source: string): boolean {
   const name = /_0x[0-9a-f]{3}/gi;
@@ -66,10 +66,9 @@ function hasOddNames(source: string): boolean {
 /** Where in a script a rule could match: the start and end of each place, in order and apart from each other. */
 export type Places = number[];
 
-/** Null when the script has odd names, which are counted all over it. `grams` is only used while this runs. */
+/** Null when the script has odd names, which are counted all over it. `grams` holds `source`, and may gain from this. */
 export function findPlaces(source: string, grams: Grams): Places | null {
-  const { text, toSource } = undoEscapes(source);
-  grams.load(text);
+  const { text, toSource } = undoEscapes(source, grams);
   const mayHold = (t: string): boolean => grams.mayContain(t);
   if (ODD_STARTS.some(mayHold) && hasOddNames(text)) return null;
 
@@ -101,9 +100,9 @@ const CODE = /\\(?:u\{0*([0-7]?[0-9a-f])\}|u00([0-7][0-9a-f])|x([0-7][0-9a-f])|(
 
 /**
  * Undoes the escapes that could spell a shape, so `\x65val` reads as `eval`. Escaped quotes and backslashes stay, and so
- * does anything outside ASCII: no shape has them.
+ * does anything outside ASCII: no shape has them. The text around each one undone is added to `grams`.
  */
-function undoEscapes(source: string): { text: string; toSource(at: number): number } {
+function undoEscapes(source: string, grams: Grams): { text: string; toSource(at: number): number } {
   const pieces: string[] = [];
   // Where each undone escape ends, in the text and in the source.
   const ends: number[] = [];
@@ -149,5 +148,7 @@ function undoEscapes(source: string): { text: string; toSource(at: number): numb
     }
     return low === 0 ? at : (sourceEnds[low - 1] as number) + at - (ends[low - 1] as number);
   };
-  return { text: pieces.join(''), toSource };
+  const text = pieces.join('');
+  for (const end of ends) grams.add(text, Math.max(0, end - 4), end + 3);
+  return { text, toSource };
 }

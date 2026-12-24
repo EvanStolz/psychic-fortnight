@@ -6,12 +6,12 @@ import { Evidence, manifestSpot, mask, MAX_MANIFEST, readableManifest } from './
 import { Tally } from './findings';
 import { sha256 } from './hash';
 import type { LibraryDb } from './libs';
-import { scoreLibraries } from './libs';
+import { LibraryFinder, scoreLibraries } from './libs';
 import type { BadList } from './lists';
 import type { ManifestResult } from './manifest';
 import { analyseManifest, parseManifest } from './manifest';
 import type { CodeReading, LibraryReading, Readings } from './reading';
-import { readCode, readLibraries } from './reading';
+import { findLibraries, libraryReading, readCode } from './reading';
 import { checkReputation } from './reputation';
 import { HARD_FAILS } from './rules';
 import { AI_SITES, sitesRead, WORK_SITES } from './sites';
@@ -167,13 +167,16 @@ export async function begin(input: AnalyseInput): Promise<Started> {
       // The manifest can name any file, so one it names is read whatever its type.
       const named = new Set(manifest.ruleFiles.filter((path) => unpacked.skipped.has(path)));
       if (named.size > 0) for (const [path, bytes] of unpack(archive, LIMITS, (path) => named.has(path), input.inflate).files) unpacked.files.set(path, bytes);
-      if (!code) {
-        code = await readCode(unpacked.files, manifest);
+      const finder = db && !libraries ? new LibraryFinder(db) : undefined;
+      if (code) {
+        if (finder) findLibraries(unpacked.files, finder);
+      } else {
+        code = await readCode(unpacked.files, manifest, finder);
         // A script can fail to parse because memory ran short, which the next check may not. Its size will not change.
         if (code.unreadable.length === code.tooLarge) readings?.set(codeKey, code);
       }
-      if (db && !libraries) {
-        libraries = readLibraries(unpacked.files, db);
+      if (finder) {
+        libraries = libraryReading(finder);
         if (readings?.database) readings.set(libraryKey, libraries);
       }
     }
