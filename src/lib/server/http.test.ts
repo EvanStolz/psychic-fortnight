@@ -1,13 +1,34 @@
 import { describe, expect, it, vi } from 'vitest';
+import { crx, zip } from '@/lib/engine/__fixtures__/build';
+import { analyse } from '@/lib/engine/analyse';
 import { PackageError } from '@/lib/engine/crx';
 import { jsonLines } from '@/lib/ui/reports';
-import { twoParts } from './http';
+import { isAsListed, twoParts } from './http';
 
 const read = async (res: Response) => {
   const out: unknown[] = [];
   for await (const v of jsonLines(res.body!)) out.push(v);
   return out;
 };
+
+describe('isAsListed', () => {
+  const files = { 'manifest.json': '{"manifest_version":3,"name":"T","version":"1.2"}' };
+  const read = (bytes: Uint8Array, id: string) => analyse({ bytes, store: 'edge', id, libraries: null, badList: null, listing: { status: 'none' } });
+
+  it('holds for the listed version, signed by the store', async () => {
+    const good = await crx(files);
+    expect(isAsListed(await read(good.bytes, good.id), '1.2')).toBe(true);
+    expect(isAsListed(await read(good.bytes, good.id), '1.3')).toBe(false);
+  });
+
+  it('does not hold for a bad download, whether or not it can be read', async () => {
+    const id = 'a'.repeat(32);
+    expect(isAsListed(await read(zip(files), id), '1.2')).toBe(false);
+    const damaged = await read(new Uint8Array([0x50, 0x4b, 3, 4, 1, 2, 3]), id);
+    expect(damaged).toMatchObject({ package: null, hardFails: [{ rule: 'signature' }] });
+    expect(isAsListed(damaged, '1.2')).toBe(false);
+  });
+});
 
 describe('twoParts', () => {
   it('sends the first part before the second is worked out', async () => {

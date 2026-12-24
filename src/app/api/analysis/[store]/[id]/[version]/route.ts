@@ -3,7 +3,7 @@
 
 import type { NextRequest } from 'next/server';
 import { isValidTarget, isValidVersion } from '@/lib/engine/input';
-import { analysisPath, CACHE_REPORT, CACHE_SHORT, failure, fromError, gone, json, param, redirect, twoParts } from '@/lib/server/http';
+import { analysisPath, CACHE_REPORT, CACHE_SHORT, failure, fromError, gone, isAsListed, json, param, redirect, twoParts } from '@/lib/server/http';
 import { startReport } from '@/lib/server/report';
 import { currentRelease, firefoxVersion, STORE_TITLE } from '@/lib/server/stores';
 
@@ -36,11 +36,8 @@ export async function GET(_request: NextRequest, ctx: RouteContext<'/api/analysi
 
     if (!ready) return twoParts(early, finish);
 
-    // A store can list one version and serve another. The report names the version it read, and is cached briefly.
-    // Redirecting to that version instead would come straight back here, because the store still lists the first one.
-    const asListed = !early.package || early.package.version === version;
     // When a feed or the listing failed to load, cache briefly so the next lookup can complete the report.
-    return json(await finish(), 200, complete && asListed ? CACHE_REPORT : CACHE_SHORT);
+    return json(await finish(), 200, complete && isAsListed(early, version) ? CACHE_REPORT : CACHE_SHORT);
   } catch (e) {
     return fromError(e);
   }
