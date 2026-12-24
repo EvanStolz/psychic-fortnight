@@ -1,14 +1,18 @@
-// Reads a zip archive's directory the way fflate's unzipSync does, but lets the caller choose what inflates each entry:
-// the server has a native one that is several times quicker.
+// Reads a zip archive's directory the way fflate's unzipSync does, with two differences. The caller chooses what inflates
+// each entry, since the server has a native one that is several times quicker. And a file that holds more than the archive
+// says is read to its end: Chrome unpacks and runs all of it, so cutting it at the stated size would hide code.
 
-import { inflateSync } from 'fflate';
+import { Inflate as InflateStream, inflateSync } from 'fflate';
 
-/** Returns the unpacked bytes, or null when it cannot be sure of them, and fflate then does the entry. */
+/** Returns the unpacked bytes, or null when they are not exactly `size` long or cannot be read. */
 export type Inflate = (data: Uint8Array, size: number) => Uint8Array | null;
+
+/** Called as a file turns out larger than counted so far. Throws when that is too large, which stops the reading. */
+export type Grow = (name: string, size: number, counted: number) => void;
 
 export interface ZipEntry {
   name: string;
-  /** The most it can take up unpacked. A stored file is as long as its data, whatever size the archive gives. */
+  /** The size the archive gives, which can be false. A stored file is as long as its data, whatever the archive says. */
   originalSize: number;
 }
 
@@ -30,8 +34,40 @@ function latin1(bytes: Uint8Array): string {
   return out;
 }
 
+const inflateHere: Inflate = (data, size) => {
+  try {
+    // The spare byte shows when there is more than `size`.
+    const out = inflateSync(data, { out: new Uint8Array(size + 1) });
+    return out.length === size ? out : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Packed bytes to measure at a time. They can unpack to about 1,000 times as many. */
+const STEP = 16 * 1024;
+
+/** How much `packed` really unpacks to. Holds one step at a time, so `grow` can stop a file made to fill the memory. */
+function measure(name: string, packed: Uint8Array, stated: number, grow: Grow): number {
+  let size = 0;
+  let counted = stated;
+  const stream = new InflateStream((chunk) => {
+    size += chunk.length;
+  });
+  // fflate keeps this to itself: `f` is set in the last block, and `l` until a block has ended. Pushing on after the end
+  // makes it copy all the junk so far at every step, which takes minutes for a file padded to do that.
+  const { s: state } = stream as unknown as { s: { f?: number; l?: unknown } };
+  for (let i = 0; i < packed.length && !(state.f && !state.l); i += STEP) {
+    stream.push(packed.subarray(i, i + STEP));
+    if (size <= counted) continue;
+    grow(name, size, counted);
+    counted = size;
+  }
+  return size;
+}
+
 /** The entries `filter` accepts, unpacked. Names are as the archive writes them. */
-export function readZip(data: Uint8Array, filter: (entry: ZipEntry) => boolean, inflate?: Inflate): Record<string, Uint8Array> {
+export function readZip(data: Uint8Array, filter: (entry: ZipEntry) => boolean, grow: Grow, inflate = inflateHere): Record<string, Uint8Array> {
   const files: Record<string, Uint8Array> = {};
   let end = data.length - 22;
   for (; b4(data, end) !== END; --end) {
@@ -80,7 +116,8 @@ export function readZip(data: Uint8Array, filter: (entry: ZipEntry) => boolean, 
     if (method === 0) files[name] = data.slice(start, start + size);
     else if (method === 8) {
       const packed = data.subarray(start, start + size);
-      files[name] = inflate?.(packed, originalSize) ?? inflateSync(packed, { out: new Uint8Array(originalSize) });
+      // The last one throws on broken data, and says why.
+      files[name] = inflate(packed, originalSize) ?? inflateSync(packed, { out: new Uint8Array(measure(name, packed, originalSize, grow)) });
     } else throw new Error(`unknown compression type ${method}`);
   }
   return files;

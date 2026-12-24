@@ -1,9 +1,10 @@
-import { strToU8, unzipSync, zipSync } from 'fflate';
+import { deflateSync, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { inflate } from '@/lib/server/inflate';
 import { readZip } from './zip';
 
 const all = () => true;
+const grow = () => {};
 const text = 'function a(b){return b}\n'.repeat(5000);
 const u16 = (n: number) => [n & 255, (n >> 8) & 255];
 const u32 = (n: number) => [...u16(n & 0xffff), ...u16(n >>> 16)];
@@ -41,17 +42,65 @@ describe('readZip', () => {
   it.each(Object.keys(samples))('reads the same files in the same order as fflate: %s', (name) => {
     const zip = samples[name]!;
     const expected = Object.entries(unzipSync(zip));
-    expect(Object.entries(readZip(zip, all))).toEqual(expected);
-    expect(Object.entries(readZip(zip, all, inflate))).toEqual(expected);
+    expect(Object.entries(readZip(zip, all, grow))).toEqual(expected);
+    expect(Object.entries(readZip(zip, all, grow, inflate))).toEqual(expected);
   });
 
-  it('treats a size that is not true the same way with either inflate', () => {
+  it.each([undefined, inflate])('reads a file to its end when the archive gives a false size', (inflate) => {
+    // Bytes that do not compress are packed in a stored block, which fflate throws on instead of cutting.
+    let seed = 1;
+    const noise = Uint8Array.from({ length: 40_000 }, () => (seed = (seed * 48271) % 2147483647) >> 8);
+    for (const body of [strToU8(text), noise, strToU8('x'), new Uint8Array()]) {
+      const zip = zipSync({ 'a.js': body });
+      for (const size of [0, 10, Math.max(0, body.length - 1), body.length + 1, body.length + 50]) {
+        const file = readZip(patched(zip, 24, size), all, grow, inflate)['a.js']!;
+        expect(file.length).toBe(body.length);
+        expect(file.every((byte, i) => byte === body[i])).toBe(true);
+      }
+    }
+  });
+
+  it('counts every byte past the size given, and stops when told to', () => {
+    const lying = patched(zipSync({ 'a.js': new Uint8Array(50_000_000) }), 24, 10);
+    let total = 10;
+    readZip(lying, all, (_, size, counted) => (total += size - counted));
+    expect(total).toBe(50_000_000);
+    let seen = 0;
+    const stop = (_: string, size: number) => {
+      seen = size;
+      throw new Error('enough');
+    };
+    expect(() => readZip(lying, all, stop)).toThrow('enough');
+    expect(seen).toBeLessThan(20_000_000);
+  });
+
+  it('stops measuring where the packed data ends, not at the junk after it', () => {
+    const junk = 32 * 1024 * 1024;
+    // Stored, so the junk is inside the entry. Then the directory calls the entry compressed.
+    const body = new Uint8Array(junk);
+    body.set(deflateSync(strToU8('eval(name)')));
+    const zip = patched(patched(zipSync({ 'a.js': [body, { level: 0 }] }), 10, 8), 24, 1);
+    const start = performance.now();
+    expect(new TextDecoder().decode(readZip(zip, all, grow)['a.js'])).toBe('eval(name)');
+    // Reading on through the junk took 20 seconds.
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  it('reads past blocks that hold nothing', () => {
+    // An empty stored block, enough times to fill several steps, then the code.
+    const empty = Uint8Array.from({ length: 100_000 }, (_, i) => [0, 0, 0, 255, 255][i % 5]!);
+    const code = deflateSync(strToU8('eval(name)'));
+    const zip = patched(patched(zipSync({ 'a.js': [new Uint8Array([...empty, ...code]), { level: 0 }] }), 10, 8), 24, 0);
+    for (const quick of [undefined, inflate]) expect(new TextDecoder().decode(readZip(zip, all, grow, quick)['a.js'])).toBe('eval(name)');
+  });
+
+  it('refuses a file that ends too soon, whatever size the archive gives', () => {
     const zip = zipSync({ 'a.js': strToU8(text) });
-    for (const size of [10, text.length - 1, text.length + 50]) {
-      const lying = patched(zip, 24, size);
-      const expected = unzipSync(lying);
-      expect(readZip(lying, all)).toEqual(expected);
-      expect(readZip(lying, all, inflate)).toEqual(expected);
+    const packed = new DataView(zip.buffer).getUint32(18, true);
+    for (const size of [10, text.length]) {
+      const short = patched(patched(zip, 20, packed - 5), 24, size);
+      expect(() => readZip(short, all, grow)).toThrow();
+      expect(() => readZip(short, all, grow, inflate)).toThrow();
     }
   });
 
@@ -59,13 +108,13 @@ describe('readZip', () => {
     const broken = [new Uint8Array([1, 2, 3]), new Uint8Array(100_000), patched(zipSync({ 'a.js': strToU8(text) }), 10, 99), zip64(2)];
     for (const zip of broken) {
       expect(() => unzipSync(zip)).toThrow();
-      expect(() => readZip(zip, all)).toThrow();
-      expect(() => readZip(zip, all, inflate)).toThrow();
+      expect(() => readZip(zip, all, grow)).toThrow();
+      expect(() => readZip(zip, all, grow, inflate)).toThrow();
     }
   });
 
   it('gives plain arrays that hold only their own file', () => {
-    const file = readZip(samples.mixed!, all, inflate)['a.js']!;
+    const file = readZip(samples.mixed!, all, grow, inflate)['a.js']!;
     expect(file.constructor).toBe(Uint8Array);
     expect(new TextDecoder().decode(file)).toBe(text);
   });

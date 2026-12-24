@@ -18,6 +18,7 @@ Extension packages, store listings, the two public lists, pasted text and saved 
 | --- | --- | --- |
 | An extension's code runs | Scripts are read as text and syntax trees. Nothing in a package is ever run. | `src/lib/engine/code.ts` |
 | A zip that unpacks to a huge size | At most 30,000 files, 128 MB for one file and 512 MB in total. A file that gives a false size cannot unpack past these. | `src/lib/engine/unzip.ts` |
+| Code hidden behind a false size | A file that holds more than the archive says is read to its end, because Chrome unpacks and runs all of it. | `src/lib/engine/zip.ts` |
 | A path that leaves the package | The file is skipped and the report says so. Nothing is written to disk. | `src/lib/engine/unzip.ts` |
 | A changed Chrome or Edge package | Every signature is checked, and the signed ID must be the one asked for. A failure, or a download with no signature, is a red flag on the report. | `src/lib/engine/crx.ts` |
 | A slow or endless download | 128 MB and 25 seconds at most. | `src/lib/server/fetch.ts` |
