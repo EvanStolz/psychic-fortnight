@@ -6,8 +6,7 @@ import { analyseCode, openScript, SCRIPT } from './code';
 import type { Excerpt } from './excerpt';
 import type { Row } from './findings';
 import { Grams } from './grams';
-import type { LibraryHit } from './libs';
-import type { LibraryFinder } from './libs';
+import type { LibraryFinder, LibraryHit } from './libs';
 import type { ManifestResult } from './manifest';
 import { hashScripts } from './snapshot';
 
@@ -38,27 +37,13 @@ export interface Readings {
 
 /** With `libraries`, that looks through the same scripts on the way. */
 export async function readCode(files: Map<string, Uint8Array>, manifest: ManifestResult, libraries?: LibraryFinder): Promise<CodeReading> {
-  const { code, domains, seen, services, ...rest } = analyseCode(files, manifest.ruleFiles, manifest.code, manifest.webScripts, libraries);
+  const { code, domains, seen, ...rest } = analyseCode(files, manifest.ruleFiles, manifest.code, manifest.webScripts, libraries);
   const scripts = [...files].filter(([path]) => SCRIPT.test(path));
-  return {
-    code: code.rows(),
-    domains: [...domains],
-    seen: seen.all(),
-    services,
-    hardFails: rest.hardFails,
-    scripts: rest.scripts,
-    unreadable: rest.unreadable,
-    tooLarge: rest.tooLarge,
-    ...(await hashScripts(scripts)),
-  };
+  return { ...rest, code: code.rows(), domains: [...domains], seen: seen.all(), ...(await hashScripts(scripts)) };
 }
 
 /** Has every script looked through for libraries, when the code itself was read before. */
 export function findLibraries(files: Map<string, Uint8Array>, libraries: LibraryFinder): void {
   const grams = new Grams();
   for (const [path, bytes] of files) if (SCRIPT.test(path)) libraries.read(path, openScript(bytes, grams), grams);
-}
-
-export function libraryReading({ hits, seen }: LibraryFinder): LibraryReading {
-  return { hits, seen: [...seen] };
 }

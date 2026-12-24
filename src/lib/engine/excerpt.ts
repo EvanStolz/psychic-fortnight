@@ -26,6 +26,9 @@ export interface Excerpt {
   mark?: [number, number];
 }
 
+/** Where a finding is: `start` and `end` are positions in `source`. A negative start is nowhere. */
+export type Spot = [path: string, source: string, start: number, end?: number];
+
 /** Excerpts by rule. */
 export class Evidence {
   private readonly byRule: Map<string, Excerpt[]>;
@@ -34,7 +37,7 @@ export class Evidence {
     this.byRule = new Map(Object.entries(from));
   }
 
-  add(rule: string, path: string, source: string, start: number, end = start): void {
+  add(rule: string, ...[path, source, start, end = start]: Spot): void {
     const list = this.byRule.get(rule) ?? [];
     if (start < 0 || list.length >= MAX_EXCERPTS) return;
     const next = excerptAt(path, source, start, end);
@@ -113,44 +116,27 @@ export function readableManifest(raw: string, parsed: unknown): string {
   return raw.split('\n', 5).length < 5 ? JSON.stringify(parsed, null, 2) : raw;
 }
 
+const everySite = (s: string): boolean => isHostPattern(s) && hostReach([s]).all;
+
+/** The keys behind rules that depend on one setting. */
+const SETTING: Record<string, string> = {
+  'early-page-script': '"MAIN"',
+  'external-any': '"externally_connectable"',
+  mv2: '"manifest_version"',
+  'csp-remote': '"content_security_policy"',
+};
+
 /** Where a manifest asks for what a rule scored, or -1. */
 export function manifestSpot(manifest: string, rule: string): number {
-  const everySite = (s: string): boolean => isHostPattern(s) && hostReach([s]).all;
-  if (rule.startsWith('perm:')) {
-    const optional = rule.endsWith(':optional');
-    const name = rule.slice(5, optional ? -9 : undefined);
-    return inList(manifest, optional ? 'optional_permissions' : 'permissions', (s) => s === name);
-  }
-  switch (rule) {
-    case 'host:all':
-    case 'host:many':
-    case 'host:some': {
-      const test = rule === 'host:all' ? everySite : isHostPattern;
-      for (const key of ['host_permissions', 'permissions']) {
-        const at = inList(manifest, key, test);
-        if (at >= 0) return at;
-      }
-      return inList(manifest, 'matches', test, Math.max(0, manifest.indexOf('"content_scripts"')));
-    }
-    case 'host:all:optional': {
-      const at = inList(manifest, 'optional_host_permissions', everySite);
-      return at >= 0 ? at : inList(manifest, 'optional_permissions', everySite);
-    }
-    case 'combo:cookies-all':
-      return inList(manifest, 'permissions', (s) => s === 'cookies');
-    case 'early-page-script':
-      return manifest.indexOf('"MAIN"');
-    case 'external-any':
-      return manifest.indexOf('"externally_connectable"');
-    case 'mv2':
-      return manifest.indexOf('"manifest_version"');
-    case 'csp-remote':
-      return manifest.indexOf('"content_security_policy"');
-    case 'off-store-updates':
-      return offStoreUpdate(manifest);
-    default:
-      return -1;
-  }
+  if (rule in SETTING) return manifest.indexOf(SETTING[rule] as string);
+  if (rule === 'off-store-updates') return offStoreUpdate(manifest);
+  const [kind, name = '', later] = rule === 'combo:cookies-all' ? ['perm', 'cookies'] : rule.split(':');
+  if (kind === 'perm') return inLists(manifest, [later ? 'optional_permissions' : 'permissions'], (s) => s === name);
+  if (kind !== 'host') return -1;
+  if (later) return inLists(manifest, ['optional_host_permissions', 'optional_permissions'], everySite);
+  const test = name === 'all' ? everySite : isHostPattern;
+  const at = inLists(manifest, ['host_permissions', 'permissions'], test);
+  return at >= 0 ? at : inLists(manifest, ['matches'], test, Math.max(0, manifest.indexOf('"content_scripts"')));
 }
 
 /** The first update address that is not a store's. */
@@ -161,14 +147,16 @@ function offStoreUpdate(manifest: string): number {
   return -1;
 }
 
-/** The first text that passes in any list with this key. */
-function inList(manifest: string, key: string, test: (s: string) => boolean, from = 0): number {
-  const lists = new RegExp(`"${key}"\\s*:\\s*\\[`, 'g');
-  lists.lastIndex = from;
-  for (let list = lists.exec(manifest); list; list = lists.exec(manifest)) {
-    const item = /"((?:[^"\\]|\\.)*)"|\]/g;
-    item.lastIndex = lists.lastIndex;
-    for (let m = item.exec(manifest); m && m[1] !== undefined; m = item.exec(manifest)) if (test(m[1])) return m.index;
+/** The first text that passes in any list with one of these keys. */
+function inLists(manifest: string, keys: string[], test: (s: string) => boolean, from = 0): number {
+  for (const key of keys) {
+    const lists = new RegExp(`"${key}"\\s*:\\s*\\[`, 'g');
+    lists.lastIndex = from;
+    while (lists.test(manifest)) {
+      const item = /"((?:[^"\\]|\\.)*)"|\]/g;
+      item.lastIndex = lists.lastIndex;
+      for (let m = item.exec(manifest); m?.[1] !== undefined; m = item.exec(manifest)) if (test(m[1])) return m.index;
+    }
   }
   return -1;
 }

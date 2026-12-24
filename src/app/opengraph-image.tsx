@@ -10,7 +10,6 @@ export default function Preview() {
   return new ImageResponse(
     (
       <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', background: '#1b1b1b', padding: '0 80px', gap: 64 }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- drawn into a PNG, not shown on a page. */}
         <img src={dogImage({ background: '#1b1b1b', margin: 0 })} alt="" width={380} height={380} />
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
           <div style={{ fontSize: 30, color: '#b0b0ac' }}>{SITE}</div>

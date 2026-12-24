@@ -10,6 +10,22 @@ export interface Condition {
   regexFilter: string | null;
 }
 
+export const DOMAIN_LISTS = ['requestDomains', 'initiatorDomains', 'domains'];
+
+/** Reads the condition of a rule in a JSON file. */
+export function conditionFrom(c: Record<string, unknown>): Condition {
+  const string = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+  return {
+    tabs: Array.isArray(c.tabIds) && c.tabIds.length > 0,
+    domains: DOMAIN_LISTS.map((key) => (Array.isArray(c[key]) ? c[key].map(string) : null)),
+    urlFilter: string(c.urlFilter),
+    regexFilter: string(c.regexFilter),
+  };
+}
+
+/** The headers that protect a page. */
+export const isSecurityHeader = (name: string): boolean => /^(content-security-policy|x-frame-options)$/i.test(name);
+
 export const OWN_PAGES = 'its own pages';
 export const PICKED_SITE = 'a site it picks';
 

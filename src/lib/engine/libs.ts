@@ -4,6 +4,8 @@
 import type { Tally } from './findings';
 import type { Grams } from './grams';
 import { requiredTexts } from './grams';
+import { attempt, fileName, isRecord } from './helpers';
+import type { LibraryReading } from './reading';
 import { LIBRARY_POINTS } from './rules';
 
 /** Where the database comes from. Served with open CORS, so the browser can fetch it for uploads. */
@@ -20,16 +22,11 @@ interface Vulnerability {
   cves: string[];
 }
 
-interface ContentPattern {
-  re: RegExp;
-  /** Texts a file must hold for this to match, when known. */
-  needs: string[];
-}
-
 interface Library {
   name: string;
   filename: RegExp[];
-  filecontent: ContentPattern[];
+  /** `needs` are texts a file must hold for the pattern to match, when known. */
+  filecontent: { re: RegExp; needs: string[] }[];
   vulnerabilities: Vulnerability[];
 }
 
@@ -40,46 +37,27 @@ export class LibraryDbError extends Error {}
 /** Validates and compiles the retire.js JSON. Patterns that do not compile are skipped. */
 export function parseRetire(json: unknown): LibraryDb {
   if (!isRecord(json)) throw new LibraryDbError('The library database is not an object.');
-  const db: LibraryDb = [];
-  for (const [name, entry] of Object.entries(json)) {
-    if (!isRecord(entry) || !isRecord(entry.extractors) || !Array.isArray(entry.vulnerabilities)) continue;
-    const vulnerabilities: Vulnerability[] = [];
-    for (const v of entry.vulnerabilities) {
-      if (!isRecord(v) || typeof v.severity !== 'string') continue;
-      const ids = isRecord(v.identifiers) ? v.identifiers : {};
-      vulnerabilities.push({
-        below: typeof v.below === 'string' ? v.below : null,
-        atOrAbove: typeof v.atOrAbove === 'string' ? v.atOrAbove : null,
-        severity: v.severity,
-        summary: typeof ids.summary === 'string' ? ids.summary.trim() : '',
-        cves: Array.isArray(ids.CVE) ? ids.CVE.filter((c): c is string => typeof c === 'string') : [],
-      });
-    }
-    if (vulnerabilities.length === 0) continue;
-    db.push({
-      name,
-      filename: compile(entry.extractors.filename),
-      filecontent: compile(entry.extractors.filecontent).map((re) => ({ re, needs: requiredTexts(re.source) })),
-      vulnerabilities,
-    });
-  }
+  const db = Object.entries(json).flatMap(([name, entry]): Library[] => {
+    if (!isRecord(entry) || !isRecord(entry.extractors) || !Array.isArray(entry.vulnerabilities)) return [];
+    const vulnerabilities = entry.vulnerabilities.flatMap(readVulnerability);
+    if (vulnerabilities.length === 0) return [];
+    const filecontent = compile(entry.extractors.filecontent).map((re) => ({ re, needs: requiredTexts(re.source) }));
+    return [{ name, filename: compile(entry.extractors.filename), filecontent, vulnerabilities }];
+  });
   if (db.length === 0) throw new LibraryDbError('The library database has no libraries.');
   return db;
 }
 
-function compile(patterns: unknown): RegExp[] {
-  if (!Array.isArray(patterns)) return [];
-  const out: RegExp[] = [];
-  for (const p of patterns) {
-    if (typeof p !== 'string') continue;
-    try {
-      out.push(new RegExp(p.replaceAll('§§version§§', VERSION)));
-    } catch {
-      // Skip patterns written for another regex engine.
-    }
-  }
-  return out;
+function readVulnerability(v: unknown): Vulnerability[] {
+  if (!isRecord(v) || typeof v.severity !== 'string') return [];
+  const string = (s: unknown): string | null => (typeof s === 'string' ? s : null);
+  const { summary, CVE } = isRecord(v.identifiers) ? v.identifiers : {};
+  return [{ below: string(v.below), atOrAbove: string(v.atOrAbove), severity: v.severity, summary: string(summary)?.trim() ?? '', cves: strings(CVE) }];
 }
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s) => typeof s === 'string') : []);
+/** Patterns written for another regex engine are skipped. */
+const compile = (patterns: unknown): RegExp[] => strings(patterns).flatMap((p) => attempt(() => new RegExp(p.replaceAll('§§version§§', VERSION))) ?? []);
 
 export interface LibraryHit {
   library: string;
@@ -92,85 +70,69 @@ export interface LibraryHit {
 /** Looks through one script at a time for bundled library copies. */
 export class LibraryFinder {
   /** Those whose version has a known flaw of medium severity or worse. */
-  readonly hits: LibraryHit[] = [];
+  private readonly hits: LibraryHit[] = [];
   /** Every one found, with a known flaw or not. */
-  readonly seen = new Set<string>();
+  private readonly seen = new Set<string>();
 
   constructor(private readonly db: LibraryDb) {}
 
   /** `grams` holds `source`, which is null when the file is too large to look through. Its name is still checked. */
   read(path: string, source: string | null, grams: Grams): void {
     if (!/\.m?js$/i.test(path)) return;
-    const base = path.slice(path.lastIndexOf('/') + 1);
-    for (const lib of this.db) {
-      const version = firstMatch(lib.filename, base) ?? (source === null ? null : firstMatch(lib.filecontent.filter((p) => p.needs.every((t) => grams.mayContain(t))).map((p) => p.re), source));
+    for (const { name, filename, filecontent, vulnerabilities: known } of this.db) {
+      const possible = filecontent.filter(({ needs }) => source !== null && needs.every((t) => grams.mayContain(t)));
+      const version = firstMatch(filename, fileName(path)) ?? firstMatch(possible.map((p) => p.re), source ?? '');
       if (!version) continue;
-      this.seen.add(`${lib.name}@${version}`);
-      const vulnerabilities = lib.vulnerabilities.filter((v) => affects(v, version));
-      const worst = vulnerabilities.reduce((w, v) => (rank(v.severity) > rank(w) ? v.severity : w), 'none');
-      if (LIBRARY_POINTS[worst]) this.hits.push({ library: lib.name, version, path, severity: worst, vulnerabilities });
+      this.seen.add(`${name}@${version}`);
+      const vulnerabilities = known.filter((v) => affects(v, version));
+      const severity = SEVERITY_ORDER.findLast((s) => vulnerabilities.some((v) => v.severity === s)) ?? 'none';
+      if (LIBRARY_POINTS[severity]) this.hits.push({ library: name, version, path, severity, vulnerabilities });
     }
+  }
+
+  reading(): LibraryReading {
+    return { hits: this.hits, seen: [...this.seen] };
   }
 }
 
 /** Adds library hits to the Code axis: one line per library and version, scored by its worst flaw. */
 export function scoreLibraries(hits: LibraryHit[], code: Tally): void {
-  for (const hit of hits) {
-    const rule = `lib:${hit.library}@${hit.version}`;
-    const label = `${hit.library} ${hit.version}`;
-    const points = LIBRARY_POINTS[hit.severity] ?? 0;
-    if (!code.has(rule)) {
-      // The worst flaw goes first, then each file holding this copy.
-      const worst = [...hit.vulnerabilities].sort((a, b) => rank(b.severity) - rank(a.severity))[0];
-      code.add(rule, points, label, worst ? `${worst.cves[0] ?? worst.severity}: ${worst.summary}`.slice(0, 160) : undefined);
-    }
-    code.add(rule, points, label, hit.path);
+  for (const { library, version, path, severity, vulnerabilities } of hits) {
+    const id = `lib:${library}@${version}`;
+    const rule = { points: LIBRARY_POINTS[severity] ?? 0, label: `${library} ${version}` };
+    // The worst flaw goes first, then each file holding this copy.
+    const worst = vulnerabilities.find((v) => v.severity === severity);
+    if (worst && !code.has(id)) code.add(id, `${worst.cves[0] ?? severity}: ${worst.summary}`.slice(0, 160), rule);
+    code.add(id, path, rule);
   }
 }
 
 function firstMatch(patterns: RegExp[], subject: string): string | null {
   for (const re of patterns) {
-    const m = re.exec(subject);
     // The version pattern is greedy, so a file name like jquery-1.8.3.min.js captures "1.8.3.min".
-    const version = m?.[1]?.replace(/[.-]min$/i, '').replace(/[._-]+$/, '');
+    const version = re.exec(subject)?.[1]?.replace(/[.-]min$/i, '').replace(/[._-]+$/, '');
     if (version) return version;
   }
   return null;
 }
 
-function affects(v: Vulnerability, version: string): boolean {
-  if (v.atOrAbove !== null && compareVersions(version, v.atOrAbove) < 0) return false;
-  if (v.below !== null && compareVersions(version, v.below) >= 0) return false;
-  return v.below !== null || v.atOrAbove !== null;
-}
-
-function rank(severity: string): number {
-  return SEVERITY_ORDER.indexOf(severity);
+function affects({ atOrAbove, below }: Vulnerability, version: string): boolean {
+  if (atOrAbove === null && below === null) return false;
+  return (atOrAbove === null || compareVersions(version, atOrAbove) >= 0) && (below === null || compareVersions(version, below) < 0);
 }
 
 /** Compares versions the way retire.js does: numeric parts numerically, and a release above its pre-releases. */
 export function compareVersions(a: string, b: string): number {
-  const pa = a.split(/[.\-]/);
-  const pb = b.split(/[.\-]/);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const x = pa[i];
-    const y = pb[i];
+  const isNumeric = (s: string): boolean => /^\d+$/.test(s);
+  const [as, bs] = [a.split(/[.-]/), b.split(/[.-]/)];
+  for (let i = 0; i < Math.max(as.length, bs.length); i++) {
+    const [x, y] = [as[i], bs[i]];
     if (x === y) continue;
-    if (x === undefined) return y !== undefined && isNumeric(y) ? -1 : 1;
+    if (x === undefined) return isNumeric(y as string) ? -1 : 1;
     if (y === undefined) return isNumeric(x) ? 1 : -1;
-    const nx = isNumeric(x);
-    const ny = isNumeric(y);
-    if (nx && ny) return Number(x) - Number(y) || 0;
-    if (nx !== ny) return nx ? 1 : -1;
+    if (isNumeric(x) && isNumeric(y)) return Number(x) - Number(y);
+    if (isNumeric(x) !== isNumeric(y)) return isNumeric(x) ? 1 : -1;
     return x < y ? -1 : 1;
   }
   return 0;
-}
-
-function isNumeric(s: string): boolean {
-  return /^\d+$/.test(s);
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }

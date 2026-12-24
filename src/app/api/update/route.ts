@@ -2,6 +2,7 @@
 // report. One extension per request, with the ID in the body: the host's request logs record addresses, and a library's worth of IDs there would show who uses what.
 
 import type { NextRequest } from 'next/server';
+import { attempt, isRecord } from '@/lib/engine/helpers';
 import { isValidTarget, isValidVersion } from '@/lib/engine/input';
 import { checkReputation } from '@/lib/engine/reputation';
 import { badList } from '@/lib/server/feeds';
@@ -37,14 +38,9 @@ export async function POST(request: NextRequest): Promise<Response> {
 
 function readBody(text: string) {
   if (text.length > MAX_BODY) return null;
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (typeof raw !== 'object' || raw === null) return null;
-  const { store, id, version, full } = raw as Record<string, unknown>;
+  const raw = attempt((): unknown => JSON.parse(text));
+  if (!isRecord(raw)) return null;
+  const { store, id, version, full } = raw;
   if (typeof store !== 'string' || typeof id !== 'string' || typeof version !== 'string') return null;
   return isValidTarget(store, id) && isValidVersion(version) ? { store, id, version, full: full === true } : null;
 }

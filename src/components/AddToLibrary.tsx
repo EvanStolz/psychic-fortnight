@@ -8,6 +8,7 @@ import { shrinkIcon } from '@/lib/ui/icon';
 import type { SaveResult } from '@/lib/ui/list';
 import { keyOf, remove, upsert } from '@/lib/ui/list';
 import { useList } from '@/lib/ui/useList';
+import { Glyph } from './parts';
 
 /** One button: add the extension to the library, update an older saved version, or take it out again. */
 export function AddToLibrary({ report }: { report: Report }) {
@@ -37,9 +38,7 @@ export function AddToLibrary({ report }: { report: Report }) {
   if (saved && !canUpdate(saved, report)) {
     return (
       <button type="button" className="add on" aria-pressed="true" title="Remove from library" onClick={() => update((l) => remove(l, key))}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-          <path d="M5 12l5 5 9-10" />
-        </svg>
+        <Glyph path="M5 12l5 5 9-10" stroke={2.5} />
         In library
       </button>
     );
@@ -53,9 +52,7 @@ export function AddToLibrary({ report }: { report: Report }) {
           </span>
         ) : null}
         <button type="button" className="add" onClick={() => void add()}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
+          <Glyph path="M12 5v14M5 12h14" stroke={2.5} />
           {saved ? 'Update in library' : 'Add to library'}
         </button>
       </span>

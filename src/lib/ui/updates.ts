@@ -1,11 +1,11 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
 import { askPatiently, forEachOf } from './ask';
 import type { Update } from './compare';
 import { checkEntry } from './compare';
 import type { Entry } from './list';
 import { keyOf } from './list';
+import { shared } from './shared';
 
 // The last update check. It lives in this tab's memory, so opening a report and coming back keeps the results.
 
@@ -15,14 +15,9 @@ export interface Updates {
   results: Map<string, { stamp: string; update: Update }>;
 }
 
-let state: Updates = { progress: null, results: new Map() };
-const NONE: Updates = { progress: null, results: new Map() };
-const listeners = new Set<() => void>();
-
-function set(next: Updates): void {
-  state = next;
-  for (const l of listeners) l();
-}
+const updates = shared<Updates>({ progress: null, results: new Map() });
+export const currentUpdates = updates.get;
+export const useUpdates = updates.use;
 
 /** Changes when the entry is saved again, so an old result is not shown against a new baseline. */
 function stamp(e: Entry): string {
@@ -30,34 +25,24 @@ function stamp(e: Entry): string {
 }
 
 export async function checkUpdates(list: Entry[]): Promise<void> {
-  if (state.progress) return;
-  set({ progress: { done: 0, total: list.length, waiting: false }, results: new Map() });
-  const onWait = (waiting: boolean) => {
-    if (state.progress) set({ ...state, progress: { ...state.progress, waiting } });
-  };
+  if (updates.get().progress) return;
+  let progress = { done: 0, total: list.length, waiting: false };
+  updates.set({ progress, results: new Map() });
   await forEachOf(list, async (entry) => {
-    const update = await checkEntry(entry, (full) => askPatiently(entry, full, onWait));
-    const results = new Map(state.results).set(keyOf(entry), { stamp: stamp(entry), update });
-    set({ progress: { done: (state.progress?.done ?? 0) + 1, total: list.length, waiting: state.progress?.waiting ?? false }, results });
+    const update = await checkEntry(entry, (full) =>
+      askPatiently(entry, full, (waiting) => {
+        progress = { ...progress, waiting };
+        updates.set({ ...updates.get(), progress });
+      }),
+    );
+    progress = { ...progress, done: progress.done + 1 };
+    updates.set({ progress, results: new Map(updates.get().results).set(keyOf(entry), { stamp: stamp(entry), update }) });
   });
-  set({ ...state, progress: null });
+  updates.set({ ...updates.get(), progress: null });
 }
 
 /** The result for an entry as it is saved now. */
-export function resultFor(updates: Updates, e: Entry): Update | null {
-  const hit = updates.results.get(keyOf(e));
-  return hit && hit.stamp === stamp(e) ? hit.update : null;
-}
-
-export const currentUpdates = (): Updates => state;
-
-export function useUpdates(): Updates {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    currentUpdates,
-    () => NONE,
-  );
+export function resultFor({ results }: Updates, e: Entry): Update | null {
+  const hit = results.get(keyOf(e));
+  return hit?.stamp === stamp(e) ? hit.update : null;
 }

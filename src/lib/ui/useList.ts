@@ -1,21 +1,37 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
 import type { Entry, SaveResult } from './list';
 import { forget, load, save, STORAGE_KEY } from './list';
+import { shared } from './shared';
 
 // One shared copy of the library per tab. When the reviewer lets this browser keep it, it is saved to local storage
 // and kept in step with other tabs; when they don't, it lives only in this tab's memory and is gone on reload.
 
+interface Library {
+  list: Entry[];
+  /** Whether this browser remembers it. */
+  keep: boolean;
+  /** False until the page's script has read what is stored. */
+  ready: boolean;
+}
+
 /** The only thing stored when keeping is off: the choice itself. */
 const KEEP_KEY = 'crx-sniffer:keep';
 
-const listeners = new Set<() => void>();
-let snapshot: Entry[] | null = null;
-let keepSnapshot: boolean | null = null;
-const EMPTY: Entry[] = [];
+const library = shared<Library>({ list: [], keep: true, ready: false }, () => {
+  window.addEventListener('storage', ({ key }) => {
+    if (key === STORAGE_KEY || key === KEEP_KEY) library.set(stored(library.get().list));
+  });
+  return stored([]);
+});
 
-function readKeep(): boolean {
+/** What this browser holds. `inTab` is the library when it holds none. */
+function stored(inTab: Entry[]): Library {
+  const keep = mayKeep();
+  return { list: keep ? load() : inTab, keep, ready: true };
+}
+
+function mayKeep(): boolean {
   try {
     return window.localStorage.getItem(KEEP_KEY) !== 'off';
   } catch {
@@ -23,44 +39,14 @@ function readKeep(): boolean {
   }
 }
 
-function notify(): void {
-  for (const l of listeners) l();
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY || e.key === KEEP_KEY) {
-      keepSnapshot = null;
-      if (getKeep()) snapshot = null;
-      listener();
-    }
-  };
-  window.addEventListener('storage', onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener('storage', onStorage);
-  };
-}
-
-function getKeep(): boolean {
-  keepSnapshot ??= readKeep();
-  return keepSnapshot;
-}
-
-function getSnapshot(): Entry[] {
-  snapshot ??= getKeep() ? load() : [];
-  return snapshot;
-}
-
 /** Turns keeping on (saves the current library) or off (deletes the stored copy, keeps it in this tab only). */
 function setKeep(on: boolean): boolean {
-  const current = getSnapshot();
+  const current = library.get();
   let ok = true;
   try {
     if (on) {
       window.localStorage.removeItem(KEEP_KEY);
-      ok = save(current) === 'ok';
+      ok = save(current.list) === 'ok';
     } else {
       window.localStorage.setItem(KEEP_KEY, 'off');
       forget();
@@ -69,30 +55,17 @@ function setKeep(on: boolean): boolean {
     ok = false;
     forget();
   }
-  keepSnapshot = on && ok;
-  notify();
+  library.set({ ...current, keep: on && ok });
   return ok;
 }
 
-export function useList(): {
-  list: Entry[];
-  ready: boolean;
-  keep: boolean;
-  setKeep: (on: boolean) => boolean;
-  /** Changes the library. When it cannot be saved, it stays as it was. */
-  update: (change: (list: Entry[]) => Entry[]) => SaveResult;
-} {
-  const list = useSyncExternalStore(subscribe, getSnapshot, () => EMPTY);
-  const keep = useSyncExternalStore(subscribe, getKeep, () => true);
-  const ready = useSyncExternalStore(subscribe, () => true, () => false);
-  const update = useCallback((change: (list: Entry[]) => Entry[]) => {
-    const next = change(getSnapshot());
-    const result = getKeep() ? save(next) : 'ok';
-    if (result === 'ok') {
-      snapshot = next;
-      notify();
-    }
-    return result;
-  }, []);
-  return { list, ready, keep, setKeep, update };
+/** Changes the library. When it cannot be saved, it stays as it was. */
+function update(change: (list: Entry[]) => Entry[]): SaveResult {
+  const current = library.get();
+  const list = change(current.list);
+  const result = current.keep ? save(list) : 'ok';
+  if (result === 'ok') library.set({ ...current, list });
+  return result;
 }
+
+export const useList = () => ({ ...library.use(), setKeep, update });

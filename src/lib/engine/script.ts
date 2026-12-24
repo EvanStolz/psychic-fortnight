@@ -48,53 +48,51 @@ let clean: CleanBodies;
 /** Null when every function has to be parsed. */
 let quiet: QuietBlocks | null;
 
+function visited(node: Node): Node {
+  if (WANTED.has(node.type)) reader.visit(node as AnyNode);
+  return node;
+}
+
 const ReadingParser = Parser.extend((Base) => {
   const base = Base.prototype as unknown as Internals;
   class Reading extends Base {
     finishNode(node: Node, type: string): Node {
-      const done = base.finishNode.call(this, node, type);
-      if (WANTED.has(type)) reader.visit(done as AnyNode);
-      return done;
+      return visited(base.finishNode.call(this, node, type));
     }
     finishNodeAt(node: Node, type: string, pos: number, loc: unknown): Node {
-      const done = base.finishNodeAt.call(this, node, type, pos, loc);
-      if (WANTED.has(type)) reader.visit(done as AnyNode);
-      return done;
+      return visited(base.finishNodeAt.call(this, node, type, pos, loc));
     }
 
     /** Skips a body no rule could match in. Bundles repeat the same functions, so one with the text of a clean one goes too. */
     parseFunctionBody(node: Parameters<Internals['parseFunctionBody']>[0], isArrow: boolean, isMethod: boolean, forInit: unknown): void {
       const self = this as unknown as Internals;
       const { input, start } = self;
-      if (input[start] !== '{') return base.parseFunctionBody.call(this, node, isArrow, isMethod, forInit);
-
+      const parse = (): void => base.parseFunctionBody.call(this, node, isArrow, isMethod, forInit);
+      if (input[start] !== '{') return parse();
+      /** Carries on from the closing brace, as if the body were empty. */
+      const skipTo = (end: number): void => {
+        self.pos = end - 1;
+        parse();
+      };
       const quietEnd = quiet?.endOf(start) ?? -1;
-      if (quietEnd > 0) {
-        // Carry on from the closing brace, as if the body were empty.
-        self.pos = quietEnd - 1;
-        return base.parseFunctionBody.call(this, node, isArrow, isMethod, forInit);
-      }
+      if (quietEnd > 0) return skipTo(quietEnd);
 
       // Whether a body talks to the network is only known when nothing in it was skipped.
       const key = `${quiet === null}${reader.createsScript}${self.strict}${self.inAsync}${self.inGenerator}${input.slice(start, start + START)}`;
-      const known = clean.get(key);
-      const same = known?.find((k) => input.startsWith(k.body, start));
+      const known = clean.get(key) ?? [];
+      const same = known.find((k) => input.startsWith(k.body, start));
       if (same) {
-        // Carry on from the closing brace, as if the body were empty.
-        self.pos = start + same.body.length - 1;
         reader.network ||= same.network;
-        return base.parseFunctionBody.call(this, node, isArrow, isMethod, forInit);
+        return skipTo(start + same.body.length);
       }
 
       const marks = reader.marks();
       const network = reader.network;
       reader.network = false;
-      base.parseFunctionBody.call(this, node, isArrow, isMethod, forInit);
+      parse();
       const end = self.lastTokEnd;
-      if (end - start >= MIN_BODY && reader.marks() === marks && (known?.length ?? 0) < MAX_SAME_START) {
-        const entry = { body: input.slice(start, end), network: reader.network };
-        if (known) known.push(entry);
-        else clean.set(key, [entry]);
+      if (end - start >= MIN_BODY && reader.marks() === marks && known.length < MAX_SAME_START) {
+        clean.set(key, [...known, { body: input.slice(start, end), network: reader.network }]);
       }
       reader.network ||= network;
       // Its nodes have been read, so the memory can go.

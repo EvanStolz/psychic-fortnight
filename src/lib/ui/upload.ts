@@ -5,13 +5,15 @@
 
 import { analyse } from '@/lib/engine/analyse';
 import { readContainer } from '@/lib/engine/crx';
+import { attempt } from '@/lib/engine/helpers';
+import type { Target } from '@/lib/engine/input';
 import { parseRetire, RETIRE_URL } from '@/lib/engine/libs';
 import { MALEXT_URL, parseMalExt } from '@/lib/engine/lists';
-import { parseManifest } from '@/lib/engine/manifest';
+import { geckoId, parseManifest } from '@/lib/engine/manifest';
 import type { ListingResult, Report, Store } from '@/lib/engine/types';
 import { unpack } from '@/lib/engine/unzip';
 
-export const MAX_UPLOAD_BYTES = 128 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 128 * 1024 * 1024;
 
 async function feed<T>(url: string, parse: (text: string) => T): Promise<T | null> {
   try {
@@ -23,26 +25,17 @@ async function feed<T>(url: string, parse: (text: string) => T): Promise<T | nul
 }
 
 /** The ID a package claims: the signed CRX ID, or the Firefox add-on ID in its manifest. */
-function peekId(bytes: Uint8Array): { store: Store; id: string } | null {
-  try {
-    const c = readContainer(bytes);
-    if (c.kind === 'crx3') return c.header.declaredId ? { store: 'chrome', id: c.header.declaredId } : null;
-    if (c.kind !== 'zip') return null;
-    const manifest = parseManifest(unpack(c.archive).files);
-    for (const key of ['browser_specific_settings', 'applications']) {
-      const bss = manifest[key];
-      if (bss && typeof bss === 'object' && !Array.isArray(bss)) {
-        const gecko = bss.gecko;
-        if (gecko && typeof gecko === 'object' && !Array.isArray(gecko) && typeof gecko.id === 'string') return { store: 'firefox', id: gecko.id };
-      }
-    }
-  } catch {
-    // analyse() reports the real problem.
-  }
-  return null;
+function peekId(bytes: Uint8Array): Target | null {
+  // analyse() reports the real problem when the file cannot be read.
+  return attempt(() => {
+    const container = readContainer(bytes);
+    if (container.kind === 'crx3') return container.header.declaredId ? { store: 'chrome', id: container.header.declaredId } : null;
+    const id = container.kind === 'zip' ? geckoId(parseManifest(unpack(container.archive).files)) : null;
+    return id === null ? null : { store: 'firefox', id };
+  });
 }
 
-async function listingFor(target: { store: Store; id: string } | null): Promise<{ store: Store | null; listing: ListingResult }> {
+async function listingFor(target: Target | null): Promise<{ store: Store | null; listing: ListingResult }> {
   let listing: ListingResult = { status: 'none' };
   if (!target) return { store: null, listing };
   const stores: Store[] = target.store === 'chrome' ? ['chrome', 'edge'] : [target.store];

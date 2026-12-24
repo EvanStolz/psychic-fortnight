@@ -13,14 +13,10 @@ export const TIER_NAME: Record<Tier, string> = { low: 'Low', medium: 'Medium', h
 export const AXIS_NAME: Record<Axis['name'], string> = { reach: 'Reach', code: 'Code', reputation: 'Reputation', change: 'Change' };
 
 /** Background class for a tier, from the five-step scale. Used only for small marks: dots and bar segments. */
-export function tierFill(tier: Tier | null): string {
-  return tier === 'low' ? 'f2' : tier === 'medium' ? 'f3' : tier === 'high' ? 'f4' : tier === 'critical' ? 'f5' : 'nofill';
-}
+export const tierFill = (tier: Tier | null): string => (tier ? `f${TIER_STEPS[tier] + 1}` : 'nofill');
 
 /** Text color class for a tier word. */
-export function tierText(tier: Tier | null): string {
-  return tier === 'low' ? 't2' : tier === 'medium' ? 't3' : tier === 'high' ? 't4' : tier === 'critical' ? 't5' : 'muted';
-}
+export const tierText = (tier: Tier | null): string => (tier ? `t${TIER_STEPS[tier] + 1}` : 'muted');
 
 /** How many of the four bar segments a tier fills. */
 export const TIER_STEPS: Record<Tier, number> = { low: 1, medium: 2, high: 3, critical: 4 };
@@ -38,9 +34,7 @@ export function megabytes(bytes: number): string {
   return `${mb < 10 ? mb.toFixed(2) : mb.toFixed(1)} MB`;
 }
 
-export function thousands(n: number): string {
-  return n.toLocaleString('en-US');
-}
+export const thousands = (n: number): string => n.toLocaleString('en-US');
 
 /** "13300" as "13.3K", for rating counts. */
 export function compact(n: number): string {
@@ -57,10 +51,10 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 /** "2026-11-06" as "Nov 6, 2026"; with `short`, "Nov 6". */
 export function day(iso: string, short = false): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  if (!m?.[1] || !m[2] || !m[3]) return iso;
-  const month = MONTHS[Number(m[2]) - 1] ?? m[2];
-  return short ? `${month} ${Number(m[3])}` : `${month} ${Number(m[3])}, ${m[1]}`;
+  const [, year, month, date] = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso) ?? [];
+  if (!year) return iso;
+  const dayOnly = `${MONTHS[Number(month) - 1] ?? month} ${Number(date)}`;
+  return short ? dayOnly : `${dayOnly}, ${year}`;
 }
 
 /** The grey line under the title: store, version and when it was checked, by the viewer's own date. */
@@ -90,9 +84,7 @@ export function kindStanding(report: Report): string | null {
 
 /** The report in one line, such as "Wide reach, Code High". A check that did not finish is always named. */
 export function summaryLine(report: Report): string {
-  return summaryParts(report)
-    .map((p) => p.text)
-    .join(', ');
+  return summaryParts(report).map((p) => p.text).join(', ');
 }
 
 /** The same line in pieces, with the tier of each warning for its color. */
@@ -125,7 +117,7 @@ export function reportSummary(report: Report): string {
 
 /** A library row's grey line: the summary, then the version. */
 export function entryLine(e: Entry): string {
-  return e.summary ? `${e.summary} · v${e.version}` : `v${e.version}`;
+  return [e.summary, `v${e.version}`].filter(Boolean).join(' · ');
 }
 
 /** "All sites, Cookies, +6 more". */
@@ -134,22 +126,23 @@ export function firstTwo(labels: string[]): string {
   return labels.length > 2 ? `${head}, +${labels.length - 2} more` : head;
 }
 
-const WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+
+const inWords = (count: number): string => NUMBERS[count] ?? thousands(count);
 
 /** "Three extensions, kept only in this browser." */
 export function libraryCount(count: number, keep: boolean): string {
-  const n = `${WORDS[count] ?? thousands(count)} ${count === 1 ? 'extension' : 'extensions'}`;
-  return keep ? `${n}, kept only in this browser.` : `${n}, kept in this tab only.`;
+  return `${inWords(count)} ${count === 1 ? 'extension' : 'extensions'}, kept ${keep ? 'only in this browser' : 'in this tab only'}.`;
 }
 
 /** After an update check: "Two changed since you saved them. One could not be checked." */
-export function updateCount(n: { changed: number; unsaved: number; failed: number }): string {
-  const word = (count: number) => WORDS[count] ?? thousands(count);
-  const parts: string[] = [];
-  if (n.changed > 0) parts.push(`${word(n.changed)} changed since you saved ${n.changed === 1 ? 'it' : 'them'}.`);
-  if (n.unsaved > 0) parts.push(`${word(n.unsaved)} ${n.unsaved === 1 ? 'has' : 'have'} no earlier details to compare.`);
-  if (n.failed > 0) parts.push(`${word(n.failed)} could not be checked.`);
-  return parts.length > 0 ? parts.join(' ') : 'Nothing changed.';
+export function updateCount({ changed, unsaved, failed }: { changed: number; unsaved: number; failed: number }): string {
+  const parts = [
+    changed > 0 && `${inWords(changed)} changed since you saved ${changed === 1 ? 'it' : 'them'}.`,
+    unsaved > 0 && `${inWords(unsaved)} ${unsaved === 1 ? 'has' : 'have'} no earlier details to compare.`,
+    failed > 0 && `${inWords(failed)} could not be checked.`,
+  ];
+  return parts.filter(Boolean).join(' ') || 'Nothing changed.';
 }
 
 export const STORAGE_ERROR: Record<'full' | 'blocked', string> = {

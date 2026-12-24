@@ -1,4 +1,4 @@
-// Finds the places in a script where a rule could match, so the rest need not be parsed. Every rule in code.ts matches a
+// Finds the places in a script where a rule could match, so the rest need not be parsed. Every rule in nodes.ts matches a
 // shape listed here, so code with none of them, even written with escapes, cannot match one. When a rule is added there,
 // add its shape here.
 

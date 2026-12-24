@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { useState } from 'react';
+import { Out } from './parts';
 
 interface Props {
   name: string;
@@ -34,9 +35,7 @@ export function AttackRow({ name, year, result, story, source, update }: Props) 
         <div className="story">
           <span className="show-sm">{result.why}. </span>
           {story}{' '}
-          <a href={source} rel="noopener noreferrer" target="_blank">
-            Source
-          </a>
+          <Out url={source} />
           <div>{update}</div>
         </div>
       ) : null}

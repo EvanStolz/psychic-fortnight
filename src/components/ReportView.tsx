@@ -1,10 +1,12 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import type { ScoredAxis } from '@/lib/engine/axes';
+import { plural, unique } from '@/lib/engine/helpers';
 import { reachWord, shareBelow, spread } from '@/lib/engine/peers';
 import type { Snapshot } from '@/lib/engine/snapshot';
-import type { Axis, Report } from '@/lib/engine/types';
+import type { Report } from '@/lib/engine/types';
 import { changeRow } from '@/lib/ui/compare';
 import { kindStanding, metaLine, standing, TIER_NAME, tierText } from '@/lib/ui/format';
 import type { Entry } from '@/lib/ui/list';
@@ -13,6 +15,7 @@ import { useList } from '@/lib/ui/useList';
 import { AddToLibrary } from './AddToLibrary';
 import { Details } from './Details';
 import { Findings } from './Findings';
+import { Out } from './parts';
 
 const TABS = ['Findings', 'Details'] as const;
 
@@ -20,7 +23,7 @@ const TABS = ['Findings', 'Details'] as const;
 export function ReportView({ report, codeError, onRetry }: { report: Report; codeError?: string; onRetry: () => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>('Findings');
   const { list } = useList();
-  const { id, store, axes, package: pkg } = report;
+  const { id, store, package: pkg } = report;
   const saved = id ? list.find((e) => keyOf(e) === keyOf({ store, id })) : undefined;
   const before = saved?.baseline ?? null;
 
@@ -44,11 +47,7 @@ export function ReportView({ report, codeError, onRetry }: { report: Report; cod
           {report.hardFails.map((f) => (
             <p key={f.rule}>
               <b>Hard fail: {f.label}.</b> {f.detail}{' '}
-              {f.source ? (
-                <a href={f.source} rel="noopener noreferrer" target="_blank">
-                  Source
-                </a>
-              ) : null}
+              {f.source ? <Out url={f.source} /> : null}
             </p>
           ))}
         </div>
@@ -67,11 +66,9 @@ export function ReportView({ report, codeError, onRetry }: { report: Report; cod
       ) : (
         <>
           <div className="sum">
-            <Score title="Reach" name="reach" axis={axes.reach} report={report} before={before} />
+            <Score title="Reach" name="reach" report={report} before={before} />
             {codeError ? (
-              <div>
-                <h2>Code warnings</h2>
-                <div className="big muted">Not analysed</div>
+              <Unscored title="Code warnings">
                 <p className="cap" role="alert">
                   {codeError}
                 </p>
@@ -80,11 +77,11 @@ export function ReportView({ report, codeError, onRetry }: { report: Report; cod
                     Try again
                   </button>
                 </p>
-              </div>
+              </Unscored>
             ) : (
-              <Score title="Code warnings" name="code" axis={axes.code} report={report} before={before} />
+              <Score title="Code warnings" name="code" report={report} before={before} />
             )}
-            <Score title="Reputation warnings" name="reputation" axis={axes.reputation} report={report} before={before} />
+            <Score title="Reputation warnings" name="reputation" report={report} before={before} />
           </div>
           {saved && !report.pending ? <Changes saved={saved} report={report} /> : null}
           <Findings report={report} />
@@ -95,8 +92,8 @@ export function ReportView({ report, codeError, onRetry }: { report: Report; cod
 }
 
 /** One result with its points, and where they fall among popular extensions. */
-function Score({ title, name, axis, report, before }: { title: string; name: ScoredAxis; axis: Axis; report: Report; before: Snapshot | null }) {
-  const { points, tier, share } = axis;
+function Score({ title, name, report, before }: { title: string; name: ScoredAxis; report: Report; before: Snapshot | null }) {
+  const { points, tier, share, status } = report.axes[name];
   if (report.pending && name === 'code') {
     return (
       <div className="reading">
@@ -109,18 +106,12 @@ function Score({ title, name, axis, report, before }: { title: string; name: Sco
       </div>
     );
   }
-  if (share === null) {
-    return (
-      <div>
-        <h2>{title}</h2>
-        <div className="big muted">Not analysed</div>
-      </div>
-    );
-  }
+  if (share === null) return <Unscored title={title} />;
   const { bars, step, mine } = spread(name, points);
   const most = Math.max(...bars);
   const caption = standing(name, points);
-  const kind = name === 'reach' ? kindStanding(report) : null;
+  const isReach = name === 'reach';
+  const kind = isReach ? kindStanding(report) : null;
   // Shares can only be compared when both were scored by the same rules.
   const then = before?.rulesVersion === report.rulesVersion ? before.points[name] : null;
   const was = then === null || then === points ? '' : `, ${shareBelow(name, then)}% when saved`;
@@ -128,12 +119,12 @@ function Score({ title, name, axis, report, before }: { title: string; name: Sco
     <div>
       <h2>{title}</h2>
       <div className="big">
-        <span className={name === 'reach' ? undefined : tierText(tier)}>{name === 'reach' ? reachWord(share) : tier ? TIER_NAME[tier] : '-'}</span>
+        <span className={isReach ? undefined : tierText(tier)}>{isReach ? reachWord(share) : tier ? TIER_NAME[tier] : '-'}</span>
         <small>
-          {points} {points === 1 ? 'point' : 'points'}
+          {plural(points, 'point')}
         </small>
       </div>
-      <div className={`bars ${name === 'reach' ? '' : tierText(tier)}`} role="img" aria-label={caption}>
+      <div className={`bars ${isReach ? '' : tierText(tier)}`} role="img" aria-label={caption}>
         {bars.map((n, i) => (
           <i
             key={i}
@@ -146,9 +137,19 @@ function Score({ title, name, axis, report, before }: { title: string; name: Sco
       <p className="cap">
         {caption}
         {was}
-        {axis.status === 'partial' ? '. Not every check could run' : ''}
+        {status === 'partial' ? '. Not every check could run' : ''}
       </p>
       {kind ? <p className="cap">{kind}</p> : null}
+    </div>
+  );
+}
+
+function Unscored({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div>
+      <h2>{title}</h2>
+      <div className="big muted">Not analysed</div>
+      {children}
     </div>
   );
 }
@@ -190,7 +191,7 @@ function Changes({ saved, report }: { saved: Entry; report: Report }) {
             <td>{summary}</td>
           </tr>
         )}
-        {[...new Set([...axis.gaps, ...notes])]
+        {unique([...axis.gaps, ...notes])
           .filter((n) => n !== summary)
           .map((n) => (
             <tr key={n}>

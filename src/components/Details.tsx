@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
-import type { Listing, Report } from '@/lib/engine/types';
+import { plural } from '@/lib/engine/helpers';
+import type { Snapshot } from '@/lib/engine/snapshot';
+import type { Facts as CodeFacts, Listing, Report } from '@/lib/engine/types';
 import { day, listLine, megabytes, STORE_SITE, thousands } from '@/lib/ui/format';
 
 type Fact = [name: string, value: ReactNode, mono?: boolean];
@@ -7,51 +9,38 @@ type Fact = [name: string, value: ReactNode, mono?: boolean];
 /** Plain facts about the package and its listing. Nothing here is a judgement. */
 export function Details({ report }: { report: Report }) {
   const { package: pkg, listing, snapshot, signature, facts } = report;
-  const listingGap = report.axes.reputation.gaps.find((g) => /store/i.test(g)) ?? 'Not listed in a store';
-  const more = (key: 'permissions' | 'optional' | 'hosts' | 'optionalHosts' | 'domains' | 'libraries') => (snapshot?.cut[key] ? ', and more' : '');
-  const list = (items: string[], rest = '') => (items.length > 0 ? `${items.map((h) => (h === '*' ? 'All sites' : h)).join(', ')}${rest}` : 'None');
 
-  const sites = (names: string[]) => (names[0] === '*' ? 'All' : list(names));
+  const packageFacts: Fact[] = pkg
+    ? [
+        ['SHA-256', pkg.sha256, true],
+        ['Description', pkg.description || 'None'],
+        ['Version', pkg.version],
+        ['Manifest', `Version ${pkg.manifestVersion}`],
+        ['Size', megabytes(pkg.bytes)],
+        ['Files', `${thousands(pkg.files)}${snapshot ? `, of which ${thousands(pkg.scripts)} are scripts` : ''}`],
+      ]
+    : [];
+  const publisherFacts: Fact[] = listing
+    ? [
+        ['Name', listing.publisher.name ?? 'Not given'],
+        ['Website', <Web key="w" url={listing.publisher.website} />],
+        ['Email', listing.publisher.email ?? 'Not given'],
+        ['Privacy policy', listing.privacyPolicy ? <Web key="p" url={listing.privacyPolicy} /> : policy(listing)],
+      ]
+    : [['Name', report.axes.reputation.gaps.find((g) => /store/i.test(g)) ?? 'Not listed in a store']];
 
   return (
     <>
       <Facts
         title="Package"
-        facts={[
-          ['ID', report.id ?? 'None', true],
-          ...(pkg
-            ? ([
-                ['SHA-256', pkg.sha256, true],
-                ['Description', pkg.description || 'None'],
-                ['Version', pkg.version],
-                ['Manifest', `Version ${pkg.manifestVersion}`],
-                ['Size', megabytes(pkg.bytes)],
-                ['Files', `${thousands(pkg.files)}${snapshot === null ? '' : `, of which ${thousands(pkg.scripts)} are scripts`}`],
-              ] satisfies Fact[])
-            : []),
-          ['Signature', signature?.detail ?? 'Not analysed'],
-          ...(snapshot ? ([['Libraries', list(snapshot.libraries, more('libraries'))]] satisfies Fact[]) : []),
-        ]}
+        facts={[['ID', report.id ?? 'None', true], ...packageFacts, ['Signature', signature?.detail ?? 'Not analysed'], ...(snapshot ? [['Libraries', saved(snapshot, 'libraries')] as Fact] : [])]}
       />
-      <Facts
-        title="Publisher"
-        facts={[
-          ...(listing
-            ? ([
-                ['Name', listing.publisher.name ?? 'Not given'],
-                ['Website', <Out key="w" url={listing.publisher.website} />],
-                ['Email', listing.publisher.email ?? 'Not given'],
-                ['Privacy policy', listing.privacyPolicy ? <Out key="p" url={listing.privacyPolicy} /> : policy(listing)],
-              ] satisfies Fact[])
-            : ([['Name', listingGap]] satisfies Fact[])),
-          ['Malware lists', listLine(report)],
-        ]}
-      />
+      <Facts title="Publisher" facts={[...publisherFacts, ['Malware lists', listLine(report)]]} />
       {listing ? (
         <Facts
           title="Store listing"
           facts={[
-            ['Store', <Out key="s" url={listing.url} label={report.store ? STORE_SITE[report.store] : undefined} />],
+            ['Store', <Web key="s" url={listing.url} label={report.store ? STORE_SITE[report.store] : undefined} />],
             ['Users', listing.users === null ? 'Not shown' : thousands(listing.users)],
             ['Rating', listing.rating === null ? 'Not shown' : `${listing.rating.toFixed(1)}${listing.ratingCount ? ` from ${thousands(listing.ratingCount)} ratings` : ''}`],
             ['Updated', listing.updated ? day(listing.updated) : 'Not shown'],
@@ -59,50 +48,58 @@ export function Details({ report }: { report: Report }) {
         />
       ) : null}
       {report.pending ? <p className="status muted">Reading the code…</p> : null}
-      {snapshot ? (
-        <>
-          <Facts
-            title="Manifest asks for"
-            facts={[
-              ['Sites', list(snapshot.hosts, more('hosts'))],
-              ...(facts
-                ? ([
-                    ['Work sites', sites(facts.work)],
-                    ['AI sites', sites(facts.ai)],
-                  ] satisfies Fact[])
-                : []),
-              ['Permissions', list(snapshot.permissions, more('permissions')), snapshot.permissions.length > 0],
-              ['Optional', list([...snapshot.optionalHosts, ...snapshot.optional], more('optional') || more('optionalHosts'))],
-            ]}
-          />
-          {facts ? (
-            <Facts
-              title="Services named in the code"
-              facts={[
-                ...(facts.tooLarge ? ([['Not analysed', `${facts.tooLarge === 1 ? '1 script' : `${facts.tooLarge} scripts`}, too large to read`]] satisfies Fact[]) : []),
-                ['Usage tracking', list(facts.usage)],
-                ['Error reports', list(facts.errors)],
-                ['Online settings', list(facts.settings)],
-              ]}
-            />
-          ) : null}
-          <section className="d">
-            <h2>Domains named in the code</h2>
-            {snapshot.domains.length > 0 ? (
-              <ul className="domains">
-                {snapshot.domains.map((d) => (
-                  <li key={d}>{d}</li>
-                ))}
-                {more('domains') ? <li className="muted">and more</li> : null}
-              </ul>
-            ) : (
-              <p>None</p>
-            )}
-          </section>
-        </>
-      ) : null}
+      {snapshot && facts ? <FromCode snapshot={snapshot} facts={facts} /> : null}
     </>
   );
+}
+
+/** What is only known once the whole package has been read. */
+function FromCode({ snapshot, facts }: { snapshot: Snapshot; facts: CodeFacts }) {
+  const sites = (names: string[]): string => (names[0] === '*' ? 'All' : inWords(names));
+  const { permissions, domains, cut } = snapshot;
+  return (
+    <>
+      <Facts
+        title="Manifest asks for"
+        facts={[
+          ['Sites', saved(snapshot, 'hosts')],
+          ['Work sites', sites(facts.work)],
+          ['AI sites', sites(facts.ai)],
+          ['Permissions', saved(snapshot, 'permissions'), permissions.length > 0],
+          ['Optional', saved(snapshot, 'optionalHosts', 'optional')],
+        ]}
+      />
+      <Facts
+        title="Services named in the code"
+        facts={[
+          ...(facts.tooLarge ? [['Not analysed', `${plural(facts.tooLarge, 'script')}, too large to read`] as Fact] : []),
+          ['Usage tracking', inWords(facts.usage)],
+          ['Error reports', inWords(facts.errors)],
+          ['Online settings', inWords(facts.settings)],
+        ]}
+      />
+      <section className="d">
+        <h2>Domains named in the code</h2>
+        {domains.length > 0 ? (
+          <ul className="domains">
+            {domains.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+            {cut.domains ? <li className="muted">and more</li> : null}
+          </ul>
+        ) : (
+          <p>None</p>
+        )}
+      </section>
+    </>
+  );
+}
+
+const inWords = (items: string[]): string => items.map((item) => (item === '*' ? 'All sites' : item)).join(', ') || 'None';
+
+/** Lists kept with the report. A long one was cut there, and says so. */
+function saved(snapshot: Snapshot, ...keys: ('permissions' | 'optional' | 'hosts' | 'optionalHosts' | 'libraries')[]): string {
+  return `${inWords(keys.flatMap((key) => snapshot[key]))}${keys.some((key) => snapshot.cut[key]) ? ', and more' : ''}`;
 }
 
 function policy(listing: Listing): string {
@@ -126,7 +123,7 @@ function Facts({ title, facts }: { title: string; facts: Fact[] }) {
 }
 
 /** A link out, shown as its address. Publishers write these, so only web addresses become links. */
-function Out({ url, label }: { url: string | null; label?: string }) {
+function Web({ url, label }: { url: string | null; label?: string }) {
   if (!url) return 'Not given';
   if (!/^https?:\/\//i.test(url)) return url;
   return (

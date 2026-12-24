@@ -76,7 +76,8 @@ Evan added these on 2026-12-23, for after item 17, in this order.
 1. Done 2026-12-24. 2x as fast reading the extension results from the server, like a typical user would. Times are in
    section 1.
 2. Halve the code, with identical results on those 1,000 extensions. Human readable, self documenting, strong clean
-   open-source styled code base. It is not open source, but just like one.
+   open-source styled code base. It is not open source, but just like one. Tidied 2026-12-24 but not halved: 8,607 lines
+   became 7,887, with the same results on 1,364 extensions. What is left does a job, so reaching half means dropping features.
 3. Turn every bug we've fixed into a property test, and throw broken and hostile files at the reader. Fold the tests down
    when possible and don't bloat them. Skip one for a one-off that is 100% not going to happen again.
 4. List every rule the app relies on and try to break or prove each one, starting with "a check that didn't run never counts
@@ -106,7 +107,7 @@ Known gaps from the review of pull request 16, most important first. The first t
 
 1. Fixed 2026-12-24. A compressed file whose stated size is too small was cut to that size, and an `eval` after the cut went
    unseen. Chrome unpacks and runs the whole file, so the checker now reads it to its end too. In `src/lib/engine/zip.ts`.
-2. A package that cannot be read is not checked against the malware list, though its ID is known. In `unreadableReport` in
+2. A package that cannot be read is not checked against the malware list, though its ID is known. In `begin` in
    `src/lib/engine/analyse.ts`.
 3. The list and the library say such a package "could not be read" and drop its red flag for a failed signature. In
    `src/lib/ui/bulk.ts` and `src/lib/ui/compare.ts`.
@@ -165,3 +166,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-24 | Package safety | `claude/project-thread-tyn1tb` | An unsigned zip from Chrome or Edge is a red flag, and a zip cannot get past the size limits with a false size |
 | 2026-12-24 | Hidden code in zips | `claude/project-thread-czj3zh` | A file that holds more than the zip says is read to its end, as Chrome does. Code past a false size was missed before |
 | 2026-12-24 | Twice as fast | `claude/project-thread-11m3pd` | A first check takes about half the time and half the processor time. Same reports as before on 1,335 popular extensions |
+| 2026-12-24 | Tidy code | `claude/project-thread-igm61r` | 8% fewer lines, each rule and its wording in one table, shared page parts. Same reports as before on 1,364 popular extensions and on damaged copies |

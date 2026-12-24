@@ -26,7 +26,7 @@ function parses(source: string): boolean {
   });
 }
 
-/** One script per rule in code.ts, some written to hide the word a plain search would look for. */
+/** One script per rule in nodes.ts, some written to hide the word a plain search would look for. */
 const FLAGGED = [
   'eval(x)', 'eval /* ( */ (x)', 'eval // a\n (x)', '(window.eval)(x)', 'window[ "eval" /* a */ ](x)', 'eval?.(x)', 'Function("a", "b" + c)', 'Function(`${s}`)', '"use strict"; Function("return this")(); new Function(s)()',
   '\\u0065val(x)', 'window["ev\\x61l"](x)', 'new Function("a", s)', 'window["Function"](s)', '(Function)(s)', 'Function /* a */ (s)', '\\u{46}unction(s)',

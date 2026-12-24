@@ -1,9 +1,9 @@
 import { strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import type { Json } from './manifest';
+import type { JsonObject } from './helpers';
 import { analyseManifest, hostReach, parseLooseJson, parseManifest, remoteScriptSources } from './manifest';
 
-function run(manifest: Record<string, Json>, extra: Record<string, string> = {}, chromium = false) {
+function run(manifest: JsonObject, extra: Record<string, string> = {}, chromium = false) {
   const files = new Map<string, Uint8Array>([['manifest.json', strToU8(JSON.stringify(manifest))]]);
   for (const [k, v] of Object.entries(extra)) files.set(k, strToU8(v));
   return analyseManifest(parseManifest(files), files, chromium);
@@ -60,6 +60,9 @@ describe('reach points', () => {
 
   it('reports permissions the rules do not know', () => {
     expect(run({ ...base, permissions: ['storage', 'somethingNew'] }).unknown).toEqual(['somethingNew']);
+    // The name of something every object has is no exception.
+    const odd = run({ ...base, permissions: ['constructor'] });
+    expect([odd.unknown, odd.reach.total()]).toEqual([['constructor'], 0]);
   });
 
   it('flags messaging from any extension', () => {
@@ -88,7 +91,7 @@ describe('hard fails and code findings', () => {
     const mv3 = { ...base, manifest_version: 3, content_scripts: [{ matches: ['https://a.com/*'], js: ['c.js'] }] };
     expect(run(mv3, {}, true).webScripts).toEqual(['c.js']);
     expect(run(mv3).webScripts).toBeNull();
-    const looser: Record<string, Json>[] = [{ manifest_version: 2 }, { permissions: ['scripting'] }, { optional_permissions: ['userScripts'] }, { sandbox: { pages: ['s.html'] } }];
+    const looser: JsonObject[] = [{ manifest_version: 2 }, { permissions: ['scripting'] }, { optional_permissions: ['userScripts'] }, { sandbox: { pages: ['s.html'] } }];
     for (const more of looser) {
       expect(run({ ...mv3, ...more }, {}, true).webScripts).toBeNull();
     }
@@ -108,7 +111,7 @@ describe('package details', () => {
     );
     expect(r.info).toMatchObject({ name: 'Real Name', description: '' });
     expect(run({ ...base, description: ' Blocks ads ' }).info.description).toBe('Blocks ads');
-    expect(r.info.icon).toEqual({ path: 'i128.png', size: 128 });
+    expect(r.info.icon).toBe('i128.png');
   });
 
   it('reads the Firefox add-on ID', () => {

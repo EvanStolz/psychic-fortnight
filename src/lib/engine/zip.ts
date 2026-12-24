@@ -8,9 +8,9 @@ import { Inflate as InflateStream, inflateSync } from 'fflate';
 export type Inflate = (data: Uint8Array, size: number) => Uint8Array | null;
 
 /** Called as a file turns out larger than counted so far. Throws when that is too large, which stops the reading. */
-export type Grow = (name: string, size: number, counted: number) => void;
+type Grow = (name: string, size: number, counted: number) => void;
 
-export interface ZipEntry {
+interface ZipEntry {
   name: string;
   /** The size the archive gives, which can be false. A stored file is as long as its data, whatever the archive says. */
   originalSize: number;

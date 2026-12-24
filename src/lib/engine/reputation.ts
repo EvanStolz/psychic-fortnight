@@ -19,20 +19,10 @@ export interface Reputation {
 /** `sha256` is the package's hash, or null when only the ID is known. */
 export function checkReputation(badList: BadList | null, id: string | null, sha256: string | null, listing: ListingResult): Reputation {
   const tally = new Tally();
-  const hardFails: HardFail[] = [];
-  const gaps: string[] = [];
-  let checks = 0;
-  if (badList) {
-    checkLists(badList, id, sha256, listing.status === 'ok', tally, hardFails);
-    checks++;
-  } else {
-    gaps.push('Malware list did not load');
-  }
-  if (listing.status === 'ok' || listing.status === 'gone') {
-    scoreListing(listing, tally);
-    checks++;
-  } else {
-    gaps.push(listing.status === 'error' ? `Store listing did not load: ${listing.reason}` : 'Not listed in a store');
-  }
-  return { tally, hardFails, gaps, none: checks === 0 };
+  const hardFails = badList ? checkLists(badList, id, sha256, listing.status === 'ok', tally) : [];
+  scoreListing(listing, tally);
+  const gaps = badList ? [] : ['Malware list did not load'];
+  if (listing.status === 'error') gaps.push(`Store listing did not load: ${listing.reason}`);
+  if (listing.status === 'none') gaps.push('Not listed in a store');
+  return { tally, hardFails, gaps, none: gaps.length === 2 };
 }

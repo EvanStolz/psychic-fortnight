@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { GITHUB, SOURCE } from '@/lib/site';
-import { useSniffing } from '@/lib/ui/sniff';
+import { sniffing } from '@/lib/ui/shared';
 import { LabArt, noseDown } from './LabArt';
 
 const PAGES = [
@@ -14,11 +14,11 @@ const PAGES = [
 
 export function Header() {
   const path = usePathname();
-  const sniffing = useSniffing();
+  const noseIsDown = sniffing.use();
   return (
     <header>
       {/* The home page has the big sitting dog, so the small one keeps its space but stays out of sight there. */}
-      <Link href="/" className={path === '/' && !sniffing ? 'dog off' : 'dog'} aria-label="CRX Sniffer home">
+      <Link href="/" className={path === '/' && !noseIsDown ? 'dog off' : 'dog'} aria-label="CRX Sniffer home">
         <LabArt art={noseDown} />
       </Link>
       <nav aria-label="Pages">

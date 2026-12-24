@@ -1,5 +1,6 @@
 // Which domains a script names, and how hosts shorten to the part someone registered.
 
+import { attempt } from './helpers';
 import type { ServiceNames } from './services';
 
 /** Endings where the name in front is the registered part, including hosts that give each customer a subdomain. */
@@ -17,13 +18,7 @@ export function registeredDomain(host: string): string {
 }
 
 /** The registered domain of an address, or null when it is not one. */
-export function domainOf(url: string | null): string | null {
-  try {
-    return url ? registeredDomain(new URL(url).hostname) : null;
-  } catch {
-    return null;
-  }
-}
+export const domainOf = (url: string | null): string | null => attempt(() => (url ? registeredDomain(new URL(url).hostname) : null));
 
 /** An address right after a quote, so most comments do not match. One built while running cannot be seen. */
 const ADDRESS = /["'`](?:https?|wss?):(?:\\?\/){2}([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]+)(?![a-z0-9.@-])((?:\\?\/[^"'`\\\s<>$?#{}/]{0,80}){0,12})/gi;

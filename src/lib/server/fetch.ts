@@ -1,5 +1,7 @@
 // Outbound requests with a size cap and a timeout, so one slow or huge response cannot exhaust a function.
 
+import { concat } from '@/lib/engine/helpers';
+
 export class FetchError extends Error {
   constructor(
     message: string,
@@ -39,38 +41,23 @@ async function fetchOnce(url: string, maxBytes: number, init: RequestInit): Prom
     cache: 'no-store',
     headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'en-US,en;q=0.9', ...init.headers },
   });
-  const declared = Number(res.headers.get('content-length'));
-  if (declared > maxBytes) {
+  const tooLarge = () => new FetchError(`The file is larger than ${Math.round(maxBytes / 1024 / 1024)} MB.`, res.status);
+  if (Number(res.headers.get('content-length')) > maxBytes) {
     await res.body?.cancel();
-    throw new FetchError(`The file is larger than ${Math.round(maxBytes / 1024 / 1024)} MB.`, res.status);
+    throw tooLarge();
   }
   const chunks: Uint8Array[] = [];
   let total = 0;
-  if (res.body) {
-    const reader = res.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.length;
-      if (total > maxBytes) {
-        await reader.cancel();
-        throw new FetchError(`The file is larger than ${Math.round(maxBytes / 1024 / 1024)} MB.`, res.status);
-      }
-      chunks.push(value);
-    }
+  // Leaving the loop early also stops the download.
+  for await (const chunk of res.body ?? []) {
+    total += chunk.length;
+    if (total > maxBytes) throw tooLarge();
+    chunks.push(chunk);
   }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    bytes.set(c, offset);
-    offset += c.length;
-  }
-  return { status: res.status, url: res.url, headers: res.headers, bytes };
+  return { status: res.status, url: res.url, headers: res.headers, bytes: concat(...chunks) };
 }
 
-export function asText(f: Fetched): string {
-  return new TextDecoder().decode(f.bytes);
-}
+export const asText = (f: Fetched): string => new TextDecoder().decode(f.bytes);
 
 export function asJson(f: Fetched): unknown {
   try {

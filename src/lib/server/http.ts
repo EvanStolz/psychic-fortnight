@@ -1,7 +1,8 @@
 // Response helpers. Reports are cached by the CDN per store, ID and version; nothing about the viewer is kept.
 
-import { ManifestError } from '@/lib/engine/manifest';
 import { PackageError } from '@/lib/engine/crx';
+import { attempt } from '@/lib/engine/helpers';
+import { ManifestError } from '@/lib/engine/manifest';
 import type { Report } from '@/lib/engine/types';
 import { FetchError } from './fetch';
 
@@ -95,10 +96,5 @@ function explain(e: unknown): { message: string; status: number; cache?: string 
 
 /** Route parameters arrive percent-encoded in some runtimes and decoded in others. */
 export function param(raw: string): string {
-  if (!raw.includes('%')) return raw;
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
+  return attempt(() => decodeURIComponent(raw)) ?? raw;
 }

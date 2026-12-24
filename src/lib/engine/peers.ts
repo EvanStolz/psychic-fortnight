@@ -9,14 +9,12 @@ import data from './peers.json';
 export const PEERS: { count: number; date: string } = { count: data.count, date: data.date };
 
 /** Below the first share is Narrow, from the second up is Wide. */
-export const REACH_SHARES: [number, number] = [20, 80];
-export type ReachWord = 'Narrow' | 'Typical' | 'Wide';
+const REACH_SHARES: [number, number] = [20, 80];
+type ReachWord = 'Narrow' | 'Typical' | 'Wide';
 
 /** The percent of popular extensions with fewer points. Never 100, since no extension is above itself. */
 export function shareBelow(axis: ScoredAxis, points: number): number {
-  let below = 0;
-  for (const [p, n] of data[axis]) if (p !== undefined && n !== undefined && p < points) below += n;
-  return Math.min(99, Math.round((100 * below) / data.count));
+  return Math.min(99, Math.round((100 * total(data[axis].filter(([p = 0]) => p < points))) / data.count));
 }
 
 /** The percent of popular extensions with exactly these points. */

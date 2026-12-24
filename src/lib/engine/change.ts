@@ -1,9 +1,11 @@
 // Compares a saved version with the current one and scores what is new. Removals never score.
 
 import { domainOf } from './domains';
+import { unique } from './helpers';
+import { emailDomain } from './listing';
+import { CHANGE_RULES, FREE_EMAIL_DOMAINS, HARD_FAILS, LISTING_RULES, tierFor } from './rules';
 import type { Snapshot } from './snapshot';
 import { contacts } from './snapshot';
-import { CHANGE_RULES, FREE_EMAIL_DOMAINS, HARD_FAILS, tierFor } from './rules';
 import type { Finding, Listing, Report, Tier } from './types';
 import { RULES_VERSION } from './types';
 
@@ -19,9 +21,6 @@ export interface Change {
 
 /** Rules added after snapshots began, by the rules version that brought them. A new rule is not a new behaviour. */
 const RULE_SINCE: Record<string, number> = { 'remote-own': 4 };
-
-/** These come from the store listing, so they say nothing when an earlier listing was not saved. */
-const LISTING_RULES = new Set(['no-privacy-policy', 'not-trader', 'free-email', 'no-website']);
 
 const SAME_SCRIPTS = 'Scripts are the same';
 
@@ -39,7 +38,7 @@ export function compareStore(before: Snapshot, now: { listing: Listing | null; f
     rulesVersion: RULES_VERSION,
     listing: now.listing && contacts(now.listing),
     findings: [...before.findings.filter(([rule]) => !fresh.has(rule)), ...now.findings.map((f): [string, number] => [f.rule, f.points])],
-    hardFails: [...new Set([...before.hardFails, ...now.hardFails])],
+    hardFails: unique([...before.hardFails, ...now.hardFails]),
   };
   const change = compare(before, snapshot, labelsOf(now.findings));
   // The package was not read again, so nothing can be said about its scripts.
@@ -60,7 +59,7 @@ export function compare(before: Snapshot, now: Snapshot, labels: Map<string, str
   const findings: Finding[] = [];
   const notes: string[] = [];
   const gaps: string[] = [];
-  const add = (rule: keyof typeof CHANGE_RULES, where: string[] = []): void => {
+  const add = (rule: keyof typeof CHANGE_RULES, ...where: string[]): void => {
     findings.push({ rule, points: CHANGE_RULES[rule].points, label: CHANGE_RULES[rule].label, where });
   };
 
@@ -69,78 +68,73 @@ export function compare(before: Snapshot, now: Snapshot, labels: Map<string, str
   let laterRules = false;
   for (const [group, { points, rule }] of grouped(now)) {
     if (LISTING_RULES.has(rule) && !before.listing) continue;
-    if ((RULE_SINCE[rule] ?? 0) > before.rulesVersion) laterRules = true;
-    else {
-      const more = points - (old.get(group)?.points ?? 0);
-      // A finding both versions have can only move by points changing in the rules, unless its rule moved too.
-      if (more > 0 && !(old.get(group)?.rule === rule && before.rulesVersion !== now.rulesVersion)) findings.push({ rule, points: more, label: labels.get(rule) ?? rule, where: [] });
+    if ((RULE_SINCE[rule] ?? 0) > before.rulesVersion) {
+      laterRules = true;
+      continue;
     }
+    const earlier = old.get(group);
+    const more = points - (earlier?.points ?? 0);
+    // A finding both versions have can only move by points changing in the rules, unless its rule moved too.
+    const rulesMoved = earlier?.rule === rule && before.rulesVersion !== now.rulesVersion;
+    if (more > 0 && !rulesMoved) findings.push({ rule, points: more, label: labels.get(rule) ?? rule, where: [] });
   }
   if (laterRules) notes.push('Some rules are newer than the saved version and were left out');
 
   const fails = now.hardFails.filter((f) => !before.hardFails.includes(f));
-  if (fails.length > 0) add('hardFail', fails.map((f) => FAIL_LABEL[f] ?? f));
+  if (fails.length > 0) add('hardFail', ...fails.map((f) => (HARD_FAILS as Record<string, { label: string }>)[f]?.label ?? f));
 
-  const code = before.scriptsHash !== now.scriptsHash;
-  const a = before.listing;
-  const b = now.listing;
+  const newCode = before.scriptsHash !== now.scriptsHash;
+  const [a, b] = [before.listing, now.listing];
   if (a && b) {
-    const moved = (key: 'website' | 'privacyPolicy'): string[] | null => {
-      const [x, y] = [domainOf(a[key]), domainOf(b[key])];
-      return x && y && x !== y ? [`${x} to ${y}`] : null;
+    const moved = (key: 'website' | 'privacyPolicy'): string | null => {
+      const [from, to] = [domainOf(a[key]), domainOf(b[key])];
+      return from && to && from !== to ? `${from} to ${to}` : null;
     };
-    const renamed = differs(a.publisher, b.publisher) ? [`${a.publisher} to ${b.publisher}`] : null;
-    const email = emailMoved(a.email, b.email) ? [`${a.email} to ${b.email}`] : null;
+    const renamed = differs(a.publisher, b.publisher);
+    const newEmail = emailMoved(a.email, b.email);
     const website = moved('website');
     const policy = moved('privacyPolicy');
-    if (renamed) add('publisherRenamed', renamed);
-    if (email) add('emailMoved', email);
+    if (renamed) add('publisherRenamed', `${a.publisher} to ${b.publisher}`);
+    if (newEmail) add('emailMoved', `${a.email} to ${b.email}`);
     else if (differs(a.email, b.email)) notes.push(`Contact email is now ${b.email}`);
-    if (code && (renamed || email || website)) add('codeAfterPublisher');
+    if (newCode && (renamed || newEmail || website)) add('codeAfterPublisher');
     if (website) add('websiteMoved', website);
     if (policy) add('policyMoved', policy);
-    for (const [key, name] of [['publisher', 'Publisher'], ['email', 'Contact email'], ['website', 'Website'], ['privacyPolicy', 'Privacy policy']] as const) {
+    for (const [key, name] of Object.entries(CONTACT_NAMES) as [keyof typeof CONTACT_NAMES, string][]) {
       if (a[key] && !b[key]) gaps.push(`${name} is no longer shown`);
     }
   } else if (a && !now.findings.some(([rule]) => rule === 'gone')) gaps.push('Store listing did not load');
   else if (b) gaps.push('No earlier listing saved');
 
   const added = (key: 'domains' | 'hosts', name: string): string[] => {
-    if (before.cut[key] !== now.cut[key]) {
-      gaps.push(`Too many ${name} to compare`);
-      return [];
-    }
-    return now[key].filter((x) => !before[key].includes(x));
+    if (before.cut[key] === now.cut[key]) return now[key].filter((x) => !before[key].includes(x));
+    gaps.push(`Too many ${name} to compare`);
+    return [];
   };
   const domains = added('domains', 'domains');
-  if (domains.length > 0) add('newDomains', domains);
+  if (domains.length > 0) add('newDomains', ...domains);
   // More sites that reach further already scored above.
   const everywhere = before.hosts.includes('*') || now.hosts.includes('*');
   const hosts = everywhere ? [] : added('hosts', 'sites');
-  if (hosts.length > 0 && !findings.some((f) => groupOf(f.rule) === 'host')) add('newSites', hosts);
-  if (now.scriptBytes >= before.scriptBytes * 1.5 && now.scriptBytes - before.scriptBytes >= 100 * 1024) add('codeGrew', [`${kb(before.scriptBytes)} to ${kb(now.scriptBytes)}`]);
-  if (differs(before.name, now.name)) add('renamed', [`${before.name} to ${now.name}`]);
+  if (hosts.length > 0 && !findings.some((f) => groupOf(f.rule) === 'host')) add('newSites', ...hosts);
+  const grew = now.scriptBytes - before.scriptBytes;
+  if (grew >= before.scriptBytes / 2 && grew >= 100 * 1024) add('codeGrew', `${kb(before.scriptBytes)} to ${kb(now.scriptBytes)}`);
+  if (differs(before.name, now.name)) add('renamed', `${before.name} to ${now.name}`);
 
-  const allowed = new Set([...before.permissions, ...before.optional]);
-  const quiet = [...now.permissions, ...now.optional].filter((p) => !allowed.has(p) && !labels.has(`perm:${p}`) && !labels.has(`perm:${p}:optional`));
-  if (quiet.length > 0) notes.push(`Also asks for ${quiet.join(', ')}`);
-  const dropped = [...allowed].filter((p) => !now.permissions.includes(p) && !now.optional.includes(p));
+  const asked = unique([...before.permissions, ...before.optional]);
+  const asks = [...now.permissions, ...now.optional];
+  const unscored = asks.filter((p) => !asked.includes(p) && !labels.has(`perm:${p}`) && !labels.has(`perm:${p}:optional`));
+  if (unscored.length > 0) notes.push(`Also asks for ${unscored.join(', ')}`);
+  const dropped = asked.filter((p) => !asks.includes(p));
   if (dropped.length > 0) notes.push(`No longer asks for ${dropped.join(', ')}`);
-  if (!code) notes.push(SAME_SCRIPTS);
+  if (!newCode) notes.push(SAME_SCRIPTS);
 
   findings.sort((x, y) => y.points - x.points);
   const points = findings.reduce((sum, f) => sum + f.points, 0);
   return { points, tier: tierFor(points), findings, notes, gaps };
 }
 
-const FAIL_LABEL: Record<string, string> = {
-  malware: HARD_FAILS.malware,
-  'off-store-updates': HARD_FAILS.offStoreUpdates,
-  'remote-code': HARD_FAILS.remoteCode,
-  'strips-headers': HARD_FAILS.stripsHeaders,
-  'obfuscated-network': HARD_FAILS.obfuscatedNetwork,
-  signature: HARD_FAILS.signature,
-};
+const CONTACT_NAMES = { publisher: 'Publisher', email: 'Contact email', website: 'Website', privacyPolicy: 'Privacy policy' };
 
 /** Findings that are the same thing at different strengths: optional and required, some sites and all, old and new copy. */
 function groupOf(rule: string): string {
@@ -151,12 +145,12 @@ function groupOf(rule: string): string {
 
 /** The strongest finding in each group. */
 function grouped(s: Snapshot): Map<string, { rule: string; points: number }> {
-  const out = new Map<string, { rule: string; points: number }>();
+  const strongest = new Map<string, { rule: string; points: number }>();
   for (const [rule, points] of s.findings) {
     const group = groupOf(rule);
-    if (points > (out.get(group)?.points ?? 0)) out.set(group, { rule, points });
+    if (points > (strongest.get(group)?.points ?? 0)) strongest.set(group, { rule, points });
   }
-  return out;
+  return strongest;
 }
 
 function differs(a: string | null, b: string | null): boolean {
@@ -166,9 +160,8 @@ function differs(a: string | null, b: string | null): boolean {
 
 /** A new mailbox at the same company is routine. On a free mail service it is a different person's account. */
 function emailMoved(a: string | null, b: string | null): boolean {
-  if (!differs(a, b)) return false;
-  const domain = (s: string | null): string => s?.split('@')[1]?.trim().toLowerCase() ?? '';
-  return domain(a) !== domain(b) || FREE_EMAIL_DOMAINS.has(domain(a));
+  if (a === null || b === null || !differs(a, b)) return false;
+  return emailDomain(a) !== emailDomain(b) || FREE_EMAIL_DOMAINS.has(emailDomain(a));
 }
 
 function kb(bytes: number): string {

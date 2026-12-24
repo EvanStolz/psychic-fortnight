@@ -7,16 +7,17 @@ import { download } from '@/lib/ui/download';
 import { EXPORTS, exportText } from '@/lib/ui/exports';
 import type { Update } from '@/lib/ui/compare';
 import { entryOf, updateLine } from '@/lib/ui/compare';
-import { day, entryLine, findingTier, libraryCount, STORAGE_ERROR, TIER_NAME, tierFill, tierText, updateCount } from '@/lib/ui/format';
+import { day, entryLine, findingTier, libraryCount, STORAGE_ERROR, tierFill, tierText, updateCount } from '@/lib/ui/format';
 import { shrinkIcon } from '@/lib/ui/icon';
 import type { Entry } from '@/lib/ui/list';
 import { keyOf, ListFileError, parseListFile, remove, upsert } from '@/lib/ui/list';
 import { checkUpdates, resultFor, useUpdates } from '@/lib/ui/updates';
 import { useList } from '@/lib/ui/useList';
 import { dozedOff, LabArt } from './LabArt';
-import { TierBar } from './TierBar';
+import { FileBox, Glyph, Icon, Level } from './parts';
 
 type News = Extract<Update, { kind: 'changed' | 'unsaved' }>;
+const isNews = (u: Update | null): u is News => u?.kind === 'changed' || u?.kind === 'unsaved';
 
 export function LibraryView() {
   const { list, ready, keep, setKeep, update } = useList();
@@ -27,8 +28,8 @@ export function LibraryView() {
   const rows = [...list].sort((a, b) => b.date.localeCompare(a.date));
   const checked = rows.map((entry) => ({ entry, update: resultFor(updates, entry) }));
   // What changed goes first, highest points at the top.
-  const news = checked.flatMap(({ entry, update: u }) => (u?.kind === 'changed' || u?.kind === 'unsaved' ? [{ entry, update: u }] : [])).sort((a, b) => rank(b.update) - rank(a.update));
-  const quiet = checked.filter(({ update: u }) => u?.kind !== 'changed' && u?.kind !== 'unsaved');
+  const news = checked.flatMap(({ entry, update: u }) => (isNews(u) ? [{ entry, update: u }] : [])).sort((a, b) => rank(b.update) - rank(a.update));
+  const quiet = checked.filter(({ update: u }) => !isNews(u));
   const failures = quiet.filter(({ update: u }) => u?.kind === 'failed').length;
   const changes = news.filter(({ update: u }) => u.kind === 'changed').length;
   const status = updates.progress
@@ -36,6 +37,9 @@ export function LibraryView() {
     : checked.some((c) => c.update)
       ? updateCount({ changed: changes, unsaved: news.length - changes, failed: failures })
       : '';
+
+  const say = (text: string, bad = true) => setMessage({ text, bad });
+  const removeEntry = (entry: Entry) => update((l) => remove(l, keyOf(entry)));
 
   const open = async (file: File) => {
     try {
@@ -45,15 +49,16 @@ export function LibraryView() {
       if (list.length > 0 && !window.confirm(`Replace your library of ${list.length} with the ${entries.length} in this file?`)) return;
       const small = await Promise.all(entries.map(async (e) => ({ ...e, icon: await shrinkIcon(e.icon) })));
       const result = update(() => small);
-      setMessage(result === 'ok' ? { text: `Imported ${entries.length} from ${file.name}.`, bad: false } : { text: STORAGE_ERROR[result], bad: true });
+      if (result === 'ok') say(`Imported ${entries.length} from ${file.name}.`, false);
+      else say(STORAGE_ERROR[result]);
     } catch (e) {
-      setMessage({ text: e instanceof ListFileError ? e.message : 'That file could not be read.', bad: true });
+      say(e instanceof ListFileError ? e.message : 'That file could not be read.');
     }
   };
 
   const toggleKeep = () => {
-    if (!setKeep(!keep)) setMessage({ text: 'This browser is blocking storage, so the library stays in this tab only.', bad: true });
-    else setMessage(null);
+    if (setKeep(!keep)) setMessage(null);
+    else say('This browser is blocking storage, so the library stays in this tab only.');
   };
 
   const saveNew = async (entry: Entry, found: News) => {
@@ -62,9 +67,10 @@ export function LibraryView() {
       const next = report && entryOf(report, await shrinkIcon(report.package?.icon ?? null), entry);
       if (!next) throw new Error('This version could not be read');
       const result = update((l) => upsert(l, next));
-      setMessage(result === 'ok' ? null : { text: STORAGE_ERROR[result], bad: true });
+      if (result === 'ok') setMessage(null);
+      else say(STORAGE_ERROR[result]);
     } catch (e) {
-      setMessage({ text: `${entry.name} was not saved. ${e instanceof Error ? e.message : 'The check failed'}.`, bad: true });
+      say(`${entry.name} was not saved. ${e instanceof Error ? e.message : 'The check failed'}.`);
     }
   };
 
@@ -88,17 +94,7 @@ export function LibraryView() {
             Import
           </button>
         </div>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) void open(file);
-          }}
-        />
+        <FileBox box={fileRef} accept=".json,application/json" onPick={(file) => void open(file)} />
       </div>
 
       <div className="libtools">
@@ -132,10 +128,10 @@ export function LibraryView() {
         ) : (
           <>
             {news.map(({ entry, update: u }) => (
-              <NewsRow key={keyOf(entry)} entry={entry} found={u} onSave={() => saveNew(entry, u)} onRemove={() => update((l) => remove(l, keyOf(entry)))} />
+              <NewsRow key={keyOf(entry)} entry={entry} found={u} onSave={() => saveNew(entry, u)} onRemove={() => removeEntry(entry)} />
             ))}
             {quiet.map(({ entry, update: u }) => (
-              <Row key={keyOf(entry)} entry={entry} failed={u?.kind === 'failed' ? u.reason : null} onRemove={() => update((l) => remove(l, keyOf(entry)))} />
+              <Row key={keyOf(entry)} entry={entry} failed={u?.kind === 'failed' ? u.reason : null} onRemove={() => removeEntry(entry)} />
             ))}
           </>
         )}
@@ -156,19 +152,6 @@ function reportLink(e: Entry): string | null {
   return e.store ? `/?q=${encodeURIComponent(`${e.store}:${e.id}`)}` : null;
 }
 
-function Icon({ entry: e }: { entry: Entry }) {
-  if (!e.icon) {
-    return (
-      <span className="ico letter" aria-hidden="true">
-        {e.name.charAt(0).toUpperCase()}
-      </span>
-    );
-  }
-  // The icon is a data URL saved with the extension; next/image adds nothing for it.
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img className="ico" src={e.icon} alt="" />;
-}
-
 /** A row that changed. It opens to the math and what to do about it. */
 function NewsRow({ entry: e, found, onSave, onRemove }: { entry: Entry; found: News; onSave: () => Promise<void>; onRemove: () => void }) {
   const [open, setOpen] = useState(false);
@@ -184,14 +167,13 @@ function NewsRow({ entry: e, found, onSave, onRemove }: { entry: Entry; found: N
   return (
     <>
       <button type="button" className={open ? 'lib open' : 'lib'} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon entry={e} />
+        <Icon icon={e.icon} name={e.name} />
         <span className="who">
           <span className="nm">{e.name}</span>
           <span className="why">{updateLine(found, e)}</span>
         </span>
         <span className="chg">
-          <span className={`tw ${tierText(tier)}`}>{tier ? TIER_NAME[tier] : '-'}</span>
-          <TierBar tier={tier} />
+          <Level tier={tier} />
           <span className="num">{change ? change.points : '-'}</span>
         </span>
         <span className="chev2" aria-hidden="true">
@@ -254,7 +236,7 @@ function Row({ entry: e, failed, onRemove }: { entry: Entry; failed: string | nu
   const line = failed ? `Not checked: ${failed}` : entryLine(e);
   return (
     <div className="lib">
-      <Icon entry={e} />
+      <Icon icon={e.icon} name={e.name} />
       <div className="who">
         <div className="nm">{href ? <Link href={href} prefetch={false}>{e.name}</Link> : e.name}</div>
         <div className="why" title={line}>
@@ -263,9 +245,7 @@ function Row({ entry: e, failed, onRemove }: { entry: Entry; failed: string | nu
       </div>
       <span className="when">{day(e.date, true)}</span>
       <button type="button" className="x" onClick={onRemove} aria-label={`Remove ${e.name}`} title="Remove">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <path d="M6 6l12 12M18 6L6 18" />
-        </svg>
+        <Glyph path="M6 6l12 12M18 6L6 18" />
       </button>
     </div>
   );

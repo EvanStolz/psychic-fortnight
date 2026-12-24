@@ -5,9 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { Report } from '@/lib/engine/types';
 import { SITE } from '@/lib/site';
 import { reportFor } from '@/lib/ui/bulk';
-import { readReports, withoutCode } from '@/lib/ui/reports';
-import { setSniffing } from '@/lib/ui/sniff';
+import { errorIn, readReports, withoutCode } from '@/lib/ui/reports';
+import { sniffing } from '@/lib/ui/shared';
 import { Home, OpenFile, SearchForm } from './Home';
+import { FileBox } from './parts';
 import { ReportView } from './ReportView';
 
 type State = { kind: 'idle' } | { kind: 'loading'; what: string } | { kind: 'error'; message: string; retry: boolean } | { kind: 'done'; report: Report; codeError?: string };
@@ -72,10 +73,11 @@ export function Check() {
           return { said: null };
         });
         if (!problem || ticket !== run.current) return;
-        const message = errorText(problem.said, res.status);
+        const limited = res.status === 429;
+        const message = errorIn(problem.said) ?? (limited ? 'Too many checks in a short time. Try again in a minute.' : 'The check failed. Try again in a moment.');
         // What was found before the code still counts, above all a hard fail.
         if (early) setState({ kind: 'done', report: withoutCode(early), codeError: message });
-        else setState({ kind: 'error', message, retry: res.ok || res.status >= 500 || res.status === 429 });
+        else setState({ kind: 'error', message, retry: res.ok || res.status >= 500 || limited });
       } catch (e) {
         if (ticket === run.current && !(e instanceof DOMException && e.name === 'AbortError')) {
           setState({ kind: 'error', message: 'The server could not be reached. Check your connection.', retry: true });
@@ -87,8 +89,8 @@ export function Check() {
 
   // The header dog sniffs whenever the home page, with its sitting dog, is not showing.
   const away = state.kind !== 'idle';
-  useEffect(() => setSniffing(away), [away]);
-  useEffect(() => () => setSniffing(false), []);
+  useEffect(() => sniffing.set(away), [away]);
+  useEffect(() => () => sniffing.set(false), []);
 
   const loading = state.kind === 'loading';
   useEffect(() => {
@@ -150,17 +152,7 @@ export function Check() {
           <SearchForm {...form} placeholder="Check another extension" />
         </div>
       )}
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".crx,.zip,.xpi"
-        hidden
-        onChange={(e) => {
-          const chosen = e.target.files?.[0];
-          e.target.value = '';
-          if (chosen) void upload(chosen);
-        }}
-      />
+      <FileBox box={fileRef} accept=".crx,.zip,.xpi" onPick={(chosen) => void upload(chosen)} />
 
       {state.kind === 'loading' ? (
         <p className="status" role="status">
@@ -183,10 +175,4 @@ export function Check() {
       {state.kind === 'done' ? <ReportView key={`${key}:${state.report.package?.version}`} report={state.report} codeError={state.codeError} onRetry={() => submit(q)} /> : null}
     </>
   );
-}
-
-function errorText(body: unknown, status: number): string {
-  if (typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string') return body.error;
-  if (status === 429) return 'Too many checks in a short time. Try again in a minute.';
-  return 'The check failed. Try again in a moment.';
 }

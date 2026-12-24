@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { plural } from '@/lib/engine/helpers';
 import type { Target } from '@/lib/engine/input';
 import type { HardFail, Report, Store, Tier } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
@@ -10,6 +10,7 @@ import { toCsv } from './exports';
 import { STORE_NAME, STORE_SITE, TIER_STEPS } from './format';
 import type { Entry } from './list';
 import { keyOf } from './list';
+import { shared } from './shared';
 
 // Checks a pasted list of extensions, one request each. The results live in this tab's memory, so opening a report and
 // coming back keeps them.
@@ -38,13 +39,9 @@ export interface Bulk {
 }
 
 const EMPTY: Bulk = { items: [], left: 0, running: false, waiting: false };
-let state = EMPTY;
-const listeners = new Set<() => void>();
-
-function set(next: Bulk): void {
-  state = next;
-  for (const l of listeners) l();
-}
+const bulk = shared(EMPTY);
+export const currentBulk = bulk.get;
+export const useBulk = bulk.use;
 
 type Ask = (store: Store, id: string) => Promise<UpdateResult>;
 
@@ -69,37 +66,24 @@ export async function checkTarget({ store, id, assumed }: Target, ask: Ask): Pro
 }
 
 export async function checkList(targets: Target[]): Promise<void> {
-  if (state.running) return;
+  if (bulk.get().running) return;
+  const change = (part: Partial<Bulk>) => bulk.set({ ...bulk.get(), ...part });
   const chosen = targets.slice(0, MAX_LIST);
-  set({ items: chosen.map((target) => ({ target, outcome: null })), left: targets.length - chosen.length, running: true, waiting: false });
-  const onWait = (waiting: boolean) => set({ ...state, waiting });
+  change({ items: chosen.map((target) => ({ target, outcome: null })), left: targets.length - chosen.length, running: true });
   const check = async (target: Target): Promise<void> => {
     // Version 0 is never the current one, and the full report is asked for either way.
-    const outcome = await checkTarget(target, (store, id) => askPatiently({ store, id, version: '0' }, true, onWait));
-    set({ ...state, items: state.items.map((i) => (i.target === target ? { target, outcome } : i)) });
+    const outcome = await checkTarget(target, (store, id) => askPatiently({ store, id, version: '0' }, true, (waiting) => change({ waiting })));
+    change({ items: bulk.get().items.map((i) => (i.target === target ? { target, outcome } : i)) });
   };
   await forEachOf(chosen, check);
   // In a long list, one store hiccup is likely. Whatever failed gets a second try once the rest are done.
-  await forEachOf(state.items.filter((i) => i.outcome?.kind === 'failed').map((i) => i.target), check);
-  set({ ...state, running: false, waiting: false });
+  await forEachOf(bulk.get().items.filter((i) => i.outcome?.kind === 'failed').map((i) => i.target), check);
+  change({ running: false, waiting: false });
 }
 
 /** Forgets the results, to start another list. */
 export function clearList(): void {
-  if (!state.running) set(EMPTY);
-}
-
-export const currentBulk = (): Bulk => state;
-
-export function useBulk(): Bulk {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    currentBulk,
-    () => EMPTY,
-  );
+  if (!bulk.get().running) bulk.set(EMPTY);
 }
 
 /** "the Chrome Web Store", or "the Chrome or Edge store" when both were asked. */
@@ -122,9 +106,8 @@ export function inOrder(items: Item[]): (Item & { outcome: Outcome })[] {
       return !seen.has(key) && Boolean(seen.add(key));
     })
     .sort((a, b) => {
-      const x = rank(a.outcome);
-      const y = rank(b.outcome);
-      return y.group - x.group || y.tier - x.tier || y.points - x.points || y.reach - x.reach;
+      const other = rank(b.outcome);
+      return rank(a.outcome).map((n, i) => (other[i] ?? 0) - n).find((difference) => difference !== 0) ?? 0;
     });
 }
 
@@ -160,17 +143,18 @@ export function listCount({ items, left, running, waiting }: Bulk): string {
   const failed = count((o) => o.kind === 'failed');
   const high = count((o) => o.kind === 'report' && o.report.hardFails.length === 0 && [o.report.axes.code, o.report.axes.reputation].some((a) => steps(a.tier) >= TIER_STEPS.high));
   const found = [
-    ...(hard > 0 ? [`${hard} hard ${hard === 1 ? 'fail' : 'fails'}`] : []),
-    ...(gone > 0 ? [`${gone} not in a store`] : []),
-    ...(failed > 0 ? [`${failed} could not be checked`] : []),
-    ...(high > 0 ? [`${high} with High warnings`] : []),
-  ];
-  return [`${rows.length} ${rows.length === 1 ? 'extension' : 'extensions'}`, ...(found.length > 0 ? [found.join(', ')] : []), ...(left > 0 ? [`${left} past the first ${MAX_LIST} were not checked`] : [])].join('. ') + '.';
+    hard > 0 && plural(hard, 'hard fail'),
+    gone > 0 && `${gone} not in a store`,
+    failed > 0 && `${failed} could not be checked`,
+    high > 0 && `${high} with High warnings`,
+  ].filter(Boolean);
+  const sentences = [plural(rows.length, 'extension'), found.join(', '), left > 0 && `${left} past the first ${MAX_LIST} were not checked`];
+  return `${sentences.filter(Boolean).join('. ')}.`;
 }
 
 /** The report behind a row, so opening it does not check the extension again. `q` is the address the row links to. */
 export function reportFor(q: string): Report | null {
-  for (const { outcome } of state.items) {
+  for (const { outcome } of bulk.get().items) {
     if (outcome?.kind === 'report' && q === `${outcome.report.store}:${outcome.report.id}`) return outcome.report;
   }
   return null;
@@ -178,15 +162,9 @@ export function reportFor(q: string): Report | null {
 
 const steps = (tier: Tier | null): number => (tier ? TIER_STEPS[tier] : 0);
 
-function rank(o: Outcome): { group: number; tier: number; points: number; reach: number } {
-  const none = { tier: 0, points: 0, reach: 0 };
-  if (o.kind === 'gone') return { group: o.hardFails.length > 0 ? 2 : 1, ...none };
-  if (o.kind === 'failed') return { group: 1, ...none };
+/** What the list is sorted by, most telling first: how it ended, warning tier, warning points, reach points. */
+function rank(o: Outcome): number[] {
+  if (o.kind !== 'report') return [o.kind === 'gone' && o.hardFails.length > 0 ? 2 : 1, 0, 0, 0];
   const { reach, code, reputation } = o.report.axes;
-  return {
-    group: o.report.hardFails.length > 0 ? 2 : 0,
-    tier: Math.max(steps(code.tier), steps(reputation.tier)),
-    points: code.points + reputation.points,
-    reach: reach.points,
-  };
+  return [o.report.hardFails.length > 0 ? 2 : 0, Math.max(steps(code.tier), steps(reputation.tier)), code.points + reputation.points, reach.points];
 }

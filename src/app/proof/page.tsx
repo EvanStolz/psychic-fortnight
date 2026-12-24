@@ -4,7 +4,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AttackRow } from '@/components/AttackRow';
-import { TierBar } from '@/components/TierBar';
+import type { Row } from '@/components/parts';
+import { Level, TwoColumns } from '@/components/parts';
 import type { Attack } from '@/lib/engine/attacks';
 import { ATTACKS, checkPackage, checkUpdate } from '@/lib/engine/attacks';
 import { PEERS, reachWord, shareBelow } from '@/lib/engine/peers';
@@ -18,15 +19,6 @@ export const metadata: Metadata = { title: 'Proof' };
 
 const TIERS = Object.keys(TIER_NAME) as Tier[];
 
-const FAILS: [rule: string, label: string][] = [
-  ['malware', HARD_FAILS.malware],
-  ['strips-headers', HARD_FAILS.stripsHeaders],
-  ['off-store-updates', HARD_FAILS.offStoreUpdates],
-  ['remote-code', HARD_FAILS.remoteCode],
-  ['obfuscated-network', HARD_FAILS.obfuscatedNetwork],
-  ['signature', HARD_FAILS.signature],
-];
-
 const MISSES = [
   'Harmful code a server sends after you install',
   'A small bad update, beyond naming any new domain',
@@ -39,10 +31,10 @@ const percent = (n: number): string => `${((100 * n) / PEERS.count).toFixed(1)}%
 /** Caught is a hard fail, flagged is any warning sign above Low, and the rest is a miss. */
 function resultOf(report: Report): { word: string; tag: string; why: string } {
   const fail = report.hardFails[0];
-  if (fail) return { word: 'Caught', tag: 'k2', why: fail.label };
+  if (fail) return { word: 'Caught', tag: 't2', why: fail.label };
   const { code } = report.axes;
-  if (code.tier && code.tier !== 'low') return { word: 'Flagged', tag: 'k3', why: `Code ${TIER_NAME[code.tier]}: ${firstTwo(code.findings.map((f) => f.label)).toLowerCase()}` };
-  return { word: 'Missed', tag: 'k5', why: `Code Low, ${reachWord(report.axes.reach.share ?? 0).toLowerCase()} reach` };
+  if (code.tier && code.tier !== 'low') return { word: 'Flagged', tag: 't3', why: `Code ${TIER_NAME[code.tier]}: ${firstTwo(code.findings.map((f) => f.label)).toLowerCase()}` };
+  return { word: 'Missed', tag: 't5', why: `Code Low, ${reachWord(report.axes.reach.share ?? 0).toLowerCase()} reach` };
 }
 
 async function Attacked({ attack }: { attack: Attack }) {
@@ -64,7 +56,8 @@ async function Attacked({ attack }: { attack: Attack }) {
 }
 
 export default function ProofPage() {
-  const fails = FAILS.map(([rule, label]): [number, string] => [(proof.hardFails as Record<string, number>)[rule] ?? 0, label]).sort((a, b) => b[0] - a[0]);
+  const failed: Record<string, number | undefined> = proof.hardFails;
+  const fails = Object.entries(HARD_FAILS).map(([rule, { label }]): Row => [failed[rule] ?? 0, label]).sort((a, b) => Number(b[0]) - Number(a[0]));
   const inTier = (axis: 'code' | 'reputation', tier: Tier): number => peers[axis].reduce((sum, [points = 0, n = 0]) => sum + (tierFor(points) === tier ? n : 0), 0);
   const figures = [
     ['Checked', thousands(proof.count)],
@@ -123,18 +116,7 @@ export default function ProofPage() {
       <h2>
         Hard fails <span className="grey">popular extensions with each</span>
       </h2>
-      <div className="cols">
-        {[fails.slice(0, 3), fails.slice(3)].map((col, i) => (
-          <div key={i}>
-            {col.map(([n, label]) => (
-              <div className="r" key={label}>
-                <span className="p">{n}</span>
-                <span>{label}</span>
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
+      <TwoColumns rows={fails} />
 
       <h2>
         Most used <span className="grey">Chrome, of those checked</span>
@@ -163,8 +145,7 @@ export default function ProofPage() {
               {[x.code, x.reputation].map((points, i) => (
                 <td key={i}>
                   <span className="g">
-                    <span className={`tw ${tierText(tierFor(points))}`}>{TIER_NAME[tierFor(points)]}</span>
-                    <TierBar tier={tierFor(points)} />
+                    <Level tier={tierFor(points)} />
                   </span>
                 </td>
               ))}

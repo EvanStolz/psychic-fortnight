@@ -5,6 +5,7 @@ import type { Excerpt } from '@/lib/engine/excerpt';
 import type { Report } from '@/lib/engine/types';
 import type { Row } from '@/lib/ui/rows';
 import { gapsOf, rowsOf } from '@/lib/ui/rows';
+import { Out } from './parts';
 
 /** Every finding in one table. On a wide screen the code sits beside it; on a phone it opens under the row. */
 export function Findings({ report }: { report: Report }) {
@@ -81,9 +82,7 @@ function Source({ row, manifest }: { row: Row; manifest: string | null }) {
       ) : null}
       {row.source ? (
         <p className="why">
-          <a href={row.source} rel="noopener noreferrer" target="_blank">
-            Source
-          </a>
+          <Out url={row.source} />
         </p>
       ) : null}
     </div>
@@ -96,7 +95,7 @@ function Code({ excerpt: e, manifest }: { excerpt: Excerpt; manifest: string | n
   const whole = e.path === 'manifest.json' && manifest !== null;
   const lines = whole ? manifest.split(/\r?\n/) : e.lines;
   const from = whole ? 1 : e.from;
-  const last = from + lines.length - 1;
+  const mark = whole ? undefined : e.mark;
 
   useEffect(() => {
     const pre = box.current;
@@ -108,19 +107,19 @@ function Code({ excerpt: e, manifest }: { excerpt: Excerpt; manifest: string | n
     <>
       <div className="path">
         <b>{e.path}</b>
-        <span className="muted">{whole ? `${lines.length} lines` : e.mark ? `Part of line ${e.hit}` : `Lines ${from} to ${last}`}</span>
+        <span className="muted">{whole ? `${lines.length} lines` : mark ? `Part of line ${e.hit}` : `Lines ${from} to ${from + lines.length - 1}`}</span>
       </div>
       {/* Focusable, so the keyboard can scroll it. */}
-      <pre ref={box} className={e.mark && !whole ? 'packed' : undefined} tabIndex={0} aria-label={e.path}>
+      <pre ref={box} className={mark ? 'packed' : undefined} tabIndex={0} aria-label={e.path}>
         {lines.map((text, i) => {
           const n = from + i;
           return (
             <span key={n} className={n === e.hit ? 'l hit' : 'l'} data-n={n}>
-              {e.mark && !whole ? (
+              {mark ? (
                 <>
-                  {text.slice(0, e.mark[0])}
-                  <mark>{text.slice(e.mark[0], e.mark[1])}</mark>
-                  {text.slice(e.mark[1])}
+                  {text.slice(0, mark[0])}
+                  <mark>{text.slice(...mark)}</mark>
+                  {text.slice(mark[1])}
                 </>
               ) : (
                 text || ' '
