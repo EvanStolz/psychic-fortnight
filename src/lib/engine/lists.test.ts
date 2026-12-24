@@ -42,8 +42,8 @@ describe('MalExt list', () => {
 
   it('parses quoted CSV fields', () => {
     expect(parseCsv('a,"b ""c""","d\ne"\r\n1,2,3')).toEqual([['a', 'b "c"', 'd\ne'], ['1', '2', '3']]);
-    // Long enough to run a repeating pattern out of stack.
-    const long = 'x'.repeat(20_000_000);
+    // A pattern that repeats a group fails after 2 ** 23 characters.
+    const long = 'x'.repeat(9_000_000);
     expect(parseCsv(`"${long}",b`)[0]?.map((field) => field.length)).toEqual([long.length, 1]);
   });
 });

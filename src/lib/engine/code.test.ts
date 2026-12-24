@@ -157,7 +157,7 @@ describe('other findings', () => {
 });
 
 it('finds a stripped header in a rule file padded with a very long string', () => {
-  const rules = `// note\n[{"id":1,"pad":"${'x'.repeat(8_000_000)}","action":{"type":"modifyHeaders","responseHeaders":[{"header":"x-frame-options","operation":"remove"}]},"condition":{}}]`;
+  const rules = `// note\n[{"id":1,"pad":"${'x'.repeat(9_000_000)}","action":{"type":"modifyHeaders","responseHeaders":[{"header":"x-frame-options","operation":"remove"}]},"condition":{}}]`;
   expect(run({ 'rules.json': rules }, ['rules.json']).hardFails[0]?.rule).toBe('strips-headers');
 });
 
