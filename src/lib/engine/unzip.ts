@@ -27,20 +27,23 @@ export interface Unpacked {
 
 /** Unpacks every file of a type some check reads, or just the ones `only` picks, whatever their type. */
 export function unpack(archive: Uint8Array, limits = LIMITS, only?: (path: string) => boolean, inflate?: Inflate): Unpacked {
-  let count = 0;
+  let fileCount = 0;
   let total = 0;
   const unsafePaths: string[] = [];
   const skipped = new Set<string>();
+  const count = (name: string, size: number, counted = 0): void => {
+    if (size > limits.fileBytes) throw new PackageError(`${name} is larger than the size limit.`);
+    total += size - counted;
+    if (total > limits.bytes) throw new PackageError('Unpacked size is over the limit.');
+  };
   let entries: Record<string, Uint8Array>;
   try {
     entries = readZip(
       archive,
       (file) => {
         if (file.name.endsWith('/')) return false;
-        if (++count > limits.files) throw new PackageError(`More than ${limits.files} files.`);
-        if (file.originalSize > limits.fileBytes) throw new PackageError(`${file.name} is larger than the size limit.`);
-        total += file.originalSize;
-        if (total > limits.bytes) throw new PackageError('Unpacked size is over the limit.');
+        if (++fileCount > limits.files) throw new PackageError(`More than ${limits.files} files.`);
+        count(file.name, file.originalSize);
         if (!isSafePath(file.name)) {
           unsafePaths.push(file.name);
           return false;
@@ -50,6 +53,7 @@ export function unpack(archive: Uint8Array, limits = LIMITS, only?: (path: strin
         skipped.add(path);
         return false;
       },
+      count,
       inflate,
     );
   } catch (e) {

@@ -98,6 +98,15 @@ For every third night, or when nothing above can start. Pick one.
 - Simplify one file that has grown hard to follow, with no change in behaviour.
 - Add tests where a bug could hide.
 
+Known gaps from the review of pull request 16, most important first. The first two were reproduced, the third read in the code.
+
+1. Fixed 2026-12-24. A compressed file whose stated size is too small was cut to that size, and an `eval` after the cut went
+   unseen. Chrome unpacks and runs the whole file, so the checker now reads it to its end too. In `src/lib/engine/zip.ts`.
+2. A package that cannot be read is not checked against the malware list, though its ID is known. In `unreadableReport` in
+   `src/lib/engine/analyse.ts`.
+3. The list and the library say such a package "could not be read" and drop its red flag for a failed signature. In
+   `src/lib/ui/bulk.ts` and `src/lib/ui/compare.ts`.
+
 ## How a night works
 
 Take as many of the first items as belong together, build them on one branch, check the work properly, and open one pull
@@ -148,3 +157,6 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-23 | Facts | `claude/facts` | Details lists work and AI sites it can read, and tracking, error and settings services in its code. No points. Shares are in `docs/plans/rating.md` |
 | 2026-12-23 | List check | `claude/list` | The library checks a pasted list of up to 100 and adds them. Reads IDs, links, exports and browser policies |
 | 2026-12-23 | First checks | `claude/project-thread-0j0673` | Reach and Reputation show in under 2 seconds while the code is read. A version's code is read once and kept. Same reports as before on 524 popular extensions |
+| 2026-12-23 | Privacy fix, verify skill | `claude/project-thread-tyn1tb` | Opening the library no longer sends saved IDs in web addresses. `.claude/skills/verify` checks for it, and `docs/SECURITY.md` says what we protect and the known limits |
+| 2026-12-24 | Package safety | `claude/project-thread-tyn1tb` | An unsigned zip from Chrome or Edge is a red flag, and a zip cannot get past the size limits with a false size |
+| 2026-12-24 | Hidden code in zips | `claude/project-thread-czj3zh` | A file that holds more than the zip says is read to its end, as Chrome does. Code past a false size was missed before |
