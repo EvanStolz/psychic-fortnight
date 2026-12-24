@@ -2,6 +2,7 @@
 
 import { ManifestError } from '@/lib/engine/manifest';
 import { PackageError } from '@/lib/engine/crx';
+import type { Report } from '@/lib/engine/types';
 import { FetchError } from './fetch';
 
 /** A version's package never changes, but the malware list and listing do, so reports refresh every few hours. */
@@ -9,6 +10,15 @@ export const CACHE_REPORT = 'public, max-age=0, s-maxage=21600, stale-while-reva
 /** Version lookups and refusals: short, so a new release shows up within minutes. */
 export const CACHE_SHORT = 'public, max-age=0, s-maxage=600';
 export const NO_STORE = 'no-store';
+
+/**
+ * Whether the download was the package the store lists. If not, the report is cached briefly, since the next download may
+ * be right: one that failed its signature can be a single bad answer. A store can also list one version and serve another.
+ * Redirecting to that version would come straight back, because the store still lists the first one.
+ */
+export function isAsListed({ signature, package: read }: Report, version: string): boolean {
+  return signature?.status !== 'failed' && read?.version === version;
+}
 
 export function json(body: unknown, status: number, cache: string): Response {
   return Response.json(body, { status, headers: { 'Cache-Control': cache } });

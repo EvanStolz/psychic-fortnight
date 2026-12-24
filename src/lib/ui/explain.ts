@@ -73,7 +73,7 @@ const RULES: Record<string, string> = {
   'remote-own': "The code loads a script from the internet, but only the extension's own pages could run it. Chrome blocks outside scripts there, so it may never run. That is why it adds points and is not a hard fail.",
   'strips-headers': 'Removes headers that protect pages from attack.',
   'obfuscated-network': 'Hides its code and contacts servers.',
-  signature: 'The package does not match its signature.',
+  signature: 'The signature is missing, or does not match the package.',
   'listed-suspicious': 'On a list of suspicious extensions.',
   gone: 'The store no longer offers it.',
   'no-privacy-policy': 'The store listing has no privacy policy.',

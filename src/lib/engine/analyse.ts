@@ -74,10 +74,10 @@ export async function begin(input: AnalyseInput): Promise<Started> {
     }
   } else {
     archive = container.archive;
-    signature =
-      input.store === 'firefox'
-        ? { status: 'store-delivered', detail: 'Downloaded from addons.mozilla.org, which signs every listed add-on.' }
-        : { status: 'unsigned', detail: 'A plain zip has no signature to check.' };
+    if (input.store === 'firefox') signature = { status: 'store-delivered', detail: 'Downloaded from addons.mozilla.org, which signs every listed add-on.' };
+    // Chrome and Edge sign everything they serve, so a zip in place of a package is not the store's own.
+    else if (input.store) signature = { status: 'failed', detail: 'The download is a plain zip without the signature this store adds.' };
+    else signature = { status: 'unsigned', detail: 'A plain zip has no signature to check.' };
   }
   const signatureFails: HardFail[] = signature.status === 'failed' ? [{ rule: 'signature', label: HARD_FAILS.signature, detail: signature.detail }] : [];
   const unreadable = (): Report => unreadableReport(input, signature, signatureFails, signedId, analysedAt);

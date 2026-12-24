@@ -8,6 +8,7 @@ export type Inflate = (data: Uint8Array, size: number) => Uint8Array | null;
 
 export interface ZipEntry {
   name: string;
+  /** The most it can take up unpacked. A stored file is as long as its data, whatever size the archive gives. */
   originalSize: number;
 }
 
@@ -74,7 +75,7 @@ export function readZip(data: Uint8Array, filter: (entry: ZipEntry) => boolean, 
       if (!found) throw new Error('invalid zip data');
     }
     at = extra + extraLength + b2(data, at + 32);
-    if (!filter({ name, originalSize })) continue;
+    if (!filter({ name, originalSize: method === 0 ? size : originalSize })) continue;
     const start = offset + 30 + b2(data, offset + 26) + b2(data, offset + 28);
     if (method === 0) files[name] = data.slice(start, start + size);
     else if (method === 8) {
