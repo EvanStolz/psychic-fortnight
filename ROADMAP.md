@@ -34,16 +34,16 @@ Vercel preview on 2026-12-24, one run each:
 
 | Extension | Before | Now | First results |
 | --- | --- | --- | --- |
-| LastPass, on a server that had just started | 6.7 | 4.3 | 2.5 |
-| MetaMask | 6.8 | 3.0 | 1.1 |
-| Bitwarden | 5.9 | 3.2 | 2.0 |
-| Loom | 7.3 | 3.1 | 0.7 |
-| 1Password | 4.2 | 2.3 | 0.9 |
-| Honey | 3.9 | 2.0 | 0.9 |
+| LastPass, on a server that had just started | 6.7 | 4.2 | 2.1 |
+| MetaMask | 6.8 | 3.8 | 0.9 |
+| Bitwarden | 5.9 | 3.0 | 1.2 |
+| Loom | 7.3 | 3.0 | 0.6 |
+| 1Password | 4.2 | 2.5 | 0.8 |
+| Honey | 3.9 | 1.7 | 0.5 |
 | Tampermonkey | 1.4 | 0.9 | 0.5 |
-| Grammarly | 8.2 | 3.8 | 1.3 |
-| Sider | 14.6 | 6.7 | 1.4 |
-| Zoom | 1.0 | 0.6 | 0.5 |
+| Grammarly | 8.2 | 5.2 | 0.8 |
+| Sider | 14.6 | 6.6 | 1.3 |
+| Zoom | 1.0 | 1.0 | 0.7 |
 
 In large scripts, only functions that hold something a rule looks for are parsed now. A version read before takes about a second,
 since Vercel keeps those readings for up to a year and drops the least used first. Two other parsers, Meriyah and Oxc, were no
