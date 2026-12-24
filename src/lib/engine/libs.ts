@@ -99,8 +99,7 @@ export function findLibraries(files: Map<string, Uint8Array>, db: LibraryDb, see
     if (!/\.m?js$/i.test(path)) continue;
     const base = path.slice(path.lastIndexOf('/') + 1);
     const source = bytes.length <= MAX_CONTENT_BYTES ? text(bytes) : null;
-    // UTF-16 files are indexed by their text, since their bytes are spaced out.
-    if (source !== null) grams.load(bytes[0] === 0xff || bytes[0] === 0xfe ? new TextEncoder().encode(source) : bytes);
+    if (source !== null) grams.load(source);
     for (const lib of db) {
       const version = firstMatch(lib.filename, base) ?? (source === null ? null : firstMatch(lib.filecontent.filter((p) => p.needs.every((t) => grams.mayContain(t))).map((p) => p.re), source));
       if (!version) continue;

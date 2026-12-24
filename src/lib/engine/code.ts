@@ -4,10 +4,11 @@ import type { AnyNode, Expression, Node, ObjectExpression, SpreadElement, Super 
 import { addDomains } from './domains';
 import { Evidence, lineOf } from './excerpt';
 import { Tally } from './findings';
+import { Grams } from './grams';
 import type { Condition } from './headers';
 import { limitedTo, OWN_PAGES } from './headers';
 import { isObject, parseLooseJson } from './manifest';
-import { needsParsing } from './prefilter';
+import { ALWAYS_PARSE, findPlaces } from './prefilter';
 import { CODE_RULES, HARD_FAILS, MANY_SITES, SECRETS } from './rules';
 import type { CleanBodies, Reader } from './script';
 import { readScript } from './script';
@@ -57,6 +58,7 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
   let tooLarge = 0;
   const seen = new Evidence();
   const bodies: CleanBodies = new Map();
+  const grams = new Grams({ ignoreCase: true });
 
   for (const [path, bytes] of files) {
     if (/\.wasm$/i.test(path)) code.add('binary', CODE_RULES.binaryCode.points, CODE_RULES.binaryCode.label, path);
@@ -69,8 +71,9 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
     }
     const source = text(bytes);
     addDomains(source, domains, services);
-    if (!needsParsing(source)) continue;
-    const script = readScript(source, () => scriptReader(path, source), bodies);
+    const places = findPlaces(source, grams);
+    if (places?.length === 0 && source.length > ALWAYS_PARSE) continue;
+    const script = readScript(source, () => scriptReader(path, source), bodies, places);
     if (script) script.score({ code, hardFails, imports, loads, removals, seen });
     // JSON saved as .js is a syntax error in a browser too, so it can only be read as data.
     else if (!isJson(source)) unreadable.push(path);

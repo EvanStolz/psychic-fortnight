@@ -41,5 +41,9 @@ describe('functions that repeat', () => {
     const out = run({ 'a.js': long('fetch(a);'), 'b.js': `${long('fetch(a);')}\n${names}` });
     expect(out.hardFails.map((f) => f.rule)).toEqual(['obfuscated-network']);
     expect(run({ 'a.js': long('fetch(a);'), 'b.js': names }).hardFails).toEqual([]);
+
+    // The first copy has its inner function skipped, so it cannot say what that one does.
+    const half = long('const shown = "eval(x)"; function send() { fetch(a); }');
+    expect(run({ 'a.js': half, 'b.js': `${half}\n${names}` }).hardFails.map((f) => f.rule)).toEqual(['obfuscated-network']);
   });
 });

@@ -1,7 +1,10 @@
-// Parses a script and hands each node to the rules as it is completed, so nothing has to be walked or kept afterwards.
+// Parses the parts of a script a rule could match, and hands each node to the rules as it is completed, so nothing has to
+// be walked or kept afterwards.
 
 import type { AnyNode, Node, Options } from 'acorn';
 import { Parser } from 'acorn';
+import type { Places } from './prefilter';
+import { QuietBlocks } from './skip';
 
 /** What reads the nodes of one script. */
 export interface Reader {
@@ -40,6 +43,8 @@ interface Internals {
 
 let reader: Reader;
 let clean: CleanBodies;
+/** Null when every function has to be parsed. */
+let quiet: QuietBlocks | null;
 
 const ReadingParser = Parser.extend((Base) => {
   const base = Base.prototype as unknown as Internals;
@@ -55,13 +60,21 @@ const ReadingParser = Parser.extend((Base) => {
       return done;
     }
 
-    /** Bundles repeat the same library functions, so a body with the same text as a clean one is skipped. */
+    /** Skips a body no rule could match in. Bundles repeat the same functions, so one with the text of a clean one goes too. */
     parseFunctionBody(node: Parameters<Internals['parseFunctionBody']>[0], isArrow: boolean, isMethod: boolean, forInit: unknown): void {
       const self = this as unknown as Internals;
       const { input, start } = self;
       if (input[start] !== '{') return base.parseFunctionBody.call(this, node, isArrow, isMethod, forInit);
 
-      const key = `${self.strict}${self.inAsync}${self.inGenerator}${input.slice(start, start + START)}`;
+      const quietEnd = quiet?.endOf(start) ?? -1;
+      if (quietEnd > 0) {
+        // Carry on from the closing brace, as if the body were empty.
+        self.pos = quietEnd - 1;
+        return base.parseFunctionBody.call(this, node, isArrow, isMethod, forInit);
+      }
+
+      // Whether a body talks to the network is only known when nothing in it was skipped.
+      const key = `${quiet === null}${self.strict}${self.inAsync}${self.inGenerator}${input.slice(start, start + START)}`;
       const known = clean.get(key);
       const same = known?.find((k) => input.startsWith(k.body, start));
       if (same) {
@@ -91,17 +104,24 @@ const ReadingParser = Parser.extend((Base) => {
 
 const OPTIONS: Options = { ecmaVersion: 'latest', allowHashBang: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true };
 
-/** The reader that read the whole script, or null when the source is not a script. */
-export function readScript<R extends Reader>(source: string, makeReader: () => R, bodies: CleanBodies): R | null {
-  for (const sourceType of ['module', 'script'] as const) {
-    const fresh = makeReader();
-    reader = fresh;
-    clean = bodies;
-    try {
-      ReadingParser.parse(source, { ...OPTIONS, sourceType });
-      return fresh;
-    } catch {
-      // Try the other source type.
+/**
+ * The reader that read the whole script, or null when the source is not a script. `where` lists the places a rule could
+ * match, and functions with none are skipped.
+ */
+export function readScript<R extends Reader>(source: string, makeReader: () => R, bodies: CleanBodies, where: Places | null): R | null {
+  clean = bodies;
+  // A script that fails with functions skipped is read once more in full.
+  for (const blocks of where ? [new QuietBlocks(source, where), null] : [null]) {
+    for (const sourceType of ['module', 'script'] as const) {
+      const fresh = makeReader();
+      reader = fresh;
+      quiet = blocks;
+      try {
+        ReadingParser.parse(source, { ...OPTIONS, sourceType });
+        return fresh;
+      } catch {
+        // Try the other source type.
+      }
     }
   }
   return null;

@@ -63,7 +63,7 @@ Evan agreed to these, in this order, on 2026-12-23.
 
 | # | Item | Done when |
 | --- | --- | --- |
-| 17 | Search by name in the search box | Typing "dark reader" lists it for the stores we can search, and the page says what our server sees |
+| 17 | Search by name in the search box | Skipped. Evan said no on 2026-12-24 |
 
 ## 5. Big swings
 

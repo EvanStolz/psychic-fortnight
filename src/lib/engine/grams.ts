@@ -3,29 +3,38 @@
 /** Enough that a file of several megabytes leaves most of them empty. */
 const SLOTS = 1 << 22;
 
-/** Remembers every run of four bytes in one file at a time. It can say yes wrongly, but never no. */
+/** Set on every letter, so upper and lower case look the same. */
+const CASE = 0x20;
+
+/** Remembers every run of four characters in one text at a time. It can say yes wrongly, but never no. */
 export class Grams {
   private readonly seen = new Uint16Array(SLOTS);
   private file = 0;
+  private readonly fold: number;
 
-  load(bytes: Uint8Array): void {
+  constructor({ ignoreCase = false } = {}) {
+    this.fold = ignoreCase ? CASE : 0;
+  }
+
+  load(source: string): void {
     // Each file marks slots with its own number, so the table is cleared only when the numbers run out.
     if (++this.file > 0xffff) {
       this.seen.fill(0);
       this.file = 1;
     }
-    const { seen, file } = this;
+    const { seen, file, fold } = this;
     let gram = 0;
-    for (let i = 0; i < bytes.length; i++) {
-      gram = (gram << 8) | (bytes[i] as number);
+    for (let i = 0; i < source.length; i++) {
+      gram = (gram << 8) | source.charCodeAt(i) | fold;
       seen[slot(gram)] = file;
     }
   }
 
+  /** `literal` is plain ASCII. One shorter than four characters always might be there. */
   mayContain(literal: string): boolean {
     let gram = 0;
     for (let i = 0; i < literal.length; i++) {
-      gram = (gram << 8) | literal.charCodeAt(i);
+      gram = (gram << 8) | literal.charCodeAt(i) | this.fold;
       if (i >= 3 && this.seen[slot(gram)] !== this.file) return false;
     }
     return true;
