@@ -74,7 +74,7 @@ export interface Signature {
   detail: string;
 }
 
-export interface PackageInfo {
+interface PackageInfo {
   name: string;
   /** The publisher's one line about it, from the manifest. */
   description: string;

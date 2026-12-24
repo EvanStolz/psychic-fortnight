@@ -16,7 +16,7 @@ Extension packages, store listings, the two public lists, pasted text and saved 
 
 | Risk | What stops it | Where |
 | --- | --- | --- |
-| An extension's code runs | Scripts are read as text and syntax trees. Nothing in a package is ever run. | `src/lib/engine/code.ts` |
+| An extension's code runs | Scripts are read as text and syntax trees. Nothing in a package is ever run. | `src/lib/engine/code.ts`, `nodes.ts` |
 | A zip that unpacks to a huge size | At most 30,000 files, 128 MB for one file and 512 MB in total. A file that gives a false size cannot unpack past these. | `src/lib/engine/unzip.ts` |
 | Code hidden behind a false size | A file that holds more than the archive says is read to its end, because Chrome unpacks and runs all of it. | `src/lib/engine/zip.ts` |
 | A path that leaves the package | The file is skipped and the report says so. Nothing is written to disk. | `src/lib/engine/unzip.ts` |

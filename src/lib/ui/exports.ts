@@ -6,7 +6,7 @@ import { STORE_NAME } from './format';
 import type { Entry } from './list';
 import { serialise } from './list';
 
-export type ExportKind = 'csv' | 'txt' | 'json' | 'md';
+type ExportKind = 'csv' | 'txt' | 'json' | 'md';
 
 export const EXPORTS: { kind: ExportKind; label: string; file: string; type: string }[] = [
   { kind: 'csv', label: 'CSV', file: 'crx-sniffer-library.csv', type: 'text/csv' },

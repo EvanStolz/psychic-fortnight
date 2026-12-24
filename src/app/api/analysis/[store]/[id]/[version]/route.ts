@@ -19,11 +19,10 @@ export async function GET(_request: NextRequest, ctx: RouteContext<'/api/analysi
   try {
     const lookup = await currentRelease(store, id);
     if (lookup.status === 'gone') return gone(STORE_TITLE[store]);
-    const release = lookup.release;
+    const { release } = lookup;
     if (release.id !== id) return redirect(analysisPath(store, release.id, version));
 
-    let download = release.download;
-    let sha256 = release.sha256;
+    let { download, sha256 } = release;
     if (release.version !== version) {
       // Chrome and Edge only serve the current version. Firefox keeps old ones.
       if (store !== 'firefox') return redirect(analysisPath(store, id, release.version));

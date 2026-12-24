@@ -3,17 +3,18 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { plural } from '@/lib/engine/helpers';
 import { parseTargets } from '@/lib/engine/input';
 import { reachWord } from '@/lib/engine/peers';
 import type { Axis, Report } from '@/lib/engine/types';
 import type { Bulk, Item, Outcome } from '@/lib/ui/bulk';
 import { checkList, clearList, entriesToAdd, inOrder, listCount, listCsv, MAX_LIST, storeNames, useBulk } from '@/lib/ui/bulk';
 import { download } from '@/lib/ui/download';
-import { STORAGE_ERROR, STORE_NAME, summaryParts, TIER_NAME, tierText } from '@/lib/ui/format';
+import { STORAGE_ERROR, STORE_NAME, summaryParts, tierText } from '@/lib/ui/format';
 import { shrinkIcon } from '@/lib/ui/icon';
 import { upsert } from '@/lib/ui/list';
 import { useList } from '@/lib/ui/useList';
-import { TierBar } from './TierBar';
+import { Icon, Level } from './parts';
 
 /** Pastes many extensions, checks them all, and adds them to the library. */
 export function ListCheck() {
@@ -26,10 +27,10 @@ function Paste() {
   const { targets, skipped } = parseTargets(text);
   const count = Math.min(targets.length, MAX_LIST);
   const found = [
-    `${targets.length} ${targets.length === 1 ? 'extension' : 'extensions'} found`,
-    ...(targets.length > MAX_LIST ? [`Only the first ${MAX_LIST} will be checked`] : []),
-    ...(skipped > 0 ? [`${skipped} ${skipped === 1 ? 'line has' : 'lines have'} no ID and will be skipped`] : []),
-  ];
+    `${plural(targets.length, 'extension')} found`,
+    targets.length > MAX_LIST && `Only the first ${MAX_LIST} will be checked`,
+    skipped > 0 && `${plural(skipped, 'line has', 'lines have')} no ID and will be skipped`,
+  ].filter(Boolean);
   return (
     <>
       <Back />
@@ -152,9 +153,7 @@ function Row({ item: { target, outcome } }: { item: Item & { outcome: Outcome } 
     <tr>
       <td>
         <div className="ex">
-          <span className="ico letter" aria-hidden="true">
-            ?
-          </span>
+          <Icon icon={null} name="?" />
           <div className="who">
             <div className="nm mono">{target.id}</div>
             <div className="why" title={why}>
@@ -179,15 +178,7 @@ function Checked({ report }: { report: Report }) {
     <tr>
       <td>
         <div className="ex">
-          {pkg?.icon ? (
-            // The icon is a data URL from the package itself; next/image adds nothing for it.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="ico" src={pkg.icon} alt="" />
-          ) : (
-            <span className="ico letter" aria-hidden="true">
-              {name.charAt(0).toUpperCase()}
-            </span>
-          )}
+          <Icon icon={pkg?.icon} name={name} />
           <div className="who">
             <div className="nm">
               <Link href={`/?q=${encodeURIComponent(`${store}:${id}`)}`} prefetch={false}>
@@ -221,19 +212,18 @@ function Checked({ report }: { report: Report }) {
           <span className="num">{axes.reach.points}</span>
         </span>
       </td>
-      <Level axis={axes.code} />
-      <Level axis={axes.reputation} />
+      <Warnings axis={axes.code} />
+      <Warnings axis={axes.reputation} />
     </tr>
   );
 }
 
-function Level({ axis: { status, tier, points } }: { axis: Axis }) {
+function Warnings({ axis: { status, tier, points } }: { axis: Axis }) {
   if (status === 'not-analysed') return <td className="muted">Not analysed</td>;
   return (
     <td title={status === 'partial' ? 'Not every check could run' : undefined}>
       <span className="lv">
-        <span className={`tw ${tierText(tier)}`}>{tier ? TIER_NAME[tier] : '-'}</span>
-        <TierBar tier={tier} />
+        <Level tier={tier} />
         <span className="num">
           {points}
           {status === 'partial' ? '+' : ''}

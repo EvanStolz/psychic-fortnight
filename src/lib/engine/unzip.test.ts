@@ -9,7 +9,7 @@ describe('unpack', () => {
     const z = zipSync({ 'manifest.json': strToU8('{}'), 'js/a.js': strToU8('1') });
     const out = unpack(z);
     expect([...out.files.keys()].sort()).toEqual(['js/a.js', 'manifest.json']);
-    expect(out.bytes).toBe(3);
+    expect(text(out.files.get('manifest.json') ?? new Uint8Array())).toBe('{}');
   });
 
   it('skips paths that leave the package and reports them', () => {
@@ -45,7 +45,7 @@ describe('unpack', () => {
     for (let i = 0; i < z.length - 28; i++) if (view.getUint32(i, true) === 0x02014b50) view.setUint32(i + 24, 1, true);
     const read = (limits: typeof LIMITS) => {
       try {
-        return unpack(z, limits).bytes;
+        return [...unpack(z, limits).files.values()].reduce((sum, file) => sum + file.length, 0);
       } catch (e) {
         expect(e).toBeInstanceOf(PackageError);
         return 0;

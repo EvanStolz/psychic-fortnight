@@ -2,13 +2,13 @@ import Link from 'next/link';
 import { TAGLINE } from '@/lib/site';
 import { classic, LabArt } from './LabArt';
 
-const EXAMPLES = {
-  ublock: 'https://addons.mozilla.org/firefox/addon/ublock-origin/',
-  darkReader: 'chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh',
-  grammarly: 'chromewebstore.google.com/detail/kbfnbcaeplbcioakkpcpgfkobkghlhen',
-};
-
-const link = (q: string): string => `/?q=${encodeURIComponent(q)}`;
+function Example({ q, children }: { q: string; children: string }) {
+  return (
+    <Link href={`/?q=${encodeURIComponent(q)}`} prefetch={false}>
+      {children}
+    </Link>
+  );
+}
 
 interface FormProps {
   value?: string;
@@ -75,17 +75,9 @@ export function Home({ onOpen, ...form }: Partial<FormProps> & { onOpen?: () => 
             <OpenFile onOpen={onOpen} />
             <span>
               Try{' '}
-              <Link href={link(EXAMPLES.ublock)} prefetch={false}>
-                uBlock Origin
-              </Link>
-              ,{' '}
-              <Link href={link(EXAMPLES.darkReader)} prefetch={false}>
-                Dark Reader
-              </Link>{' '}
-              or{' '}
-              <Link href={link(EXAMPLES.grammarly)} prefetch={false}>
-                Grammarly
-              </Link>
+              <Example q="https://addons.mozilla.org/firefox/addon/ublock-origin/">uBlock Origin</Example>,{' '}
+              <Example q="chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh">Dark Reader</Example> or{' '}
+              <Example q="chromewebstore.google.com/detail/kbfnbcaeplbcioakkpcpgfkobkghlhen">Grammarly</Example>
             </span>
           </div>
         </div>

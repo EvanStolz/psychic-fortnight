@@ -155,3 +155,17 @@ describe('other findings', () => {
     expect(labels(analyseCode(new Map([['a.js', utf16]]), []))).toEqual(['Code built from data']);
   });
 });
+
+it('finds a stripped header in a rule file padded with a very long string', () => {
+  const rules = `// note\n[{"id":1,"pad":"${'x'.repeat(9_000_000)}","action":{"type":"modifyHeaders","responseHeaders":[{"header":"x-frame-options","operation":"remove"}]},"condition":{}}]`;
+  expect(run({ 'rules.json': rules }, ['rules.json']).hardFails[0]?.rule).toBe('strips-headers');
+});
+
+it('counts the sites of 150,000 rules that strip headers', () => {
+  const header = ['x-frame-options', 'X-Frame-Options', 'Content-Security-Policy'];
+  const rules = Array.from({ length: 150_000 }, (_, i) => {
+    const action = { type: 'modifyHeaders', responseHeaders: [{ header: header[i % 3], operation: 'remove' }] };
+    return JSON.stringify({ id: i + 1, action, condition: { requestDomains: [`site${i % 6}.com`] } });
+  });
+  expect(run({ 'rules.json': `[${rules.join(',\n')}]` }, ['rules.json']).hardFails[0]?.detail).toBe('Removes them on 6 sites.');
+});

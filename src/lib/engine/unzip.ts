@@ -16,17 +16,16 @@ export const LIMITS = {
 /** Types no check reads. Source maps alone can be most of a package. */
 const NEVER_READ = /\.(map|css|scss|tsx?|woff2?|ttf|otf|eot|mp4|webm|mp3|ogg|wav|m4a)$/i;
 
-export interface Unpacked {
+interface Unpacked {
   files: Map<string, Uint8Array>;
   /** Files left packed: no check reads their type, or `only` left them out. */
   skipped: Set<string>;
   /** Entries skipped because their path tried to leave the package. */
   unsafePaths: string[];
-  bytes: number;
 }
 
 /** Unpacks every file of a type some check reads, or just the ones `only` picks, whatever their type. */
-export function unpack(archive: Uint8Array, limits = LIMITS, only?: (path: string) => boolean, inflate?: Inflate): Unpacked {
+export function unpack(archive: Uint8Array, limits = LIMITS, only = (path: string): boolean => !NEVER_READ.test(path), inflate?: Inflate): Unpacked {
   let fileCount = 0;
   let total = 0;
   const unsafePaths: string[] = [];
@@ -36,51 +35,36 @@ export function unpack(archive: Uint8Array, limits = LIMITS, only?: (path: strin
     total += size - counted;
     if (total > limits.bytes) throw new PackageError('Unpacked size is over the limit.');
   };
-  let entries: Record<string, Uint8Array>;
+  const wanted = (name: string, size: number): boolean => {
+    if (name.endsWith('/')) return false;
+    if (++fileCount > limits.files) throw new PackageError(`More than ${limits.files} files.`);
+    count(name, size);
+    const path = forwardSlashes(name);
+    if (!isSafePath(name)) unsafePaths.push(name);
+    else if (only(path)) return true;
+    else skipped.add(path);
+    return false;
+  };
   try {
-    entries = readZip(
-      archive,
-      (file) => {
-        if (file.name.endsWith('/')) return false;
-        if (++fileCount > limits.files) throw new PackageError(`More than ${limits.files} files.`);
-        count(file.name, file.originalSize);
-        if (!isSafePath(file.name)) {
-          unsafePaths.push(file.name);
-          return false;
-        }
-        const path = file.name.replace(/\\/g, '/');
-        if (only ? only(path) : !NEVER_READ.test(path)) return true;
-        skipped.add(path);
-        return false;
-      },
-      count,
-      inflate,
-    );
+    const entries = readZip(archive, (file) => wanted(file.name, file.originalSize), count, inflate);
+    return { files: new Map(Object.entries(entries).map(([name, data]) => [forwardSlashes(name), data])), skipped, unsafePaths };
   } catch (e) {
     if (e instanceof PackageError) throw e;
     throw new PackageError(`The archive could not be unzipped: ${e instanceof Error ? e.message : String(e)}`);
   }
-  const files = new Map<string, Uint8Array>();
-  let bytes = 0;
-  for (const [name, data] of Object.entries(entries)) {
-    files.set(name.replace(/\\/g, '/'), data);
-    bytes += data.length;
-  }
-  return { files, skipped, unsafePaths, bytes };
 }
+
+const forwardSlashes = (name: string): string => name.replace(/\\/g, '/');
 
 export function isSafePath(name: string): boolean {
-  const path = name.replace(/\\/g, '/');
-  if (path.startsWith('/') || /^[a-zA-Z]:/.test(path)) return false;
-  return !path.split('/').includes('..');
+  const path = forwardSlashes(name);
+  return !path.startsWith('/') && !/^[a-zA-Z]:/.test(path) && !path.split('/').includes('..');
 }
 
-const decoder = new TextDecoder('utf-8', { fatal: false });
-const utf16le = new TextDecoder('utf-16le');
-const utf16be = new TextDecoder('utf-16be');
+const DECODERS = { utf8: new TextDecoder(), utf16le: new TextDecoder('utf-16le'), utf16be: new TextDecoder('utf-16be') };
 
+/** A byte order mark decides the encoding, as it does in a browser. */
 export function text(bytes: Uint8Array): string {
-  // A byte order mark decides the encoding, as it does in a browser.
-  const from = bytes[0] === 0xff && bytes[1] === 0xfe ? utf16le : bytes[0] === 0xfe && bytes[1] === 0xff ? utf16be : decoder;
-  return from.decode(bytes).replace(/^﻿/, '');
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf16be' : 'utf8';
+  return DECODERS[encoding].decode(bytes).replace(/^\ufeff/, '');
 }

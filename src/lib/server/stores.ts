@@ -1,10 +1,12 @@
 // Talks to the three stores: the current version, the package download and the listing.
 
+import { sha256 } from '@/lib/engine/hash';
+import { attempt, isRecord } from '@/lib/engine/helpers';
 import { amoDetailsUrl, edgeDetailsUrl, listingUrl, parseAmoListing, parseChromeListing, parseEdgeListing } from '@/lib/engine/listing';
 import type { ListingResult, Store } from '@/lib/engine/types';
 import { asJson, asText, FetchError, fetchLimited } from './fetch';
 
-export const MAX_PACKAGE_BYTES = 128 * 1024 * 1024;
+const MAX_PACKAGE_BYTES = 128 * 1024 * 1024;
 const MAX_PAGE_BYTES = 8 * 1024 * 1024;
 const CHROME_VERSION = '150.0.0.0';
 
@@ -21,7 +23,8 @@ export interface Release {
   listing: ListingResult | null;
 }
 
-export type Lookup = { status: 'ok'; release: Release } | { status: 'gone' };
+type Lookup = { status: 'ok'; release: Release } | typeof GONE;
+const GONE = { status: 'gone' } as const;
 
 /** The version the store serves now, and where to download it. */
 export async function currentRelease(store: Store, id: string): Promise<Lookup> {
@@ -29,39 +32,33 @@ export async function currentRelease(store: Store, id: string): Promise<Lookup> 
     const res = await fetchLimited(chromeUpdateUrl(id), 1024 * 1024);
     if (res.status !== 200) throw new FetchError('The Chrome Web Store did not answer the version check.', res.status);
     const update = parseUpdateCheck(asText(res), id);
-    if (!update) return { status: 'gone' };
-    return { status: 'ok', release: { id, version: update.version, download: update.codebase, sha256: update.sha256, listing: null } };
+    return update ? { status: 'ok', release: { id, version: update.version, download: update.codebase, sha256: update.sha256, listing: null } } : GONE;
   }
   if (store === 'edge') {
     const res = await fetchLimited(edgeDetailsUrl(id), MAX_PAGE_BYTES);
-    if (res.status === 404) return { status: 'gone' };
+    if (res.status === 404) return GONE;
     if (res.status !== 200) throw new FetchError('Edge Add-ons did not answer the version check.', res.status);
     const json = asJson(res);
     const listing = parseEdgeListing(json, id);
     const version = edgeVersion(json);
-    if (!listing || !version) return { status: 'gone' };
+    if (!listing || !version) return GONE;
     return { status: 'ok', release: { id, version, download: edgeDownloadUrl(id), sha256: null, listing: { status: 'ok', listing } } };
   }
   const res = await fetchLimited(amoDetailsUrl(id), MAX_PAGE_BYTES);
-  if (res.status === 404 || res.status === 401 || res.status === 403) return { status: 'gone' };
+  if ([401, 403, 404].includes(res.status)) return GONE;
   if (res.status !== 200) throw new FetchError('Firefox Add-ons did not answer the version check.', res.status);
   const amo = parseAmoListing(asJson(res));
-  if (!amo) return { status: 'gone' };
+  if (!amo) return GONE;
   return { status: 'ok', release: { id: amo.guid, version: amo.version, download: amo.xpi, sha256: null, listing: { status: 'ok', listing: amo.listing } } };
 }
 
 /** The package's own version. The listing's `version` can be a display name such as "1.78.0" for 2026.1220.78.0. */
 export function edgeVersion(json: unknown): string | null {
-  if (typeof json !== 'object' || json === null) return null;
-  if ('manifest' in json && typeof json.manifest === 'string') {
-    try {
-      const manifest: unknown = JSON.parse(json.manifest);
-      if (typeof manifest === 'object' && manifest !== null && 'version' in manifest && typeof manifest.version === 'string') return manifest.version;
-    } catch {
-      // The listing's own version is the next best.
-    }
-  }
-  return 'version' in json && typeof json.version === 'string' ? json.version : null;
+  if (!isRecord(json)) return null;
+  const manifest = attempt((): unknown => JSON.parse(String(json.manifest)));
+  // The listing's own version is the next best.
+  const versions = [isRecord(manifest) ? manifest.version : null, json.version];
+  return versions.find((v) => typeof v === 'string') ?? null;
 }
 
 /** A specific Firefox version. AMO keeps old versions; Chrome and Edge only serve the current one. */
@@ -70,14 +67,12 @@ export async function firefoxVersion(id: string, version: string): Promise<{ dow
   if (res.status === 404) return null;
   if (res.status !== 200) throw new FetchError('Firefox Add-ons did not answer.', res.status);
   const json = asJson(res);
-  if (typeof json !== 'object' || json === null || !('file' in json)) return null;
-  const file = json.file;
-  if (typeof file !== 'object' || file === null || !('url' in file) || typeof file.url !== 'string') return null;
-  const hash = 'hash' in file && typeof file.hash === 'string' ? /^sha256:([0-9a-f]{64})$/.exec(file.hash)?.[1] ?? null : null;
-  return { download: file.url, sha256: hash };
+  const file = isRecord(json) ? json.file : null;
+  if (!isRecord(file) || typeof file.url !== 'string') return null;
+  return { download: file.url, sha256: /^sha256:([0-9a-f]{64})$/.exec(String(file.hash))?.[1] ?? null };
 }
 
-export async function downloadPackage(store: Store, url: string, sha256: string | null): Promise<Uint8Array> {
+export async function downloadPackage(store: Store, url: string, hash: string | null): Promise<Uint8Array> {
   let target = url;
   if (store === 'edge') {
     // Edge hands out a plain-http CDN link, and that CDN's https certificate does not match its name. The package is
@@ -91,7 +86,7 @@ export async function downloadPackage(store: Store, url: string, sha256: string 
   if (!isStoreHost(store, target)) throw new FetchError('The store sent the download to an unexpected host.');
   const res = await fetchLimited(target, MAX_PACKAGE_BYTES);
   if (res.status !== 200) throw new FetchError('The package download failed.', res.status);
-  if (sha256 && (await hex(res.bytes)) !== sha256.toLowerCase()) throw new FetchError('The download does not match the hash the store published.');
+  if (hash && (await sha256(res.bytes)) !== hash.toLowerCase()) throw new FetchError('The download does not match the hash the store published.');
   return res.bytes;
 }
 
@@ -99,20 +94,20 @@ export async function fetchListing(store: Store, id: string): Promise<ListingRes
   try {
     if (store === 'chrome') {
       const res = await fetchLimited(listingUrl('chrome', id), MAX_PAGE_BYTES);
-      if (res.status === 404) return { status: 'gone' };
+      if (res.status === 404) return GONE;
       if (res.status !== 200) return { status: 'error', reason: `the store answered ${res.status}` };
       const listing = parseChromeListing(asText(res), id);
-      return listing ? { status: 'ok', listing } : { status: 'gone' };
+      return listing ? { status: 'ok', listing } : GONE;
     }
     const lookup = await currentRelease(store, id);
-    if (lookup.status === 'gone') return { status: 'gone' };
+    if (lookup.status === 'gone') return GONE;
     return lookup.release.listing ?? { status: 'error', reason: 'no listing data' };
   } catch (e) {
     return { status: 'error', reason: e instanceof FetchError ? e.message.replace(/\.$/, '').toLowerCase() : 'unexpected error' };
   }
 }
 
-export function chromeUpdateUrl(id: string): string {
+function chromeUpdateUrl(id: string): string {
   return `https://clients2.google.com/service/update2/crx?response=updatecheck&prodversion=${CHROME_VERSION}&acceptformat=crx3&x=id%3D${id}%26uc`;
 }
 
@@ -129,8 +124,8 @@ export function parseUpdateCheck(xml: string, id: string): { version: string; co
   const version = attr('version');
   const codebase = attr('codebase')?.replace(/&amp;/g, '&') ?? null;
   if (attr('status') !== 'ok' || !version || !codebase) return null;
-  const sha256 = attr('hash_sha256');
-  return { version, codebase, sha256: sha256 && /^[0-9a-f]{64}$/i.test(sha256) ? sha256 : null };
+  const hash = attr('hash_sha256');
+  return { version, codebase, sha256: hash && /^[0-9a-f]{64}$/i.test(hash) ? hash : null };
 }
 
 const DOWNLOAD_HOSTS: Record<Store, RegExp> = {
@@ -142,18 +137,8 @@ const DOWNLOAD_HOSTS: Record<Store, RegExp> = {
 const EDGE_HTTP_CDN = /\.dl\.delivery\.mp\.microsoft\.com$/;
 
 function isStoreHost(store: Store, url: string): boolean {
-  try {
-    const u = new URL(url);
-    const secure = u.protocol === 'https:' || (store === 'edge' && u.protocol === 'http:' && EDGE_HTTP_CDN.test(u.hostname));
-    return secure && DOWNLOAD_HOSTS[store].test(u.hostname);
-  } catch {
-    return false;
-  }
-}
-
-async function hex(bytes: Uint8Array): Promise<string> {
-  const copy = new Uint8Array(bytes.length);
-  copy.set(bytes);
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', copy));
-  return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
+  const { protocol, hostname } = attempt(() => new URL(url)) ?? {};
+  if (!protocol || !hostname) return false;
+  const secure = protocol === 'https:' || (store === 'edge' && protocol === 'http:' && EDGE_HTTP_CDN.test(hostname));
+  return secure && DOWNLOAD_HOSTS[store].test(hostname);
 }

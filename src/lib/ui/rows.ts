@@ -1,8 +1,9 @@
 // The findings table: every hard fail and finding in one list, each with the code behind it.
 
 import type { Excerpt } from '@/lib/engine/excerpt';
-import type { Finding, Report } from '@/lib/engine/types';
-import { explain } from './explain';
+import { fileName, unique } from '@/lib/engine/helpers';
+import { explain, LISTING_RULES } from '@/lib/engine/rules';
+import type { Report } from '@/lib/engine/types';
 
 export interface Row {
   rule: string;
@@ -19,35 +20,28 @@ export interface Row {
 }
 
 /** Hard fails first, then every finding by points. */
-export function rowsOf(report: Report): Row[] {
-  const { reach, code, reputation } = report.axes;
-  const fails = report.hardFails.map((f): Row => {
-    const excerpts = report.code[f.rule] ?? [];
-    return { rule: f.rule, points: null, label: f.label, where: place(excerpts, f.rule, []), why: explain(f.rule), excerpts, more: [f.detail], source: f.source };
-  });
+export function rowsOf({ hardFails, axes: { reach, code, reputation }, code: lines }: Report): Row[] {
+  const rowOf = (rule: string, points: number | null, label: string, where: string[]) => {
+    const excerpts = lines[rule] ?? [];
+    return { rule, points, label, where: place(excerpts, rule, where), why: explain(rule), excerpts };
+  };
+  const fails = hardFails.map((f): Row => ({ ...rowOf(f.rule, null, f.label, []), more: [f.detail], source: f.source }));
   const found = [...reach.findings, ...code.findings, ...reputation.findings].sort((a, b) => b.points - a.points);
-  return [...fails, ...found.map((f) => rowOf(f, report.code[f.rule] ?? []))];
+  return [
+    ...fails,
+    ...found.map(({ rule, points, label, where }): Row => {
+      const row = rowOf(rule, points, label, where);
+      return { ...row, more: where.filter((w) => !row.excerpts.some((e) => w.endsWith(`${e.path}:${e.hit}`))) };
+    }),
+  ];
 }
 
-function rowOf(f: Finding, excerpts: Excerpt[]): Row {
-  const shown = excerpts.map((e) => `${e.path}:${e.hit}`);
-  return { ...f, where: place(excerpts, f.rule, f.where), why: explain(f.rule), excerpts, more: f.where.filter((w) => !shown.some((s) => w.endsWith(s))) };
-}
-
-const LISTING = new Set(['gone', 'no-privacy-policy', 'not-trader', 'free-email', 'no-website']);
-
-function place(excerpts: Excerpt[], rule: string, where: string[]): string {
-  const first = excerpts[0];
+function place([first]: Excerpt[], rule: string, where: string[]): string {
   if (first) return `${fileName(first.path)}:${first.hit}`;
-  if (LISTING.has(rule)) return 'Store listing';
+  if (rule === 'gone' || LISTING_RULES.has(rule)) return 'Store listing';
   if (rule === 'malware' || rule.startsWith('listed-')) return 'Malware list';
   return fileName(where.find((w) => /^\S+\.\w+$/.test(w)) ?? '');
 }
 
-const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
-
 /** Checks that could not run, on any part of the report. */
-export function gapsOf(report: Report): string[] {
-  const { reach, code, reputation } = report.axes;
-  return [...new Set([...reach.gaps, ...code.gaps, ...reputation.gaps])];
-}
+export const gapsOf = ({ axes }: Report): string[] => unique([axes.reach, axes.code, axes.reputation].flatMap((axis) => axis.gaps));

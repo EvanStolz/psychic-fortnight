@@ -2,6 +2,7 @@
 
 import type { Change } from '@/lib/engine/change';
 import { compareReport, compareStore, isQuiet } from '@/lib/engine/change';
+import { unique } from '@/lib/engine/helpers';
 import type { Axis, Report } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
 import { day, firstTwo, reportSummary } from './format';
@@ -68,7 +69,7 @@ export async function checkEntry(entry: Entry, ask: Ask): Promise<Update> {
     const version = now.status === 'gone' ? null : entry.version;
     if (!entry.baseline) {
       const alerts = [...now.hardFails.map((f) => f.label), ...(version ? [] : ['Gone from the store'])];
-      return { kind: 'unsaved', version, alert: alerts.length > 0 ? alerts.join(', ') : null, report: null };
+      return { kind: 'unsaved', version, alert: alerts.join(', ') || null, report: null };
     }
     const change = compareStore(entry.baseline, { listing: now.listing, findings: now.findings, hardFails: now.hardFails.map((f) => f.rule) });
     if (now.gaps.length > 0) {
@@ -86,7 +87,7 @@ export async function checkEntry(entry: Entry, ask: Ask): Promise<Update> {
 function fromReport(entry: Entry, report: Report): Update {
   const version = report.package?.version ?? null;
   if (!report.snapshot) return { kind: 'failed', reason: 'The new version could not be read' };
-  if (!entry.baseline) return { kind: 'unsaved', version, alert: report.hardFails.length > 0 ? report.hardFails.map((f) => f.label).join(', ') : null, report };
+  if (!entry.baseline) return { kind: 'unsaved', version, alert: report.hardFails.map((f) => f.label).join(', ') || null, report };
   const change = compareReport(entry.baseline, report);
   if (!change) return { kind: 'failed', reason: 'The new version could not be read' };
   if (version === entry.version && isQuiet(change)) return { kind: 'same' };
@@ -94,8 +95,6 @@ function fromReport(entry: Entry, report: Report): Update {
   const gaps = Object.values(report.axes).flatMap((a) => a.gaps).filter((g) => !g.startsWith('Store listing'));
   return { kind: 'changed', version, change: { ...change, gaps: unique([...change.gaps, ...gaps]) }, report };
 }
-
-const unique = (list: string[]): string[] => [...new Set(list)];
 
 /** The grey line on a changed row. */
 export function updateLine(u: Extract<Update, { kind: 'changed' | 'unsaved' }>, entry: Entry): string {

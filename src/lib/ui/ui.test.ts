@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { classic, dozedOff, noseDown } from '@/components/LabArt';
 import { ATTACKS, checkPackage } from '@/lib/engine/attacks';
-import { PERMISSION_POINTS } from '@/lib/engine/rules';
+import { explain, PERMISSION_RULES } from '@/lib/engine/rules';
 import type { Axis, Report } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
 import { canUpdate, changeRow, checkEntry, entryOf, updateLine } from './compare';
@@ -9,7 +9,6 @@ import { toCsv, toMarkdown, toTxt } from './exports';
 import { compact, day, entryLine, findingTier, kindStanding, libraryCount, listLine, megabytes, metaLine, standing, summaryLine, updateCount } from './format';
 import type { Entry } from './list';
 import { keyOf, ListFileError, parseListFile, serialise, upsert } from './list';
-import { explain } from './explain';
 import { gapsOf, rowsOf } from './rows';
 
 const entry = (over: Partial<Entry>): Entry => ({
@@ -227,6 +226,6 @@ describe('findings table', async () => {
   });
 
   it('explains every permission that scores', () => {
-    expect(Object.entries(PERMISSION_POINTS).filter(([name, p]) => p.points > 0 && !explain(`perm:${name}`))).toEqual([]);
+    expect(Object.keys(PERMISSION_RULES).filter((name) => !explain(`perm:${name}`))).toEqual([]);
   });
 });

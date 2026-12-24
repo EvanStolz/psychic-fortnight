@@ -1,10 +1,12 @@
 // Reads a check's answer as it arrives: first a report without the code, then the full one.
 
+import { isRecord } from '@/lib/engine/helpers';
 import type { Report } from '@/lib/engine/types';
 
-export function isReport(v: unknown): v is Report {
-  return typeof v === 'object' && v !== null && 'axes' in v && 'hardFails' in v;
-}
+const isReport = (v: unknown): v is Report => isRecord(v) && 'axes' in v && 'hardFails' in v;
+
+/** The reason in a refusal from our server, if it gave one. */
+export const errorIn = (body: unknown): string | null => (isRecord(body) && typeof body.error === 'string' ? body.error : null);
 
 /** One JSON value per line. A refusal is a single value with no line ending. */
 export async function* jsonLines(body: ReadableStream<Uint8Array>): AsyncGenerator<unknown> {
@@ -35,14 +37,13 @@ export function withoutCode(early: Report): Report {
 /** Calls `show` with each report. Returns null once the full one came, or else the last thing the server said. */
 export async function readReports(body: ReadableStream<Uint8Array> | null, show: (report: Report) => void): Promise<{ said: unknown } | null> {
   let said: unknown = null;
-  if (body) {
-    for await (const value of jsonLines(body)) {
-      if (!isReport(value)) said = value;
-      else {
-        show(value);
-        if (!value.pending) return null;
-      }
+  for await (const value of body ? jsonLines(body) : []) {
+    if (!isReport(value)) {
+      said = value;
+      continue;
     }
+    show(value);
+    if (!value.pending) return null;
   }
   return { said };
 }

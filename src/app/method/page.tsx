@@ -1,14 +1,14 @@
 // The rules, rendered from the same tables the engine scores with, so this page cannot drift from the code.
 
 import type { Metadata } from 'next';
+import type { Row } from '@/components/parts';
+import { TwoColumns } from '@/components/parts';
 import { KIND_COUNTS, PEERS, reachBounds } from '@/lib/engine/peers';
-import { CHANGE_RULES, CODE_RULES, HARD_FAILS, LIBRARY_POINTS, PERMISSION_POINTS, REACH_RULES, REPUTATION_RULES, TIERS } from '@/lib/engine/rules';
+import { CHANGE_RULES, CODE_RULES, HARD_FAILS, LIBRARY_POINTS, PERMISSION_RULES, REACH_RULES, REPUTATION_RULES, TIERS } from '@/lib/engine/rules';
 import { RULES_VERSION } from '@/lib/engine/types';
 import { day, thousands } from '@/lib/ui/format';
 
 export const metadata: Metadata = { title: 'Method' };
-
-type Row = [points: string, text: string];
 
 /** Groups labels that score the same, highest first. */
 function byPoints(items: { points: number; label: string }[]): Row[] {
@@ -18,38 +18,20 @@ function byPoints(items: { points: number; label: string }[]): Row[] {
     if (!labels.includes(label)) labels.push(label);
     groups.set(points, labels);
   }
-  return [...groups.entries()].sort((a, b) => b[0] - a[0]).map(([p, labels]) => [String(p), sentence(labels)]);
+  return [...groups].sort((a, b) => b[0] - a[0]).map(([p, labels]) => [p, sentence(labels)]);
 }
 
 function sentence(labels: string[]): string {
   return labels.map((l, i) => (i === 0 || /^[A-Z]{2}/.test(l) ? l : l.charAt(0).toLowerCase() + l.slice(1))).join(', ');
 }
 
-function Rows({ rows }: { rows: Row[] }) {
-  const half = Math.ceil(rows.length / 2);
-  return (
-    <div className="cols">
-      {[rows.slice(0, half), rows.slice(half)].map((col, i) => (
-        <div key={i}>
-          {col.map(([p, text]) => (
-            <div className="r" key={`${p}${text}`}>
-              <span className="p">{p === '?' ? <span className="tag k4">?</span> : p}</span>
-              <span>{text}</span>
-            </div>
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 const range = (bounds: [number, number, number]) => [`0-${bounds[0]}`, `${bounds[0] + 1}-${bounds[1]}`, `${bounds[1] + 1}-${bounds[2]}`, `${bounds[2] + 1}+`];
 
 export default function MethodPage() {
   const reach: Row[] = [
-    ...byPoints([...Object.values(PERMISSION_POINTS).filter((p) => p.points > 0), ...Object.values(REACH_RULES)]),
+    ...byPoints([...Object.values(PERMISSION_RULES), ...Object.values(REACH_RULES)]),
     ['0', 'Storage, alarms, notifications, active tab, menus and other permissions with no reach'],
-    ['?', 'Unknown permission shows as not analysed'],
+    [<span key="?" className="tag t4">?</span>, 'Unknown permission shows as not analysed'],
   ];
   const [typical, wide] = reachBounds();
   const libs = Object.values(LIBRARY_POINTS);
@@ -84,41 +66,28 @@ export default function MethodPage() {
       </p>
 
       <h2>Hard fails</h2>
-      <div className="cols">
-        {[Object.values(HARD_FAILS).slice(0, 3), Object.values(HARD_FAILS).slice(3)].map((col, i) => (
-          <div key={i}>
-            {col.map((label) => (
-              <div className="r" key={label}>
-                <span className="p">
-                  <span className="dot f5" aria-hidden="true" />
-                </span>
-                <span>{label}</span>
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
+      <TwoColumns rows={Object.values(HARD_FAILS).map(({ label }) => [<span key={label} className="dot f5" aria-hidden="true" />, label])} />
       <p className="note">
-        A remote script counts as code it downloads, unless only the extension&apos;s own pages could run it. Chrome blocks outside scripts there, so it scores {CODE_RULES.remoteOwn.points} points instead.
+        A remote script counts as code it downloads, unless only the extension&apos;s own pages could run it. Chrome blocks outside scripts there, so it scores {CODE_RULES['remote-own'].points} points instead.
       </p>
 
       <h2>
         Reach <span className="grey">optional permissions count half</span>
       </h2>
-      <Rows rows={reach} />
+      <TwoColumns rows={reach} />
 
       <h2>Code</h2>
-      <Rows rows={code} />
+      <TwoColumns rows={code} />
 
       <h2>
         Reputation <span className="grey">users, ratings and badges never score</span>
       </h2>
-      <Rows rows={byPoints(Object.values(REPUTATION_RULES))} />
+      <TwoColumns rows={byPoints(Object.values(REPUTATION_RULES))} />
 
       <h2>
         Change <span className="grey">against the version in your library</span>
       </h2>
-      <Rows rows={[['New', 'Any new finding above, by its own points'], ...byPoints(Object.values(CHANGE_RULES))]} />
+      <TwoColumns rows={[['New', 'Any new finding above, by its own points'], ...byPoints(Object.values(CHANGE_RULES))]} />
       <p className="note">
         Anything removed never scores. Domains are the addresses written in the code; one put together while it runs cannot be seen.
       </p>
@@ -126,7 +95,7 @@ export default function MethodPage() {
       <h2>
         Kinds <span className="grey">popular extensions of each</span>
       </h2>
-      <Rows rows={KIND_COUNTS.map(({ label, count }) => [String(count), label.charAt(0).toUpperCase() + label.slice(1)])} />
+      <TwoColumns rows={KIND_COUNTS.map(({ label, count }) => [count, label.charAt(0).toUpperCase() + label.slice(1)])} />
       <p className="note">
         Reach is also compared within a kind. The kind comes from words in the extension&apos;s own name, or its description when the name does not say. Without a clear match, or with too few to compare, the report leaves it out. It never changes points.
       </p>

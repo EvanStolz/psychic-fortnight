@@ -1,8 +1,10 @@
 // Asks our server about extensions one at a time, and waits when the request limit is reached. Used by the library's
 // update check and by the list check.
 
+import { isRecord } from '@/lib/engine/helpers';
 import type { Store } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
+import { errorIn } from './reports';
 
 const AT_ONCE = 4;
 /** Waits this long when the host's request limit is reached and does not say how long. */
@@ -10,7 +12,7 @@ const PAUSE_SECONDS = 20;
 /** A limit still reached after this many waits is reported instead. */
 const MAX_PAUSES = 15;
 
-export interface Question {
+interface Question {
   store: Store | null;
   id: string;
   /** The version already known. The answer is the full report when the store has another one. */
@@ -25,17 +27,14 @@ class TooMany extends Error {
 
 /** One extension per request, with its ID in the body and never in the address. */
 export async function askStore({ store, id, version }: Question, full: boolean): Promise<UpdateResult> {
-  let res: Response;
-  try {
-    res = await fetch('/api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ store, id, version, full }) });
-  } catch {
+  const body = JSON.stringify({ store, id, version, full });
+  const res = await fetch('/api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).catch(() => {
     throw new Error('The server could not be reached');
-  }
+  });
   if (res.status === 429) throw new TooMany(Math.min(Number(res.headers.get('retry-after')) || PAUSE_SECONDS, 600));
-  const body: unknown = await res.json().catch(() => null);
-  if (res.ok && typeof body === 'object' && body !== null && 'status' in body) return body as UpdateResult;
-  if (typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string') throw new Error(body.error.replace(/\.$/, ''));
-  throw new Error('The check failed');
+  const answer: unknown = await res.json().catch(() => null);
+  if (res.ok && isRecord(answer) && 'status' in answer) return answer as unknown as UpdateResult;
+  throw new Error(errorIn(answer)?.replace(/\.$/, '') ?? 'The check failed');
 }
 
 /** The wait every request shares once one of them reaches the limit. */

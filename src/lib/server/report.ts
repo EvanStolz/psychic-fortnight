@@ -9,7 +9,7 @@ import { readings } from './readings';
 import type { Release } from './stores';
 import { downloadPackage, fetchListing } from './stores';
 
-export interface StartedReport extends Started {
+interface StartedReport extends Started {
   /** False when a feed or the listing failed to load, so a later try may do better. */
   complete: boolean;
 }

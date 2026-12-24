@@ -22,7 +22,7 @@ const find = (scripts: Record<string, string>) => {
     grams.load(source);
     finder.read(path, source, grams);
   }
-  return finder.hits;
+  return finder.reading().hits;
 };
 
 describe('libraries', () => {

@@ -20,13 +20,7 @@ export function readings(database: string | null): Readings | undefined {
   const cache = getCache({ namespace: `reading-${ENGINE}` });
   return {
     database,
-    async get(key) {
-      try {
-        return (await cache.get(key)) ?? null;
-      } catch {
-        return null;
-      }
-    },
+    get: async (key) => (await cache.get(key).catch(() => null)) ?? null,
     set(key, value) {
       if (JSON.stringify(value).length > MAX_CHARS) return;
       waitUntil(

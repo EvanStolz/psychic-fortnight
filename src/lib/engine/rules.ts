@@ -1,129 +1,100 @@
 // The scoring rules in one place. The engine scores with these tables and the Method page renders them.
 
-import type { Tier } from './types';
+import type { HardFail, Tier } from './types';
 
-/** Points per API permission. Anything not listed is unknown and shows as not analysed. */
-export const PERMISSION_POINTS: Record<string, { points: number; label: string }> = {
-  proxy: { points: 30, label: 'Proxy' },
-  debugger: { points: 30, label: 'Debugger' },
-  vpnProvider: { points: 30, label: 'VPN provider' },
-  nativeMessaging: { points: 20, label: 'Native app messaging' },
-  webAuthenticationProxy: { points: 20, label: 'Sign-in proxy' },
-  cookies: { points: 15, label: 'Cookies' },
-  management: { points: 15, label: 'Manages extensions' },
-  privacy: { points: 15, label: 'Privacy settings' },
-  desktopCapture: { points: 15, label: 'Screen capture' },
-  userScripts: { points: 15, label: 'User scripts' },
-  webRequestFilterResponse: { points: 15, label: 'Rewrites responses' },
-  scripting: { points: 10, label: 'Scripting' },
-  webRequest: { points: 10, label: 'Web requests' },
-  history: { points: 10, label: 'History' },
-  browsingData: { points: 10, label: 'Browsing data' },
-  clipboardRead: { points: 10, label: 'Clipboard read' },
-  pageCapture: { points: 10, label: 'Page capture' },
-  tabCapture: { points: 10, label: 'Tab capture' },
-  contentSettings: { points: 10, label: 'Content settings' },
-  certificateProvider: { points: 10, label: 'Certificates' },
-  platformKeys: { points: 10, label: 'Platform keys' },
-  pkcs11: { points: 10, label: 'Security modules' },
-  tabs: { points: 5, label: 'Tabs' },
-  identity: { points: 5, label: 'Identity' },
-  'identity.email': { points: 5, label: 'Account email' },
-  webNavigation: { points: 5, label: 'Navigation' },
-  downloads: { points: 5, label: 'Downloads' },
-  'downloads.open': { points: 5, label: 'Opens downloads' },
-  geolocation: { points: 5, label: 'Location' },
-  sessions: { points: 5, label: 'Sessions' },
-  declarativeNetRequest: { points: 5, label: 'Network rules' },
-  declarativeNetRequestWithHostAccess: { points: 5, label: 'Network rules' },
-  declarativeNetRequestFeedback: { points: 5, label: 'Network rule matches' },
-  webRequestAuthProvider: { points: 5, label: 'Answers sign-in prompts' },
-  processes: { points: 5, label: 'Processes' },
-  dns: { points: 5, label: 'DNS lookups' },
-  find: { points: 5, label: 'Finds page text' },
-  browserSettings: { points: 5, label: 'Browser settings' },
-  'accessibilityFeatures.modify': { points: 5, label: 'Accessibility settings' },
-  bookmarks: { points: 3, label: 'Bookmarks' },
-  topSites: { points: 3, label: 'Top sites' },
-  readingList: { points: 3, label: 'Reading list' },
-  search: { points: 3, label: 'Search' },
-  tabGroups: { points: 3, label: 'Tab groups' },
-  contextualIdentities: { points: 3, label: 'Containers' },
-  'accessibilityFeatures.read': { points: 3, label: 'Accessibility settings' },
-  // No meaningful reach on their own.
-  activeTab: { points: 0, label: 'Active tab' },
-  alarms: { points: 0, label: 'Alarms' },
-  audio: { points: 0, label: 'Audio' },
-  background: { points: 0, label: 'Background' },
-  captivePortal: { points: 0, label: 'Captive portal' },
-  clipboardWrite: { points: 0, label: 'Clipboard write' },
-  commands: { points: 0, label: 'Keyboard shortcuts' },
-  contextMenus: { points: 0, label: 'Menus' },
-  declarativeContent: { points: 0, label: 'Page rules' },
-  'downloads.shelf': { points: 0, label: 'Downloads bar' },
-  documentScan: { points: 0, label: 'Scanning' },
-  'enterprise.deviceAttributes': { points: 0, label: 'Device attributes' },
-  'enterprise.hardwarePlatform': { points: 0, label: 'Hardware platform' },
-  'enterprise.networkingAttributes': { points: 0, label: 'Network attributes' },
-  'enterprise.platformKeys': { points: 0, label: 'Platform keys' },
-  favicon: { points: 0, label: 'Favicons' },
-  fileBrowserHandler: { points: 0, label: 'File handler' },
-  fileSystemProvider: { points: 0, label: 'File system' },
-  fontSettings: { points: 0, label: 'Fonts' },
-  gcm: { points: 0, label: 'Push messages' },
-  idle: { points: 0, label: 'Idle state' },
-  loginState: { points: 0, label: 'Login state' },
-  menus: { points: 0, label: 'Menus' },
-  'menus.overrideContext': { points: 0, label: 'Menus' },
-  notifications: { points: 0, label: 'Notifications' },
-  offscreen: { points: 0, label: 'Offscreen page' },
-  power: { points: 0, label: 'Power' },
-  printerProvider: { points: 0, label: 'Printers' },
-  printing: { points: 0, label: 'Printing' },
-  printingMetrics: { points: 0, label: 'Printing' },
-  publicSuffix: { points: 0, label: 'Domain endings' },
-  runtime: { points: 0, label: 'Runtime' },
-  sidePanel: { points: 0, label: 'Side panel' },
-  storage: { points: 0, label: 'Storage' },
-  'system.cpu': { points: 0, label: 'System info' },
-  'system.display': { points: 0, label: 'System info' },
-  'system.memory': { points: 0, label: 'System info' },
-  'system.storage': { points: 0, label: 'System info' },
-  tabHide: { points: 0, label: 'Hides tabs' },
-  theme: { points: 0, label: 'Theme' },
-  tts: { points: 0, label: 'Speech' },
-  ttsEngine: { points: 0, label: 'Speech engine' },
-  unlimitedStorage: { points: 0, label: 'Unlimited storage' },
-  wallpaper: { points: 0, label: 'Wallpaper' },
-  webRequestBlocking: { points: 0, label: 'Blocking requests' },
-  windows: { points: 0, label: 'Windows' },
+export interface Rule {
+  points: number;
+  label: string;
+  /** What a finding means, whatever extension it is in. */
+  why: string | null;
+}
+
+const rule = (points: number, label: string, why: string | null = null): Rule => ({ points, label, why });
+
+/** Permissions with reach. One that is neither here nor in `NO_REACH` is unknown and shows as not analysed. */
+export const PERMISSION_RULES: Record<string, Rule> = {
+  proxy: rule(30, 'Proxy', 'Can send your browsing through another server.'),
+  debugger: rule(30, 'Debugger', 'Can control pages the way developer tools do.'),
+  vpnProvider: rule(30, 'VPN provider', 'Can act as a VPN for the device.'),
+  nativeMessaging: rule(20, 'Native app messaging', 'Can talk to a program installed on the computer.'),
+  webAuthenticationProxy: rule(20, 'Sign-in proxy', 'Can answer security key and passkey prompts.'),
+  cookies: rule(15, 'Cookies', 'Can read and change cookies on sites it can reach.'),
+  management: rule(15, 'Manages extensions', 'Can see your other extensions and turn them off.'),
+  privacy: rule(15, 'Privacy settings', 'Can change browser privacy settings.'),
+  desktopCapture: rule(15, 'Screen capture', 'Can record the screen after you agree.'),
+  userScripts: rule(15, 'User scripts', 'Can run scripts that are not part of the package.'),
+  webRequestFilterResponse: rule(15, 'Rewrites responses', 'Can change what sites send back.'),
+  scripting: rule(10, 'Scripting', 'Can run its scripts in pages it can reach.'),
+  webRequest: rule(10, 'Web requests', 'Can watch the requests pages make.'),
+  history: rule(10, 'History', 'Can read and change browsing history.'),
+  browsingData: rule(10, 'Browsing data', 'Can clear history, cookies and other browser data.'),
+  clipboardRead: rule(10, 'Clipboard read', 'Can read what you copy.'),
+  pageCapture: rule(10, 'Page capture', 'Can save whole pages.'),
+  tabCapture: rule(10, 'Tab capture', 'Can record what a tab shows and plays.'),
+  contentSettings: rule(10, 'Content settings', 'Can change what sites may do, such as use the camera.'),
+  certificateProvider: rule(10, 'Certificates', 'Can offer certificates for signing in.'),
+  platformKeys: rule(10, 'Platform keys', 'Can use the device certificates.'),
+  pkcs11: rule(10, 'Security modules', 'Can manage security modules such as smart cards.'),
+  tabs: rule(5, 'Tabs', 'Can see the address and title of open tabs.'),
+  identity: rule(5, 'Identity', 'Can ask you to sign in with an account.'),
+  'identity.email': rule(5, 'Account email', 'Can see the email address of the browser account.'),
+  webNavigation: rule(5, 'Navigation', 'Can see when pages load and move.'),
+  downloads: rule(5, 'Downloads', 'Can start and manage downloads.'),
+  'downloads.open': rule(5, 'Opens downloads', 'Can open downloaded files.'),
+  geolocation: rule(5, 'Location', 'Can ask for your location.'),
+  sessions: rule(5, 'Sessions', 'Can see and reopen recently closed tabs.'),
+  declarativeNetRequest: rule(5, 'Network rules', 'Can block or change requests by rules.'),
+  declarativeNetRequestWithHostAccess: rule(5, 'Network rules', 'Can block or change requests by rules on sites it can reach.'),
+  declarativeNetRequestFeedback: rule(5, 'Network rule matches', 'Can see which requests its rules matched.'),
+  webRequestAuthProvider: rule(5, 'Answers sign-in prompts', 'Can answer sign-in prompts from sites.'),
+  processes: rule(5, 'Processes', 'Can see what the browser is running.'),
+  dns: rule(5, 'DNS lookups', 'Can look up site addresses.'),
+  find: rule(5, 'Finds page text', 'Can search the text of pages.'),
+  browserSettings: rule(5, 'Browser settings', 'Can change browser settings.'),
+  'accessibilityFeatures.modify': rule(5, 'Accessibility settings', 'Can change accessibility settings.'),
+  bookmarks: rule(3, 'Bookmarks', 'Can read and change bookmarks.'),
+  topSites: rule(3, 'Top sites', 'Can see your most visited sites.'),
+  readingList: rule(3, 'Reading list', 'Can read and change the reading list.'),
+  search: rule(3, 'Search', 'Can search with your default search engine.'),
+  tabGroups: rule(3, 'Tab groups', 'Can see and change tab groups.'),
+  contextualIdentities: rule(3, 'Containers', 'Can manage Firefox containers.'),
+  'accessibilityFeatures.read': rule(3, 'Accessibility settings', 'Can read accessibility settings.'),
 };
 
+/** Permissions with no meaningful reach on their own. */
+export const NO_REACH = new Set([
+  'activeTab', 'alarms', 'audio', 'background', 'captivePortal', 'clipboardWrite', 'commands', 'contextMenus', 'declarativeContent', 'documentScan',
+  'downloads.shelf', 'enterprise.deviceAttributes', 'enterprise.hardwarePlatform', 'enterprise.networkingAttributes', 'enterprise.platformKeys', 'favicon',
+  'fileBrowserHandler', 'fileSystemProvider', 'fontSettings', 'gcm', 'idle', 'loginState', 'menus', 'menus.overrideContext', 'notifications', 'offscreen',
+  'power', 'printerProvider', 'printing', 'printingMetrics', 'publicSuffix', 'runtime', 'sidePanel', 'storage', 'system.cpu', 'system.display',
+  'system.memory', 'system.storage', 'tabHide', 'theme', 'tts', 'ttsEngine', 'unlimitedStorage', 'wallpaper', 'webRequestBlocking', 'windows',
+]);
+
 export const REACH_RULES = {
-  allSites: { points: 30, label: 'All sites' },
-  manySites: { points: 15, label: 'Many sites' },
-  someSites: { points: 5, label: 'Some sites' },
-  cookiesAllSites: { points: 10, label: 'Cookies + all sites' },
-  externalAny: { points: 10, label: 'Any site can message it' },
-  earlyPageScript: { points: 5, label: 'Early page script' },
-  mv2: { points: 5, label: 'Manifest V2' },
+  'host:all': rule(30, 'All sites', 'Can read and change any page you open.'),
+  'host:many': rule(15, 'Many sites', 'Can read and change pages on these sites.'),
+  'host:some': rule(5, 'Some sites', 'Can read and change pages on these sites.'),
+  'combo:cookies-all': rule(10, 'Cookies + all sites', 'Together these can read sign-in cookies for any site.'),
+  'external-any': rule(10, 'Any site can message it', 'Any website or extension can send it messages.'),
+  'early-page-script': rule(5, 'Early page script', 'Runs inside every page before the page itself starts.'),
+  mv2: rule(5, 'Manifest V2', 'Uses the older extension format, which Chrome no longer runs.'),
 };
 
 /** This many distinct sites count as "many sites", for host patterns and for stripped headers. */
 export const MANY_SITES = 5;
 
 export const CODE_RULES = {
-  obfuscated: { points: 20, label: 'Obfuscated code' },
-  remoteOwn: { points: 20, label: 'Blocked remote script' },
-  builtCode: { points: 15, label: 'Code built from data' },
-  disablesExtensions: { points: 15, label: 'Turns off extensions' },
-  stripsSome: { points: 15, label: 'Strips headers on a few pages' },
-  remoteScriptsCsp: { points: 15, label: 'Allows remote scripts' },
-  setsProxy: { points: 10, label: 'Sets the proxy' },
-  readsAllCookies: { points: 10, label: 'Reads all cookies' },
-  rewritesHeaders: { points: 10, label: 'Rewrites headers' },
-  binaryCode: { points: 5, label: 'Binary code' },
-  secret: { points: 5, label: 'Live secret in code' },
+  obfuscated: rule(20, 'Obfuscated code', 'Names in the code were scrambled to make it hard to read.'),
+  'remote-own': rule(20, 'Blocked remote script', "The code loads a script from the internet, but only the extension's own pages could run it. Chrome blocks outside scripts there, so it may never run. That is why it adds points and is not a hard fail."),
+  'built-code': rule(15, 'Code built from data', 'Runs text as code, so the package does not show all that can run.'),
+  'disables-extensions': rule(15, 'Turns off extensions', 'Can switch off other extensions.'),
+  'strips-some': rule(15, 'Strips headers on a few pages', 'Removes a protection header on a few pages.'),
+  'csp-remote': rule(15, 'Allows remote scripts', 'Its own pages may load scripts from the internet.'),
+  'sets-proxy': rule(10, 'Sets the proxy', 'Changes where browser traffic is sent.'),
+  'reads-all-cookies': rule(10, 'Reads all cookies', 'Asks for every cookie it can reach at once.'),
+  'rewrites-headers': rule(10, 'Rewrites headers', 'Can change the headers of pages as they load.'),
+  binary: rule(5, 'Binary code', 'Compiled code, which we can find but not read.'),
+  secret: rule(5, 'Live secret in code', 'A working-looking key was left in the package. We hide it here.'),
 };
 
 /** Points for a vulnerable library by its worst known flaw. Low-severity flaws do not score. */
@@ -131,49 +102,68 @@ export const LIBRARY_POINTS: Record<string, number> = { medium: 5, high: 10, cri
 
 export const REPUTATION_RULES = {
   /** The store has it gone, or could not be asked. */
-  removed: { points: 60, label: 'Once removed from the store' },
-  suspicious: { points: 40, label: 'Listed suspicious' },
-  gone: { points: 30, label: 'Gone from the store' },
-  /** The list keeps extensions that came back, so a listed one can be in the store today. */
-  returned: { points: 20, label: 'Once removed, now back in the store' },
-  noPrivacyPolicy: { points: 10, label: 'No privacy policy' },
-  notTrader: { points: 5, label: 'Not a trader' },
-  freeEmail: { points: 5, label: 'Free email' },
-  noWebsite: { points: 5, label: 'No website' },
+  'listed-removed': rule(60, 'Once removed from the store', 'A public list says the store once took it down.'),
+  'listed-suspicious': rule(40, 'Listed suspicious', 'On a list of suspicious extensions.'),
+  gone: rule(30, 'Gone from the store', 'The store no longer offers it.'),
+  /** Reported as `listed-removed`: the list keeps extensions that came back, so a listed one can be in the store today. */
+  'listed-returned': rule(20, 'Once removed, now back in the store'),
+  'no-privacy-policy': rule(10, 'No privacy policy', 'The store listing has no privacy policy.'),
+  'not-trader': rule(5, 'Not a trader', 'The publisher told the store it is not a business.'),
+  'free-email': rule(5, 'Free email', 'The contact address is from a free email service.'),
+  'no-website': rule(5, 'No website', 'The store listing names no website.'),
 };
+
+/** Reputation rules that come from the store listing. */
+export const LISTING_RULES = new Set(['no-privacy-policy', 'not-trader', 'free-email', 'no-website']);
 
 /** Compared with the version saved in the library. New findings also score their own points. */
 export const CHANGE_RULES = {
-  hardFail: { points: 50, label: 'New hard fail' },
-  publisherRenamed: { points: 25, label: 'Publisher renamed' },
-  emailMoved: { points: 25, label: 'Contact email moved' },
-  codeAfterPublisher: { points: 25, label: 'New code after publisher change' },
-  websiteMoved: { points: 15, label: 'Website moved' },
-  newDomains: { points: 5, label: 'New domains' },
-  newSites: { points: 5, label: 'New sites' },
-  codeGrew: { points: 5, label: 'Code grew by half' },
-  renamed: { points: 5, label: 'Extension renamed' },
-  policyMoved: { points: 5, label: 'Privacy policy moved' },
+  hardFail: rule(50, 'New hard fail'),
+  publisherRenamed: rule(25, 'Publisher renamed'),
+  emailMoved: rule(25, 'Contact email moved'),
+  codeAfterPublisher: rule(25, 'New code after publisher change'),
+  websiteMoved: rule(15, 'Website moved'),
+  newDomains: rule(5, 'New domains'),
+  newSites: rule(5, 'New sites'),
+  codeGrew: rule(5, 'Code grew by half'),
+  renamed: rule(5, 'Extension renamed'),
+  policyMoved: rule(5, 'Privacy policy moved'),
 };
 
 export const HARD_FAILS = {
-  malware: 'On a known-malware list',
-  offStoreUpdates: 'Updates from outside the store',
-  remoteCode: 'Runs code it downloads',
-  stripsHeaders: 'Strips page security headers',
-  obfuscatedNetwork: 'Obfuscated code with network calls',
-  signature: 'Signature fails',
+  malware: { label: 'On a known-malware list', why: 'Researchers list this extension as harmful.' },
+  'off-store-updates': { label: 'Updates from outside the store', why: 'New versions skip the store and its review.' },
+  'remote-code': { label: 'Runs code it downloads', why: 'Loads code from the internet that is not in the package.' },
+  'strips-headers': { label: 'Strips page security headers', why: 'Removes headers that protect pages from attack.' },
+  'obfuscated-network': { label: 'Obfuscated code with network calls', why: 'Hides its code and contacts servers.' },
+  signature: { label: 'Signature fails', why: 'The signature is missing, or does not match the package.' },
 };
+
+export const hardFail = (id: keyof typeof HARD_FAILS, detail: string, source?: string): HardFail => ({ rule: id, label: HARD_FAILS[id].label, detail, source });
+
+export const SCORED_RULES = { ...REACH_RULES, ...CODE_RULES, ...REPUTATION_RULES, ...CHANGE_RULES };
+export type RuleId = keyof typeof SCORED_RULES;
+
+/** Null for a permission with no reach, or one the rules do not know. The name comes from the package, so it can be anything. */
+export const permissionRule = (name: string): Rule | null => (Object.hasOwn(PERMISSION_RULES, name) ? (PERMISSION_RULES[name] ?? null) : null);
+
+/** A permission or site the extension can ask for later counts half. */
+export const optional = ({ points, label, why }: Rule): Rule => ({ points: Math.ceil(points / 2), label: `${label} (optional)`, why });
+
+/** One plain line on what a finding means. */
+export function explain(id: string): string | null {
+  if (id.startsWith('lib:')) return 'A bundled library with a published security flaw.';
+  if (id.startsWith('perm:')) return permissionRule(id.slice(5).replace(/:optional$/, ''))?.why ?? null;
+  if (id === 'host:all:optional') return 'Can ask later to read and change any page.';
+  const rules: Record<string, { why: string | null }> = { ...SCORED_RULES, ...HARD_FAILS };
+  return rules[id]?.why ?? null;
+}
 
 /** Upper bounds of Low, Medium and High for warning signs. Anything above the last is Critical. */
 export const TIERS: [number, number, number] = [9, 24, 49];
 
 export function tierFor(points: number): Tier {
-  const [low, medium, high] = TIERS;
-  if (points <= low) return 'low';
-  if (points <= medium) return 'medium';
-  if (points <= high) return 'high';
-  return 'critical';
+  return (['low', 'medium', 'high'] as const).find((_, i) => points <= (TIERS[i] as number)) ?? 'critical';
 }
 
 export const FREE_EMAIL_DOMAINS = new Set([

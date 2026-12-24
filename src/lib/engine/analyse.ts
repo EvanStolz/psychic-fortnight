@@ -1,28 +1,28 @@
 // Runs every check on one package and returns the report. Shared by the server route and browser uploads.
 
 import { buildAxes } from './axes';
+import type { Container } from './crx';
 import { PackageError, readContainer, verifyCrx } from './crx';
 import { Evidence, manifestSpot, mask, MAX_MANIFEST, readableManifest } from './excerpt';
 import { Tally } from './findings';
 import { sha256 } from './hash';
+import { oncePerRule, plural } from './helpers';
 import type { LibraryDb } from './libs';
 import { LibraryFinder, scoreLibraries } from './libs';
 import type { BadList } from './lists';
-import type { ManifestResult } from './manifest';
 import { analyseManifest, parseManifest } from './manifest';
 import type { CodeReading, LibraryReading, Readings } from './reading';
-import { findLibraries, libraryReading, readCode } from './reading';
+import { findLibraries, readCode } from './reading';
 import { checkReputation } from './reputation';
-import { HARD_FAILS } from './rules';
+import { hardFail } from './rules';
 import { AI_SITES, sitesRead, WORK_SITES } from './sites';
 import { takeSnapshot } from './snapshot';
 import type { HardFail, ListingResult, Report, Signature, Store } from './types';
 import { RULES_VERSION } from './types';
-import type { Unpacked } from './unzip';
 import { LIMITS, text, unpack } from './unzip';
 import type { Inflate } from './zip';
 
-export const MAX_ICON_BYTES = 64 * 1024;
+const MAX_ICON_BYTES = 64 * 1024;
 
 export interface AnalyseInput {
   bytes: Uint8Array;
@@ -58,206 +58,144 @@ export async function analyse(input: AnalyseInput): Promise<Report> {
 const MANIFEST_FILES = /^(?:manifest\.json|_locales\/[^/]+\/messages\.json)$/;
 
 export async function begin(input: AnalyseInput): Promise<Started> {
+  const { store, listing: listed, libraries: db, readings } = input;
   const container = readContainer(input.bytes);
-  if (container.kind === 'crx2') throw new PackageError('This is an old CRX2 package, which browsers no longer install.');
-  const analysedAt = (input.now ?? new Date()).toISOString();
-
-  let signature: Signature;
-  let archive: Uint8Array;
-  let signedId: string | null = null;
-  if (container.kind === 'crx3') {
-    archive = container.header.archive;
-    signedId = container.header.declaredId;
-    signature = await verifyCrx(container.header);
-    if (signature.status === 'verified' && input.id && signedId !== input.id) {
-      signature = { status: 'failed', detail: `The package is signed as ${signedId}, not ${input.id}.` };
-    }
-  } else {
-    archive = container.archive;
-    if (input.store === 'firefox') signature = { status: 'store-delivered', detail: 'Downloaded from addons.mozilla.org, which signs every listed add-on.' };
-    // Chrome and Edge sign everything they serve, so a zip in place of a package is not the store's own.
-    else if (input.store) signature = { status: 'failed', detail: 'The download is a plain zip without the signature this store adds.' };
-    else signature = { status: 'unsigned', detail: 'A plain zip has no signature to check.' };
-  }
-  const signatureFails: HardFail[] = signature.status === 'failed' ? [{ rule: 'signature', label: HARD_FAILS.signature, detail: signature.detail }] : [];
-  const unreadable = (): Report => unreadableReport(input, signature, signatureFails, signedId, analysedAt);
-
-  const chromium = container.kind === 'crx3' || input.store === 'chrome' || input.store === 'edge';
-  let first: Unpacked;
-  let manifest: ManifestResult;
-  let manifestText: string;
-  let icon: string | null = null;
-  try {
-    first = unpack(archive, LIMITS, (path) => MANIFEST_FILES.test(path), input.inflate);
-    const parsed = parseManifest(first.files);
-    manifest = analyseManifest(parsed, first.files, chromium);
-    manifestText = readableManifest(text(first.files.get('manifest.json') ?? new Uint8Array()), parsed);
-    const iconPath = manifest.info.icon?.path;
-    if (iconPath) icon = iconDataUrl(iconPath, unpack(archive, LIMITS, (path) => path === iconPath, input.inflate).files);
-  } catch (e) {
-    // A package that fails its signature still gets a report, when its contents are unreadable.
-    if (signatureFails.length === 0) throw e;
-    return { early: unreadable(), ready: true, finish: async () => unreadable() };
-  }
-
-  const id = input.id ?? signedId ?? manifest.info.geckoId;
-  const hash = await sha256(input.bytes);
-  const reputation = checkReputation(input.badList, id, hash, input.listing);
-  const unknown = manifest.unknown;
-  const reach = { tally: manifest.reach, gaps: unknown.length > 0 ? [`Unknown ${unknown.length > 1 ? 'permissions' : 'permission'}: ${unknown.join(', ')}`] : [] };
-  const listing = input.listing.status === 'ok' ? input.listing.listing : null;
-  const hardFails = (code: HardFail[]): HardFail[] => dedupe([...signatureFails, ...manifest.hardFails, ...code, ...reputation.hardFails]);
-  /** Adds the lines of the manifest behind each finding that came from it. */
-  const evidence = (seen: Evidence, failed: HardFail[], axes: Report['axes']): Report['code'] => {
-    for (const { rule } of [...failed, ...axes.reach.findings, ...axes.code.findings]) seen.add(rule, 'manifest.json', manifestText, manifestSpot(manifestText, rule));
-    return seen.all();
-  };
-  const shared = {
+  const { signature, archive, signedId } = await checkSignature(container, input);
+  const signatureFails = signature.status === 'failed' ? [hardFail('signature', signature.detail)] : [];
+  const chromium = container.kind === 'crx3' || store === 'chrome' || store === 'edge';
+  const unpackOnly = (only?: (path: string) => boolean) => unpack(archive, LIMITS, only, input.inflate);
+  /** What every report says, starting from one whose package could not be read. */
+  const nothing = { tally: new Tally(), gaps: ['The package could not be read'], none: true };
+  const unreadable: Report = {
     rulesVersion: RULES_VERSION,
-    store: input.store,
-    id,
-    signature,
-    manifest: manifestText.length > MAX_MANIFEST ? null : mask(manifestText),
-    listing,
-    analysedAt,
-  };
-  const packageInfo = (scripts: number): Report['package'] => ({
-    name: manifest.info.name,
-    description: manifest.info.description,
-    version: manifest.info.version,
-    manifestVersion: manifest.info.manifestVersion,
-    bytes: input.bytes.length,
-    sha256: hash,
-    files: new Set([...first.files.keys(), ...first.skipped]).size,
-    scripts,
-    icon,
-  });
-
-  const earlyAxes = buildAxes({ reach, code: { tally: new Tally(), gaps: [], none: true }, reputation });
-  const earlyFails = hardFails([]);
-  const early: Report = {
-    ...shared,
-    pending: true,
-    package: packageInfo(0),
-    hardFails: earlyFails,
-    axes: earlyAxes,
-    code: evidence(new Evidence(), earlyFails, earlyAxes),
-    facts: null,
-    snapshot: null,
-  };
-
-  const { readings, libraries: db } = input;
-  const codeKey = `code:${hash}:${chromium}`;
-  const libraryKey = `libraries:${hash}:${readings?.database}`;
-  const [keptCode, keptLibraries] = (await Promise.all([readings?.get(codeKey), readings?.database ? readings.get(libraryKey) : null])) as [CodeReading | null | undefined, LibraryReading | null];
-  const ready = Boolean(keptCode && (keptLibraries || !db));
-
-  const finish = async (): Promise<Report> => {
-    let code = keptCode;
-    let libraries = keptLibraries;
-    // With both kept, the package is never unpacked. With only the library database changed, no script is parsed again.
-    if (!code || (db && !libraries)) {
-      let unpacked: Unpacked;
-      try {
-        unpacked = unpack(archive, LIMITS, undefined, input.inflate);
-      } catch (e) {
-        if (signatureFails.length === 0) throw e;
-        return unreadable();
-      }
-      // The manifest can name any file, so one it names is read whatever its type.
-      const named = new Set(manifest.ruleFiles.filter((path) => unpacked.skipped.has(path)));
-      if (named.size > 0) for (const [path, bytes] of unpack(archive, LIMITS, (path) => named.has(path), input.inflate).files) unpacked.files.set(path, bytes);
-      const finder = db && !libraries ? new LibraryFinder(db) : undefined;
-      if (code) {
-        if (finder) findLibraries(unpacked.files, finder);
-      } else {
-        code = await readCode(unpacked.files, manifest, finder);
-        // A script can fail to parse because memory ran short, which the next check may not. Its size will not change.
-        if (code.unreadable.length === code.tooLarge) readings?.set(codeKey, code);
-      }
-      if (finder) {
-        libraries = libraryReading(finder);
-        if (readings?.database) readings.set(libraryKey, libraries);
-      }
-    }
-
-    // Code: manifest findings and the scripts, then bundled libraries.
-    const codeGaps: string[] = [];
-    if (code.unreadable.length > 0) codeGaps.push(`${plural(code.unreadable.length, 'script')} could not be read: ${code.unreadable.slice(0, 3).join(', ')}`);
-    if (first.unsafePaths.length > 0) codeGaps.push(`${plural(first.unsafePaths.length, 'file')} with unsafe paths skipped`);
-    const tally = new Tally(code.code);
-    if (libraries) scoreLibraries(libraries.hits, tally);
-    else codeGaps.push('Library check did not run');
-
-    const axes = buildAxes({ reach, code: { tally, gaps: codeGaps }, reputation });
-    const failed = hardFails(code.hardFails);
-    const snapshot = await takeSnapshot({
-      rulesVersion: RULES_VERSION,
-      name: manifest.info.name,
-      version: manifest.info.version,
-      lists: { ...manifest.asks, domains: code.domains, libraries: libraries?.seen ?? [] },
-      axes,
-      hardFails: failed,
-      scriptBytes: code.scriptBytes,
-      scriptsHash: code.scriptsHash,
-      listing,
-    });
-    return {
-      ...shared,
-      package: packageInfo(code.scripts),
-      hardFails: failed,
-      axes,
-      code: evidence(new Evidence(code.seen), failed, axes),
-      facts: {
-        work: sitesRead(manifest.patterns, WORK_SITES),
-        ai: sitesRead(manifest.patterns, AI_SITES),
-        ...code.services,
-        tooLarge: code.tooLarge,
-      },
-      snapshot,
-    };
-  };
-
-  return { early, ready, finish };
-}
-
-function unreadableReport(input: AnalyseInput, signature: Signature, hardFails: HardFail[], signedId: string | null, analysedAt: string): Report {
-  const empty = { tally: new Tally(), gaps: ['The package could not be read'], none: true };
-  return {
-    rulesVersion: RULES_VERSION,
-    store: input.store,
+    store,
     id: input.id ?? signedId,
     package: null,
     signature,
-    hardFails,
-    axes: buildAxes({ reach: empty, code: empty, reputation: empty }),
+    hardFails: signatureFails,
+    axes: buildAxes({ reach: nothing, code: nothing, reputation: nothing }),
     code: {},
     manifest: null,
-    listing: input.listing.status === 'ok' ? input.listing.listing : null,
+    listing: listed.status === 'ok' ? listed.listing : null,
     facts: null,
     snapshot: null,
-    analysedAt,
+    analysedAt: (input.now ?? new Date()).toISOString(),
   };
+  /** A package that fails its signature still gets a report when its contents are unreadable. */
+  const orUnreadable = <T>(read: () => T): T | null => {
+    try {
+      return read();
+    } catch (e) {
+      if (signatureFails.length === 0) throw e;
+      return null;
+    }
+  };
+
+  const opened = orUnreadable(() => {
+    const first = unpackOnly((path) => MANIFEST_FILES.test(path));
+    const parsed = parseManifest(first.files);
+    const manifest = analyseManifest(parsed, first.files, chromium);
+    const { icon } = manifest.info;
+    return {
+      first,
+      manifest,
+      manifestText: readableManifest(text(first.files.get('manifest.json') ?? new Uint8Array()), parsed),
+      icon: icon ? iconDataUrl(icon, unpackOnly((path) => path === icon).files.get(icon)) : null,
+    };
+  });
+  if (!opened) return { early: unreadable, ready: true, finish: async () => unreadable };
+  const { first, manifest, manifestText, icon } = opened;
+  const { info, unknown } = manifest;
+
+  const id = unreadable.id ?? info.geckoId;
+  const hash = await sha256(input.bytes);
+  const reputation = checkReputation(input.badList, id, hash, listed);
+  const reach = { tally: manifest.reach, gaps: unknown.length > 0 ? [`Unknown ${unknown.length > 1 ? 'permissions' : 'permission'}: ${unknown.join(', ')}`] : [] };
+
+  /** The report with what is known about the code so far. */
+  const reportWith = (code: Parameters<typeof buildAxes>[0]['code'], scripts: number, codeFails: HardFail[], seen: Evidence): Report => {
+    const axes = buildAxes({ reach, code, reputation });
+    const hardFails = oncePerRule([...signatureFails, ...manifest.hardFails, ...codeFails, ...reputation.hardFails]);
+    for (const { rule } of [...hardFails, ...axes.reach.findings, ...axes.code.findings]) seen.add(rule, 'manifest.json', manifestText, manifestSpot(manifestText, rule));
+    const { name, description, version, manifestVersion } = info;
+    const files = new Set([...first.files.keys(), ...first.skipped]).size;
+    return {
+      ...unreadable,
+      id,
+      package: { name, description, version, manifestVersion, bytes: input.bytes.length, sha256: hash, files, scripts, icon },
+      hardFails,
+      axes,
+      code: seen.all(),
+      manifest: manifestText.length > MAX_MANIFEST ? null : mask(manifestText),
+    };
+  };
+  const early: Report = { ...reportWith({ tally: new Tally(), gaps: [], none: true }, 0, [], new Evidence()), pending: true };
+
+  const codeKey = `code:${hash}:${chromium}`;
+  const libraryKey = readings?.database ? `libraries:${hash}:${readings.database}` : null;
+  const [keptCode, keptLibraries] = (await Promise.all([readings?.get(codeKey), libraryKey && readings?.get(libraryKey)])) as [CodeReading | null | undefined, LibraryReading | null | undefined];
+
+  /** With both readings kept, the package is never unpacked. With only the library database changed, no script is parsed again. */
+  const readPackage = async (): Promise<{ code: CodeReading; libraries: LibraryReading | null } | null> => {
+    if (keptCode && (keptLibraries || !db)) return { code: keptCode, libraries: keptLibraries ?? null };
+    const files = orUnreadable(() => {
+      const unpacked = unpackOnly();
+      // The manifest can name any file, so one it names is read whatever its type.
+      const named = new Set(manifest.ruleFiles.filter((path) => unpacked.skipped.has(path)));
+      return named.size > 0 ? new Map([...unpacked.files, ...unpackOnly((path) => named.has(path)).files]) : unpacked.files;
+    });
+    if (!files) return null;
+    const finder = db && !keptLibraries ? new LibraryFinder(db) : undefined;
+    const code = keptCode ?? (await readCode(files, manifest, finder));
+    if (keptCode && finder) findLibraries(files, finder);
+    // A script can fail to parse because memory ran short, which the next check may not. Its size will not change.
+    if (!keptCode && code.unreadable.length === code.tooLarge) readings?.set(codeKey, code);
+    const libraries = finder ? finder.reading() : (keptLibraries ?? null);
+    if (finder && libraries && libraryKey) readings?.set(libraryKey, libraries);
+    return { code, libraries };
+  };
+
+  const finish = async (): Promise<Report> => {
+    const read = await readPackage();
+    if (!read) return unreadable;
+    const { code, libraries } = read;
+    const gaps: string[] = [];
+    if (code.unreadable.length > 0) gaps.push(`${plural(code.unreadable.length, 'script')} could not be read: ${code.unreadable.slice(0, 3).join(', ')}`);
+    if (first.unsafePaths.length > 0) gaps.push(`${plural(first.unsafePaths.length, 'file')} with unsafe paths skipped`);
+    if (!libraries) gaps.push('Library check did not run');
+    const tally = new Tally(code.code);
+    scoreLibraries(libraries?.hits ?? [], tally);
+
+    const report = reportWith({ tally, gaps }, code.scripts, code.hardFails, new Evidence(code.seen));
+    const lists = { ...manifest.asks, domains: code.domains, libraries: libraries?.seen ?? [] };
+    const facts = { work: sitesRead(manifest.patterns, WORK_SITES), ai: sitesRead(manifest.patterns, AI_SITES), ...code.services, tooLarge: code.tooLarge };
+    return { ...report, facts, snapshot: await takeSnapshot(report, info, lists, code) };
+  };
+
+  return { early, ready: Boolean(keptCode && (keptLibraries || !db)), finish };
+}
+
+/** Checks who signed the package, and that it is the one that was asked for. */
+async function checkSignature(container: Container, { store, id }: AnalyseInput): Promise<{ signature: Signature; archive: Uint8Array; signedId: string | null }> {
+  if (container.kind === 'crx2') throw new PackageError('This is an old CRX2 package, which browsers no longer install.');
+  if (container.kind === 'crx3') {
+    const { archive, declaredId: signedId } = container.header;
+    const signature = await verifyCrx(container.header);
+    const isOther = signature.status === 'verified' && id && signedId !== id;
+    return { signature: isOther ? { status: 'failed', detail: `The package is signed as ${signedId}, not ${id}.` } : signature, archive, signedId };
+  }
+  const plainZip = (status: Signature['status'], detail: string) => ({ signature: { status, detail }, archive: container.archive, signedId: null });
+  if (store === 'firefox') return plainZip('store-delivered', 'Downloaded from addons.mozilla.org, which signs every listed add-on.');
+  // Chrome and Edge sign everything they serve, so a zip in place of a package is not the store's own.
+  if (store) return plainZip('failed', 'The download is a plain zip without the signature this store adds.');
+  return plainZip('unsigned', 'A plain zip has no signature to check.');
 }
 
 /** Shown only in an <img>, where an SVG cannot run scripts or load anything. */
 const ICON_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
 
-function iconDataUrl(path: string, files: Map<string, Uint8Array>): string | null {
-  const bytes = files.get(path);
+function iconDataUrl(path: string, bytes: Uint8Array | undefined): string | null {
   const type = ICON_TYPES[path.slice(path.lastIndexOf('.') + 1).toLowerCase()];
   if (!bytes || !type || bytes.length > MAX_ICON_BYTES) return null;
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return `data:${type};base64,${btoa(binary)}`;
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
-
-function dedupe(fails: HardFail[]): HardFail[] {
-  const seen = new Map<string, HardFail>();
-  for (const f of fails) if (!seen.has(f.rule)) seen.set(f.rule, f);
-  return [...seen.values()];
+  return `data:${type};base64,${btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))}`;
 }

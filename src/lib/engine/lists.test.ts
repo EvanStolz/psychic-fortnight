@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Tally } from './findings';
 import { checkLists, ListError, parseCsv, parseMalExt } from './lists';
-import type { HardFail } from './types';
 
 const CSV =
   '﻿extension_id,name,reason,source,insert_date_fmt,blocklist,store,version,sha256\n' +
@@ -11,8 +10,7 @@ const CSV =
 
 function check(id: string | null, sha?: string, inStore = false) {
   const reputation = new Tally();
-  const hardFails: HardFail[] = [];
-  checkLists(parseMalExt(CSV), id, sha ?? null, inStore, reputation, hardFails);
+  const hardFails = checkLists(parseMalExt(CSV), id, sha ?? null, inStore, reputation);
   return { reputation: reputation.findings(), hardFails };
 }
 
@@ -44,5 +42,8 @@ describe('MalExt list', () => {
 
   it('parses quoted CSV fields', () => {
     expect(parseCsv('a,"b ""c""","d\ne"\r\n1,2,3')).toEqual([['a', 'b "c"', 'd\ne'], ['1', '2', '3']]);
+    // A pattern that repeats a group fails after 2 ** 23 characters.
+    const long = 'x'.repeat(9_000_000);
+    expect(parseCsv(`"${long}",b`)[0]?.map((field) => field.length)).toEqual([long.length, 1]);
   });
 });

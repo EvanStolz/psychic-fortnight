@@ -2,8 +2,10 @@
 // Listing facts are context; only the publisher's contact details and the privacy policy score.
 
 import type { Tally } from './findings';
-import { FREE_EMAIL_DOMAINS, REPUTATION_RULES } from './rules';
-import type { Listing, ListingResult, Publisher, Store } from './types';
+import type { JsonObject } from './helpers';
+import { isRecord } from './helpers';
+import { FREE_EMAIL_DOMAINS } from './rules';
+import type { Listing, ListingResult, Store } from './types';
 
 export function listingUrl(store: Store, id: string): string {
   if (store === 'chrome') return `https://chromewebstore.google.com/detail/${id}`;
@@ -11,13 +13,8 @@ export function listingUrl(store: Store, id: string): string {
   return `https://addons.mozilla.org/firefox/addon/${encodeURIComponent(id)}/`;
 }
 
-export function edgeDetailsUrl(id: string): string {
-  return `https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/${id}`;
-}
-
-export function amoDetailsUrl(id: string): string {
-  return `https://addons.mozilla.org/api/v5/addons/addon/${encodeURIComponent(id)}/?lang=en-US`;
-}
+export const edgeDetailsUrl = (id: string): string => `https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/${id}`;
+export const amoDetailsUrl = (id: string): string => `https://addons.mozilla.org/api/v5/addons/addon/${encodeURIComponent(id)}/?lang=en-US`;
 
 /** A Chrome page starts the Developer block with one of these when the name is under "Offered by" instead. */
 const PAGE_LABEL = /^(Website|Email|Phone)$/;
@@ -30,80 +27,85 @@ export function publisherName(name: string | null | undefined): string | null {
 
 /** Chrome Web Store detail page HTML. Returns null when the page is not this item's listing. */
 export function parseChromeListing(html: string, id: string): Listing | null {
-  const canonical = /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1] ?? '';
-  if (!canonical.includes(id)) return null;
   const text = pageText(html);
-  const developer = publisherName(/\nDeveloper\n([^\n]+)/.exec(text)?.[1]) ?? publisherName(/\nOffered by\n([^\n]+)/.exec(text)?.[1]);
-  const website = /<a href="(https?:\/\/[^"]+)"[^>]*>(?:\s*<svg[\s\S]*?<\/svg>)?\s*Website\s*<\/a>/.exec(html)?.[1] ?? null;
-  const email = /\n\s*Email\s*\n\s*([^\s@]+@[^\s@]+\.[^\s@]+)\s*\n/.exec(text)?.[1] ?? null;
-  const trader = /has not identified itself as a trader/.test(text) ? false : /has identified itself as a trader/.test(text) ? true : null;
-  const privacyPolicy = /<a [^>]*href="(https?:\/\/[^"]+)"[^>]*>privacy policy<\/a>/i.exec(html)?.[1] ?? null;
-  // A policy is only required when the developer says it collects data.
-  const collects = /collects and uses the following/i.test(text);
+  const inHtml = (re: RegExp): string | null => re.exec(html)?.[1] ?? null;
+  const inText = (re: RegExp): string | null => re.exec(text)?.[1] ?? null;
+  const url = inHtml(/<link rel="canonical" href="([^"]+)"/);
+  if (!url?.includes(id)) return null;
+  const privacyPolicy = inHtml(/<a [^>]*href="(https?:\/\/[^"]+)"[^>]*>privacy policy<\/a>/i);
+  const rating = inHtml(/aria-label="Average rating ([\d.]+) out of 5/);
   return {
-    url: canonical,
-    name: decode(/<meta property="og:title" content="([^"]+?)(?: - Chrome Web Store)?"/.exec(html)?.[1] ?? '') || null,
-    users: count(/\n([\d.,]+[KMB]?\+?)\s+users?\n/.exec(text)?.[1]),
-    rating: number(/aria-label="Average rating ([\d.]+) out of 5/.exec(html)?.[1]),
-    ratingCount: count(/\n([\d.,]+[KM]?) ratings?\n/.exec(text)?.[1]),
-    updated: isoDate(/\nUpdated\n([^\n]+)\n/.exec(text)?.[1]),
+    url,
+    name: decode(inHtml(/<meta property="og:title" content="([^"]+?)(?: - Chrome Web Store)?"/) ?? '') || null,
+    users: count(inText(/\n([\d.,]+[KMB]?\+?)\s+users?\n/)),
+    rating: rating && Number.isFinite(Number(rating)) ? Number(rating) : null,
+    ratingCount: count(inText(/\n([\d.,]+[KM]?) ratings?\n/)),
+    updated: isoDate(inText(/\nUpdated\n([^\n]+)\n/)),
     featured: /class="OmOMFc">Featured</.test(html),
     privacyPolicy,
-    hasPrivacyPolicy: privacyPolicy ? true : collects ? false : null,
-    publisher: { name: developer, website, email, trader },
+    // A policy is only required when the developer says it collects data.
+    hasPrivacyPolicy: hasPolicy(privacyPolicy, /collects and uses the following/i.test(text)),
+    publisher: {
+      name: publisherName(inText(/\nDeveloper\n([^\n]+)/)) ?? publisherName(inText(/\nOffered by\n([^\n]+)/)),
+      website: inHtml(/<a href="(https?:\/\/[^"]+)"[^>]*>(?:\s*<svg[\s\S]*?<\/svg>)?\s*Website\s*<\/a>/),
+      email: inText(/\n\s*Email\s*\n\s*([^\s@]+@[^\s@]+\.[^\s@]+)\s*\n/),
+      trader: /has not identified itself as a trader/.test(text) ? false : /has identified itself as a trader/.test(text) || null,
+    },
   };
 }
+
+/** Null when there is none and the store does not ask for one. */
+const hasPolicy = (policy: string | null, required: boolean): boolean | null => (policy ? true : required ? false : null);
 
 /** Edge Add-ons product details JSON. */
 export function parseEdgeListing(json: unknown, id: string): Listing | null {
   if (!isRecord(json) || json.crxId !== id) return null;
-  const privacyData = isRecord(json.privacyData) ? json.privacyData : {};
-  const privacyPolicy = str(json.privacyUrl);
-  const updated = typeof json.lastUpdateDate === 'number' ? new Date(json.lastUpdateDate * 1000).toISOString().slice(0, 10) : null;
+  const privacyPolicy = string(json.privacyUrl);
+  const updated = number(json.lastUpdateDate);
   return {
     url: listingUrl('edge', id),
-    name: str(json.name),
-    users: typeof json.activeInstallCount === 'number' ? json.activeInstallCount : null,
-    rating: typeof json.averageRating === 'number' ? json.averageRating : null,
-    ratingCount: typeof json.ratingCount === 'number' ? json.ratingCount : null,
-    updated,
+    name: string(json.name),
+    users: number(json.activeInstallCount),
+    rating: number(json.averageRating),
+    ratingCount: number(json.ratingCount),
+    updated: updated === null ? null : new Date(updated * 1000).toISOString().slice(0, 10),
     featured: typeof json.isBadgedAsFeatured === 'boolean' ? json.isBadgedAsFeatured : null,
     privacyPolicy,
-    hasPrivacyPolicy: privacyPolicy ? true : privacyData.privacyPolicyRequired === true ? false : null,
-    publisher: { name: str(json.developer), website: str(json.publisherWebsiteUri), email: null, trader: null },
+    hasPrivacyPolicy: hasPolicy(privacyPolicy, record(json.privacyData).privacyPolicyRequired === true),
+    publisher: { name: string(json.developer), website: string(json.publisherWebsiteUri), email: null, trader: null },
   };
 }
 
 /** addons.mozilla.org v5 add-on JSON, requested with `lang=en-US` so strings are plain. */
 export function parseAmoListing(json: unknown): { listing: Listing; guid: string; version: string; xpi: string; size: number | null } | null {
   if (!isRecord(json) || typeof json.guid !== 'string') return null;
-  const current = isRecord(json.current_version) ? json.current_version : null;
-  const file = current && isRecord(current.file) ? current.file : null;
-  const version = current ? str(current.version) : null;
-  const xpi = file ? str(file.url) : null;
+  const current = record(json.current_version);
+  const file = record(current.file);
+  const version = string(current.version);
+  const xpi = string(file.url);
   if (!version || !xpi) return null;
   const authors = Array.isArray(json.authors) ? json.authors.filter(isRecord) : [];
-  const ratings = isRecord(json.ratings) ? json.ratings : {};
-  const homepage = isRecord(json.homepage) ? localized(json.homepage.url) : null;
+  const ratings = record(json.ratings);
+  const rating = number(ratings.average);
   return {
     guid: json.guid,
     version,
     xpi,
-    size: file && typeof file.size === 'number' ? file.size : null,
+    size: number(file.size),
     listing: {
       url: localized(json.url) ?? listingUrl('firefox', typeof json.slug === 'string' ? json.slug : json.guid),
       name: localized(json.name),
-      users: typeof json.average_daily_users === 'number' ? json.average_daily_users : null,
-      rating: typeof ratings.average === 'number' ? Math.round(ratings.average * 10) / 10 : null,
-      ratingCount: typeof ratings.count === 'number' ? ratings.count : null,
+      users: number(json.average_daily_users),
+      rating: rating === null ? null : Math.round(rating * 10) / 10,
+      ratingCount: number(ratings.count),
       updated: typeof json.last_updated === 'string' ? json.last_updated.slice(0, 10) : null,
       featured: Array.isArray(json.promoted) ? json.promoted.length > 0 : isRecord(json.promoted),
       privacyPolicy: null,
       // AMO does not require a policy, so a missing one says nothing.
-      hasPrivacyPolicy: json.has_privacy_policy === true ? true : null,
+      hasPrivacyPolicy: json.has_privacy_policy === true || null,
       publisher: {
-        name: authors.map((a) => str(a.name)).filter(Boolean).join(', ') || null,
-        website: homepage,
+        name: authors.map((a) => string(a.name)).filter(Boolean).join(', ') || null,
+        website: localized(record(json.homepage).url),
         email: localized(json.support_email),
         trader: null,
       },
@@ -113,22 +115,19 @@ export function parseAmoListing(json: unknown): { listing: Listing; guid: string
 
 /** Reputation points from the listing. A gone listing scores; a listing that failed to load is a gap. */
 export function scoreListing(result: ListingResult, reputation: Tally): void {
-  if (result.status === 'gone') {
-    reputation.add('gone', REPUTATION_RULES.gone.points, REPUTATION_RULES.gone.label);
-    return;
-  }
+  if (result.status === 'gone') reputation.add('gone');
   if (result.status !== 'ok') return;
-  const { listing } = result;
-  const p: Publisher = listing.publisher;
-  if (listing.hasPrivacyPolicy === false) reputation.add('no-privacy-policy', REPUTATION_RULES.noPrivacyPolicy.points, REPUTATION_RULES.noPrivacyPolicy.label);
-  if (p.trader === false) reputation.add('not-trader', REPUTATION_RULES.notTrader.points, REPUTATION_RULES.notTrader.label);
-  const domain = p.email?.split('@')[1]?.toLowerCase();
-  if (domain && FREE_EMAIL_DOMAINS.has(domain)) reputation.add('free-email', REPUTATION_RULES.freeEmail.points, REPUTATION_RULES.freeEmail.label, p.email ?? undefined);
-  if (!p.website) reputation.add('no-website', REPUTATION_RULES.noWebsite.points, REPUTATION_RULES.noWebsite.label);
+  const { hasPrivacyPolicy, publisher } = result.listing;
+  if (hasPrivacyPolicy === false) reputation.add('no-privacy-policy');
+  if (publisher.trader === false) reputation.add('not-trader');
+  if (publisher.email && FREE_EMAIL_DOMAINS.has(emailDomain(publisher.email))) reputation.add('free-email', publisher.email);
+  if (!publisher.website) reputation.add('no-website');
 }
 
+export const emailDomain = (address: string): string => address.split('@')[1]?.trim().toLowerCase() ?? '';
+
 /** Visible text of a page, one block per line. */
-export function pageText(html: string): string {
+function pageText(html: string): string {
   const stripped = html
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n')
@@ -139,53 +138,36 @@ export function pageText(html: string): string {
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
 function decode(s: string): string {
-  return s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) => {
-    if (e[0] === '#') {
-      const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
-    }
-    return ENTITIES[e.toLowerCase()] ?? m;
+  return s.replace(/&(?:#x([0-9a-f]+)|#([0-9a-f]+)|([a-z]+));/gi, (whole, hex?: string, decimal?: string, name?: string) => {
+    if (name) return ENTITIES[name.toLowerCase()] ?? whole;
+    const code = hex ? parseInt(hex, 16) : parseInt(decimal ?? '', 10);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
   });
 }
 
 /** "7,000,000", "10,000+", "13.3K", "7M" and "10K+" as numbers. */
-export function count(s: string | undefined): number | null {
-  if (!s) return null;
-  const m = /^([\d.,]+)([KMB])?\+?$/i.exec(s.trim());
-  if (!m?.[1]) return null;
-  const n = Number(m[2] ? m[1].replace(/,/g, '') : m[1].replace(/[.,]/g, ''));
-  if (!Number.isFinite(n)) return null;
-  const scale = { K: 1e3, M: 1e6, B: 1e9 }[m[2]?.toUpperCase() ?? ''] ?? 1;
-  return Math.round(n * scale);
+export function count(s: string | null): number | null {
+  const [, digits, unit] = /^([\d.,]+)([KMB])?\+?$/i.exec(s?.trim() ?? '') ?? [];
+  if (!digits) return null;
+  if (!unit) return finite(Number(digits.replace(/[.,]/g, '')));
+  return finite(Math.round(Number(digits.replaceAll(',', '')) * 1000 ** ('KMB'.indexOf(unit.toUpperCase()) + 1)));
 }
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
 /** "November 6, 2026" as "2026-11-06". */
-export function isoDate(s: string | undefined): string | null {
-  const m = /^([A-Za-z]+) (\d{1,2}), (\d{4})$/.exec(s?.trim() ?? '');
-  if (!m?.[1] || !m[2] || !m[3]) return null;
-  const month = MONTHS.indexOf(m[1].toLowerCase());
-  if (month < 0) return null;
-  return `${m[3]}-${String(month + 1).padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+export function isoDate(s: string | null): string | null {
+  const [, name = '', day = '', year] = /^([A-Za-z]+) (\d{1,2}), (\d{4})$/.exec(s?.trim() ?? '') ?? [];
+  const month = MONTHS.indexOf(name.toLowerCase()) + 1;
+  return month ? `${year}-${String(month).padStart(2, '0')}-${day.padStart(2, '0')}` : null;
 }
 
-function number(s: string | undefined): number | null {
-  const n = Number(s);
-  return s && Number.isFinite(n) ? n : null;
-}
-
-function str(v: unknown): string | null {
-  return typeof v === 'string' && v.trim() ? v.trim() : null;
-}
+const finite = (n: number): number | null => (Number.isFinite(n) ? n : null);
+const record = (v: unknown): JsonObject => (isRecord(v) ? v : {});
+const number = (v: unknown): number | null => (typeof v === 'number' ? v : null);
+const string = (v: unknown): string | null => (typeof v === 'string' && v.trim()) || null;
 
 /** AMO fields are plain strings with `lang` set, or locale maps without it. */
 function localized(v: unknown): string | null {
-  if (typeof v === 'string') return str(v);
-  if (!isRecord(v)) return null;
-  return str(v['en-US']) ?? str(Object.values(v)[0]);
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
+  return isRecord(v) ? (string(v['en-US']) ?? string(Object.values(v)[0])) : string(v);
 }

@@ -5,7 +5,7 @@ import { Tally } from './findings';
 
 function input(points: number[], over: Partial<AxisInput> = {}): AxisInput {
   const tally = new Tally();
-  points.forEach((p, i) => tally.add(`r${i}`, p, `Rule ${i}`));
+  points.forEach((p, i) => tally.add(`r${i}`, undefined, { points: p, label: `Rule ${i}` }));
   return { tally, gaps: [], ...over };
 }
 
