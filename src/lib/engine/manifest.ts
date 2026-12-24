@@ -50,21 +50,41 @@ export function parseManifest(files: Map<string, Uint8Array>): JsonObject {
   return parsed;
 }
 
-/** A string, which is kept, or a comment. An unclosed comment runs to the end. */
-const STRING_OR_COMMENT = /("(?:[^"\\]|\\[\s\S])*(?:"|\\?$))|\/\/[^\n]*\n?|\/\*[\s\S]*?(?:\*\/|$)/g;
-
 /** Chrome accepts comments and trailing commas in manifests, so this does too. */
 export function parseLooseJson(source: string): unknown {
   try {
     return JSON.parse(source);
   } catch {
-    const plain = source.replace(STRING_OR_COMMENT, '$1').replace(/,(\s*[}\]])/g, '$1');
     try {
-      return JSON.parse(plain);
+      return JSON.parse(withoutComments(source).replace(/,(\s*[}\]])/g, '$1'));
     } catch {
       throw new ManifestError('manifest.json is not valid JSON.');
     }
   }
+}
+
+/** Reads one character at a time. A pattern that repeats a group runs out of stack on a string of a few megabytes. */
+function withoutComments(source: string): string {
+  let out = '';
+  let inString = false;
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i];
+    if (inString) {
+      out += c;
+      if (c === '\\') out += source[++i] ?? '';
+      else if (c === '"') inString = false;
+    } else if (c === '/' && source[i + 1] === '/') {
+      while (i < source.length && source[i] !== '\n') i++;
+    } else if (c === '/' && source[i + 1] === '*') {
+      i = source.indexOf('*/', i + 2);
+      if (i < 0) break;
+      i++;
+    } else {
+      if (c === '"') inString = true;
+      out += c;
+    }
+  }
+  return out;
 }
 
 /** `chromium` is for a package known to be for Chrome or Edge, which ignore the settings meant for Firefox. */

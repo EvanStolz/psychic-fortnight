@@ -124,6 +124,12 @@ describe('helpers', () => {
     expect(parseLooseJson('{\n // note\n "a": "x//y", /* b */ "b": [1,],\n}')).toEqual({ a: 'x//y', b: [1] });
   });
 
+  it('reads a very long string, which a hostile package could use to hide what follows it', () => {
+    for (const long of ['x'.repeat(20_000_000), '\\n'.repeat(10_000_000)]) {
+      expect(Object.keys(parseLooseJson(`// note\n{"a":"${long}","b":1}`) as object)).toEqual(['a', 'b']);
+    }
+  });
+
   it('measures host reach', () => {
     expect(hostReach(['<all_urls>']).all).toBe(true);
     expect(hostReach(['https://*/*']).all).toBe(true);

@@ -59,7 +59,7 @@ export async function verifyCrx({ signedHeaderData, declaredId, rsa, ecdsa, arch
 
   const size = new Uint8Array(4);
   new DataView(size.buffer).setUint32(0, signedHeaderData.length, true);
-  const message = concat(SIGNED_DATA_PREFIX, size, signedHeaderData, archive);
+  const message = concat([SIGNED_DATA_PREFIX, size, signedHeaderData, archive]);
   for (const proof of rsa) if (!(await verifies(RSA, proof.publicKey, proof.signature, message))) return failed('An RSA signature does not match the contents.');
   for (const proof of ecdsa) if (!(await verifies(ECDSA, proof.publicKey, derToRaw(proof.signature, 32), message))) return failed('An ECDSA signature does not match the contents.');
 

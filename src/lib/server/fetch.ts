@@ -54,7 +54,7 @@ async function fetchOnce(url: string, maxBytes: number, init: RequestInit): Prom
     if (total > maxBytes) throw tooLarge();
     chunks.push(chunk);
   }
-  return { status: res.status, url: res.url, headers: res.headers, bytes: concat(...chunks) };
+  return { status: res.status, url: res.url, headers: res.headers, bytes: concat(chunks) };
 }
 
 export const asText = (f: Fetched): string => new TextDecoder().decode(f.bytes);

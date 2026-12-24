@@ -67,13 +67,31 @@ export function checkLists(list: BadList, id: string | null, sha256: string | nu
 
 /** RFC 4180 CSV: quoted fields, doubled quotes, and line breaks inside quotes. */
 export function parseCsv(csv: string): string[][] {
-  const rows: string[][] = [[]];
-  // A field, plain or quoted in parts, then the comma or line break that ends it.
-  const field = /((?:"(?:[^"]|"")*(?:"|$)|[^",\r\n])*)(,|\r\n|\r|\n|$)/g;
-  for (const [, raw = '', end] of csv.matchAll(field)) {
-    rows.at(-1)?.push(raw.replace(/"((?:[^"]|"")*)(?:"|$)/g, (_, inside: string) => inside.replaceAll('""', '"')));
-    if (end === '') break;
-    if (end !== ',') rows.push([]);
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < csv.length; i++) {
+    const c = csv[i];
+    if (quoted) {
+      if (c === '"' && csv[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') {
+      row.push(field);
+      field = '';
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && csv[i + 1] === '\n') i++;
+      row.push(field);
+      if (row.length > 1 || row[0] !== '') rows.push(row);
+      row = [];
+      field = '';
+    } else field += c;
   }
-  return rows.filter((row) => row.length > 1 || row[0] !== '');
+  row.push(field);
+  if (row.length > 1 || row[0] !== '') rows.push(row);
+  return rows;
 }

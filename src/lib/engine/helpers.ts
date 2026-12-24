@@ -27,7 +27,7 @@ export function oncePerRule<T extends { rule: string }>(items: T[]): T[] {
 
 export const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
-export function concat(...parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
+export function concat(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
   let at = 0;
   for (const part of parts) {

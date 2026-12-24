@@ -77,7 +77,7 @@ Evan added these on 2026-12-23, for after item 17, in this order.
    section 1.
 2. Halve the code, with identical results on those 1,000 extensions. Human readable, self documenting, strong clean
    open-source styled code base. It is not open source, but just like one. Tidied 2026-12-24 but not halved: 8,607 lines
-   became 7,887, with the same results on 1,364 extensions. What is left does a job, so reaching half means dropping features.
+   became 7,925, with the same results on 1,364 extensions. What is left does a job, so reaching half means dropping features.
 3. Turn every bug we've fixed into a property test, and throw broken and hostile files at the reader. Fold the tests down
    when possible and don't bloat them. Skip one for a one-off that is 100% not going to happen again.
 4. List every rule the app relies on and try to break or prove each one, starting with "a check that didn't run never counts
@@ -111,6 +111,15 @@ Known gaps from the review of pull request 16, most important first. The first t
    `src/lib/engine/analyse.ts`.
 3. The list and the library say such a package "could not be read" and drop its red flag for a failed signature. In
    `src/lib/ui/bulk.ts` and `src/lib/ui/compare.ts`.
+
+Found in the review of pull request 20, all older than it.
+
+4. A rule file that is missing or cannot be read adds nothing to the report, instead of showing as not analysed.
+5. `self.Function(x)()` is not flagged, though `window.Function` is.
+6. A rule that sets `content-security-policy` to nothing is not flagged. Only one that removes it is. Items 5 and 6 change
+   what scores, so they are Evan's call.
+7. The pattern that finds the privacy policy link in `src/lib/engine/listing.ts` takes a minute on a 57 KB page made of
+   links that never close. Only a store's own page is read this way, so it is unlikely.
 
 ## How a night works
 
