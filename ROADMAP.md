@@ -45,7 +45,7 @@ Vercel preview on 2026-12-24, one run each:
 | Sider | 14.6 | 6.7 | 1.4 |
 | Zoom | 1.0 | 0.6 | 0.5 |
 
-Only functions that hold something a rule looks for are parsed now. A version whose code was read before takes about a second,
+In large scripts, only functions that hold something a rule looks for are parsed now. A version read before takes about a second,
 since Vercel keeps those readings for up to a year and drops the least used first. Two other parsers, Meriyah and Oxc, were no
 faster here. The processor is one core, so splitting the work does not help either.
 

@@ -9,7 +9,7 @@ import type { Condition } from './headers';
 import { limitedTo, OWN_PAGES } from './headers';
 import type { LibraryFinder } from './libs';
 import { isObject, parseLooseJson } from './manifest';
-import { ALWAYS_PARSE, findPlaces } from './prefilter';
+import { ALWAYS_PARSE, CREATES_SCRIPT, findPlaces } from './prefilter';
 import { CODE_RULES, HARD_FAILS, MANY_SITES, SECRETS } from './rules';
 import type { CleanBodies, Reader } from './script';
 import { readScript } from './script';
@@ -75,8 +75,8 @@ export function analyseCode(files: Map<string, Uint8Array>, ruleFiles: string[],
       continue;
     }
     addDomains(source, domains, services);
-    const places = findPlaces(source, grams);
-    if (places?.length === 0 && source.length > ALWAYS_PARSE) continue;
+    const places = source.length > ALWAYS_PARSE ? findPlaces(source, grams) : null;
+    if (places?.length === 0) continue;
     const script = readScript(source, () => scriptReader(path, source), bodies, places);
     if (script) script.score({ code, hardFails, imports, loads, removals, seen });
     // JSON saved as .js is a syntax error in a browser too, so it can only be read as data.
@@ -208,7 +208,7 @@ function scriptReader(path: string, source: string): Reader & { score(out: Score
   };
   const removed: { node: Node; header: string }[] = [];
   const rules: { node: Node; sites: string[] }[] = [];
-  const createsScript = /createElement\(\s*["'`]script["'`]\s*\)/.test(source);
+  const createsScript = CREATES_SCRIPT.test(source);
 
   const countName = (name: string): void => {
     // Every identifier comes through here, so most should cost one look at their first character.
@@ -293,7 +293,7 @@ function scriptReader(path: string, source: string): Reader & { score(out: Score
     out.seen.add('obfuscated-network', path, source, name);
   };
 
-  const reader = { visit, marks: () => events.length + removed.length + rules.length + obfuscatedNames, network: false, score };
+  const reader = { visit, marks: () => events.length + removed.length + rules.length + obfuscatedNames, network: false, createsScript, score };
   return reader;
 }
 

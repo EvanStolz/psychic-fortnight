@@ -13,6 +13,8 @@ export interface Reader {
   marks(): number;
   /** Whether the script talks to the network. */
   network: boolean;
+  /** Whether setting `.src` can matter in it, which is the one rule that depends on the rest of the script. */
+  readonly createsScript: boolean;
 }
 
 /** Function bodies already read in this package with nothing in them, by how they start. */
@@ -74,7 +76,7 @@ const ReadingParser = Parser.extend((Base) => {
       }
 
       // Whether a body talks to the network is only known when nothing in it was skipped.
-      const key = `${quiet === null}${self.strict}${self.inAsync}${self.inGenerator}${input.slice(start, start + START)}`;
+      const key = `${quiet === null}${reader.createsScript}${self.strict}${self.inAsync}${self.inGenerator}${input.slice(start, start + START)}`;
       const known = clean.get(key);
       const same = known?.find((k) => input.startsWith(k.body, start));
       if (same) {
