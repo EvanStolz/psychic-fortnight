@@ -29,21 +29,25 @@ Every change keeps these true. `npm run test:live` checks the first.
 
 ## 1. Results people can believe
 
-The results are done. Item 16 made first checks faster. Times on a Vercel preview on 2026-12-23, in seconds, one run each:
+The results are done. The first big swing made reading a new version twice as fast. Seconds for a full first check on a
+Vercel preview on 2026-12-24, one run each:
 
-| Extension | Full, before | First results | Full, now | Full, code read before |
-| --- | --- | --- | --- | --- |
-| LastPass | 5.8 | 1.3 | 4.5 | 1.2 |
-| MetaMask | 6.8 | 1.3 | 6.1 | 1.4 |
-| Bitwarden | 6.3 | 1.8 | 5.7 | 2.0 |
-| Loom | 8.4 | 1.3 | 7.9 | 1.0 |
-| Grammarly | 9.4 | 1.3 | 8.3 | 1.3 |
-| Sider | 14.5 | 1.8 | 13.1 | 1.6 |
+| Extension | Before | Now | First results |
+| --- | --- | --- | --- |
+| LastPass, on a server that had just started | 6.7 | 4.2 | 2.1 |
+| MetaMask | 6.8 | 3.8 | 0.9 |
+| Bitwarden | 5.9 | 3.0 | 1.2 |
+| Loom | 7.3 | 3.0 | 0.6 |
+| 1Password | 4.2 | 2.5 | 0.8 |
+| Honey | 3.9 | 1.7 | 0.5 |
+| Tampermonkey | 1.4 | 0.9 | 0.5 |
+| Grammarly | 8.2 | 5.2 | 0.8 |
+| Sider | 14.6 | 6.6 | 1.3 |
+| Zoom | 1.0 | 1.0 | 0.7 |
 
-The last column is a new check of a version whose code was read before. Vercel keeps those readings for up to a year, and drops
-the least used first. Reading JavaScript is still most of a first check. Two other parsers, Meriyah and Oxc, were no faster
-here: ours reads as it parses and skips functions it has already seen, and theirs cannot. The processor is one core, so
-splitting the work does not help either.
+In large scripts, only functions that hold something a rule looks for are parsed now. A version read before takes about a second,
+since Vercel keeps those readings for up to a year and drops the least used first. Two other parsers, Meriyah and Oxc, were no
+faster here. The processor is one core, so splitting the work does not help either.
 
 ## 2. See what changed
 
@@ -63,14 +67,14 @@ Evan agreed to these, in this order, on 2026-12-23.
 
 | # | Item | Done when |
 | --- | --- | --- |
-| 17 | Search by name in the search box | Typing "dark reader" lists it for the stores we can search, and the page says what our server sees |
+| 17 | Search by name in the search box | Skipped. Evan said no on 2026-12-24 |
 
 ## 5. Big swings
 
 Evan added these on 2026-12-23, for after item 17, in this order.
 
-1. 2x as fast reading the extension results from the server, like a typical user would. Move on if we hit 80% of our Vercel
-   usage.
+1. Done 2026-12-24. 2x as fast reading the extension results from the server, like a typical user would. Times are in
+   section 1.
 2. Halve the code, with identical results on those 1,000 extensions. Human readable, self documenting, strong clean
    open-source styled code base. It is not open source, but just like one.
 3. Turn every bug we've fixed into a property test, and throw broken and hostile files at the reader. Fold the tests down
@@ -135,7 +139,7 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 - The domain list leaves out Sentry addresses, which hold a key before the host. Adding them would show as a new domain on
   saved libraries, so it needs the same guard as a new rule.
 - A list of 30 took 37 seconds on the live server, and up to 155 seconds of the free plan's 4 hours of processor time a month.
-  At worst that is about 28 full lists of 100. Versions read before now cost far less, since the reading is kept.
+  At worst that is about 28 full lists of 100. That was before reading got twice as fast, and versions read before cost far less.
 - Search by name: Firefox has a public search. Chrome's robots.txt asks programs not to use its search pages, but its sitemap
   names every extension, about 418,000, so we could keep our own index of names. Edge has not been worked out.
 
@@ -160,3 +164,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-23 | Privacy fix, verify skill | `claude/project-thread-tyn1tb` | Opening the library no longer sends saved IDs in web addresses. `.claude/skills/verify` checks for it, and `docs/SECURITY.md` says what we protect and the known limits |
 | 2026-12-24 | Package safety | `claude/project-thread-tyn1tb` | An unsigned zip from Chrome or Edge is a red flag, and a zip cannot get past the size limits with a false size |
 | 2026-12-24 | Hidden code in zips | `claude/project-thread-czj3zh` | A file that holds more than the zip says is read to its end, as Chrome does. Code past a false size was missed before |
+| 2026-12-24 | Twice as fast | `claude/project-thread-11m3pd` | A first check takes about half the time and half the processor time. Same reports as before on 1,335 popular extensions |

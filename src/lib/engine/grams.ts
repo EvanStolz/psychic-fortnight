@@ -3,25 +3,32 @@
 /** Enough that a file of several megabytes leaves most of them empty. */
 const SLOTS = 1 << 22;
 
-/** Remembers every run of four bytes in one file at a time. It can say yes wrongly, but never no. */
+/** Remembers every run of four characters in one text at a time. It can say yes wrongly, but never no. */
 export class Grams {
   private readonly seen = new Uint16Array(SLOTS);
   private file = 0;
 
-  load(bytes: Uint8Array): void {
+  /** Forgets the last text and remembers this one. */
+  load(source: string): void {
     // Each file marks slots with its own number, so the table is cleared only when the numbers run out.
     if (++this.file > 0xffff) {
       this.seen.fill(0);
       this.file = 1;
     }
+    this.add(source, 0, source.length);
+  }
+
+  /** Remembers part of another text as well. */
+  add(source: string, from: number, to: number): void {
     const { seen, file } = this;
     let gram = 0;
-    for (let i = 0; i < bytes.length; i++) {
-      gram = (gram << 8) | (bytes[i] as number);
+    for (let i = from; i < to; i++) {
+      gram = (gram << 8) | source.charCodeAt(i);
       seen[slot(gram)] = file;
     }
   }
 
+  /** `literal` is plain ASCII. One shorter than four characters always might be there. */
   mayContain(literal: string): boolean {
     let gram = 0;
     for (let i = 0; i < literal.length; i++) {

@@ -17,10 +17,20 @@ interface Entry<T> {
 }
 
 const cache = new Map<string, Entry<unknown>>();
+/** Loads under way, so checks that start together share one. */
+const loading = new Map<string, Promise<unknown>>();
 
-async function cached<T>(key: string, load: () => Promise<T>): Promise<T | null> {
+function cached<T>(key: string, load: () => Promise<T>): Promise<T | null> {
   const hit = cache.get(key) as Entry<T> | undefined;
-  if (hit && hit.expires > Date.now()) return hit.value;
+  if (hit && hit.expires > Date.now()) return Promise.resolve(hit.value);
+  const under = loading.get(key) as Promise<T | null> | undefined;
+  if (under) return under;
+  const fresh = refresh(key, load, hit).finally(() => loading.delete(key));
+  loading.set(key, fresh);
+  return fresh;
+}
+
+async function refresh<T>(key: string, load: () => Promise<T>, hit: Entry<T> | undefined): Promise<T | null> {
   try {
     const value = await load();
     cache.set(key, { value, expires: Date.now() + TTL_MS });
@@ -47,4 +57,9 @@ export function badList(): Promise<BadList | null> {
     if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
     return parseMalExt(asText(res));
   });
+}
+
+/** Starts loading both, for the report that is about to be asked for. */
+export async function warmFeeds(): Promise<void> {
+  await Promise.all([libraryDb(), badList()]);
 }

@@ -2,17 +2,15 @@
 // of a library never scores.
 
 import type { Tally } from './findings';
-import { Grams, requiredTexts } from './grams';
+import type { Grams } from './grams';
+import { requiredTexts } from './grams';
 import { LIBRARY_POINTS } from './rules';
-import { text } from './unzip';
 
 /** Where the database comes from. Served with open CORS, so the browser can fetch it for uploads. */
 export const RETIRE_URL = 'https://raw.githubusercontent.com/RetireJS/retire.js/master/repository/jsrepository-v4.json';
 
 const VERSION = '[0-9][0-9.a-z_\\-]+';
 const SEVERITY_ORDER = ['low', 'medium', 'high', 'critical'];
-/** Same limit as the code checks, which report larger files as not read. Their file names are still checked. */
-const MAX_CONTENT_BYTES = 12 * 1024 * 1024;
 
 interface Vulnerability {
   below: string | null;
@@ -91,27 +89,28 @@ export interface LibraryHit {
   vulnerabilities: Vulnerability[];
 }
 
-/** Every bundled library copy whose version has a known flaw of medium severity or worse. `seen` collects them all. */
-export function findLibraries(files: Map<string, Uint8Array>, db: LibraryDb, seen?: Set<string>): LibraryHit[] {
-  const hits: LibraryHit[] = [];
-  const grams = new Grams();
-  for (const [path, bytes] of files) {
-    if (!/\.m?js$/i.test(path)) continue;
+/** Looks through one script at a time for bundled library copies. */
+export class LibraryFinder {
+  /** Those whose version has a known flaw of medium severity or worse. */
+  readonly hits: LibraryHit[] = [];
+  /** Every one found, with a known flaw or not. */
+  readonly seen = new Set<string>();
+
+  constructor(private readonly db: LibraryDb) {}
+
+  /** `grams` holds `source`, which is null when the file is too large to look through. Its name is still checked. */
+  read(path: string, source: string | null, grams: Grams): void {
+    if (!/\.m?js$/i.test(path)) return;
     const base = path.slice(path.lastIndexOf('/') + 1);
-    const source = bytes.length <= MAX_CONTENT_BYTES ? text(bytes) : null;
-    // UTF-16 files are indexed by their text, since their bytes are spaced out.
-    if (source !== null) grams.load(bytes[0] === 0xff || bytes[0] === 0xfe ? new TextEncoder().encode(source) : bytes);
-    for (const lib of db) {
+    for (const lib of this.db) {
       const version = firstMatch(lib.filename, base) ?? (source === null ? null : firstMatch(lib.filecontent.filter((p) => p.needs.every((t) => grams.mayContain(t))).map((p) => p.re), source));
       if (!version) continue;
-      seen?.add(`${lib.name}@${version}`);
+      this.seen.add(`${lib.name}@${version}`);
       const vulnerabilities = lib.vulnerabilities.filter((v) => affects(v, version));
       const worst = vulnerabilities.reduce((w, v) => (rank(v.severity) > rank(w) ? v.severity : w), 'none');
-      if (!LIBRARY_POINTS[worst]) continue;
-      hits.push({ library: lib.name, version, path, severity: worst, vulnerabilities });
+      if (LIBRARY_POINTS[worst]) this.hits.push({ library: lib.name, version, path, severity: worst, vulnerabilities });
     }
   }
-  return hits;
 }
 
 /** Adds library hits to the Code axis: one line per library and version, scored by its worst flaw. */

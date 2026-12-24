@@ -1,7 +1,7 @@
-import { strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { Tally } from './findings';
-import { compareVersions, findLibraries, LibraryDbError, parseRetire, scoreLibraries } from './libs';
+import { Grams } from './grams';
+import { compareVersions, LibraryDbError, LibraryFinder, parseRetire, scoreLibraries } from './libs';
 
 const db = parseRetire({
   jquery: {
@@ -15,11 +15,19 @@ const db = parseRetire({
   broken: { extractors: { filecontent: ['(unclosed'] }, vulnerabilities: [{ below: '9', severity: 'high' }] },
 });
 
-const files = (entries: Record<string, string>) => new Map(Object.entries(entries).map(([k, v]) => [k, strToU8(v)]));
+const find = (scripts: Record<string, string>) => {
+  const finder = new LibraryFinder(db);
+  const grams = new Grams();
+  for (const [path, source] of Object.entries(scripts)) {
+    grams.load(source);
+    finder.read(path, source, grams);
+  }
+  return finder.hits;
+};
 
 describe('libraries', () => {
   it('finds a vulnerable copy by content and scores its worst flaw once', () => {
-    const hits = findLibraries(files({ 'lib/a.js': '/*! jQuery v3.4.1 | (c) */', 'lib/b.js': '/*! jQuery v3.4.1 */' }), db);
+    const hits = find({ 'lib/a.js': '/*! jQuery v3.4.1 | (c) */', 'lib/b.js': '/*! jQuery v3.4.1 */' });
     expect(hits.map((h) => [h.version, h.severity])).toEqual([['3.4.1', 'medium'], ['3.4.1', 'medium']]);
     const code = new Tally();
     scoreLibraries(hits, code);
@@ -29,8 +37,8 @@ describe('libraries', () => {
   });
 
   it('finds a copy by file name and ignores patched versions', () => {
-    expect(findLibraries(files({ 'vendor/jquery-1.8.3.min.js': '' }), db)[0]?.version).toBe('1.8.3');
-    expect(findLibraries(files({ 'a.js': '/*! jQuery v3.7.1 */' }), db)).toEqual([]);
+    expect(find({ 'vendor/jquery-1.8.3.min.js': '' })[0]?.version).toBe('1.8.3');
+    expect(find({ 'a.js': '/*! jQuery v3.7.1 */' })).toEqual([]);
   });
 
   it('rejects data with no libraries', () => {

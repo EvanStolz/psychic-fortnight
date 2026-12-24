@@ -41,5 +41,22 @@ describe('functions that repeat', () => {
     const out = run({ 'a.js': long('fetch(a);'), 'b.js': `${long('fetch(a);')}\n${names}` });
     expect(out.hardFails.map((f) => f.rule)).toEqual(['obfuscated-network']);
     expect(run({ 'a.js': long('fetch(a);'), 'b.js': names }).hardFails).toEqual([]);
+
+    // The first copy has its inner function skipped, so it cannot say what that one does.
+    const half = long('const shown = "eval(x)"; function send() { fetch(a); }');
+    expect(run({ 'a.js': half, 'b.js': `${half}\n${names}` }).hardFails.map((f) => f.rule)).toEqual(['obfuscated-network']);
+  });
+
+  it('remembers a function only for files where the same rules apply', () => {
+    // Setting `.src` matters only in a file that makes script elements.
+    const sets = long('a.src = "https://a.example/x.js";');
+    expect(run({ 'a.js': sets, 'b.js': `${sets}\ndocument.createElement("script");` }).hardFails.map((f) => f.rule)).toEqual(['remote-code']);
+  });
+});
+
+describe('scripts with a mistake in a function no rule could match in', () => {
+  it('count as not read when small', () => {
+    expect(run({ 'a.js': 'function f(){ let let = = 3; }' }).unreadable).toEqual(['a.js']);
+    expect(run({ 'a.js': 'function f(){ let let = = 3; }\neval(x);' }).unreadable).toEqual(['a.js']);
   });
 });
