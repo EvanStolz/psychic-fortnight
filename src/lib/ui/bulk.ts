@@ -139,7 +139,7 @@ export function listCsv(rows: Item[]): string {
     rows.map(({ target: { store, id }, outcome }) => {
       const entry = outcome?.kind === 'report' ? entryOf(outcome.report, null) : null;
       if (entry?.baseline) return entry;
-      return { store, id, name: '', version: '', icon: null, date: '', rulesVersion: 0, publisher: null, baseline: null, ...entry, summary: summaryOf(outcome) };
+      return { store, id, name: '', version: '', icon: null, date: '', rulesVersion: 0, publisher: null, baseline: null, history: [], ...entry, summary: summaryOf(outcome) };
     }),
   );
 }

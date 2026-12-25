@@ -8,7 +8,7 @@ export default function NotFound() {
     <>
       <h1 className="title-only">Page not found</h1>
       <p className="note">
-        <Link href="/">Check an extension</Link> or open <Link href="/library">your library</Link>.
+        <Link href="/">Go to the home page</Link>
       </p>
     </>
   );

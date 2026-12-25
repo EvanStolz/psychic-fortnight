@@ -34,13 +34,14 @@ A check that could not run shows as not analysed. It never counts as a pass.
 ## What we know about visitors
 
 - No accounts, cookies, analytics or database.
-- The library stays in the visitor's browser. Files they open are read there and never uploaded.
+- The library and its history stay in the visitor's browser. Files they open are read there and never uploaded.
 - Reports are cached by store, ID and version, with nothing about who asked.
 - What the server read in a package's code (findings, short excerpts, domains and library matches) is kept in Vercel's
   Runtime Cache for up to a year. It is filed by the package's SHA-256, with no extension ID and nothing about who asked.
-- Checking a store link, opening a file, or opening the report of a saved extension puts its ID in a web address, which
-  our host, Vercel, logs. Checking a list or the library sends one ID at a time in the request body, which is not in
-  those logs. Links to saved extensions turn off Next.js prefetching, so opening the library sends no ID.
+- Checking a store link or opening a file puts its ID in a web address, which our host, Vercel, logs. Checking a list or
+  the library, and opening the findings of a saved extension, send one ID at a time in the request body, which is not in
+  those logs. Opening the library or an extension's history sends no ID: the page address names it only after `#`, which
+  browsers do not send.
 - Our own log lines say that a public list failed to load, or give the name and message of an unexpected error. They do not
   add the extension or the visitor's address.
 

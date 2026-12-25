@@ -51,7 +51,8 @@ faster here. The processor is one core, so splitting the work does not help eith
 
 ## 2. See what changed
 
-Done. The design is in `docs/plans/change-axis.md`.
+Done. The design is in `docs/plans/change-axis.md`. On 2026-12-25 Evan asked for the app to be about following extensions over
+time, without accounts, so the library became the home page and keeps a history.
 
 ## 3. In front of people
 
@@ -132,8 +133,8 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 
 ## Ideas from nights
 
-- Libraries saved before version 3 have no details to compare with, and each entry has to be saved again by hand. One
-  button for all of them would help anyone moving from 1.0.
+- For Firefox, older versions stay in the store, so a history could be filled in the moment an extension is added.
+- Copy "what changed" as text, for a ticket or an email.
 - The code rules miss indirect eval, `(0,eval)(code)`, which Sider and MetaMask use. Catching it changes scores, so it is
   Evan's call.
 - A service worker that downloads code with `importScripts` still hard fails on Manifest V3, though Chrome blocks that too.
@@ -169,3 +170,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-24 | Twice as fast | `claude/project-thread-11m3pd` | A first check takes about half the time and half the processor time. Same reports as before on 1,335 popular extensions |
 | 2026-12-24 | Tidy code | `claude/project-thread-igm61r` | 8% fewer lines, each rule and its wording in one table, shared page parts. Same reports as before on 1,364 popular extensions and on damaged copies |
 | 2026-12-24 | Hostile files | `claude/project-thread-54ys9k` | Fixed: a small script could crash the reader, a zip could hide a script Chrome runs, and small files could keep the server busy for up to 30 seconds. A missing rule file now shows as not analysed, and a red flag stays on a package that cannot be read. Google's own policy link no longer counts as the developer's. Same reports as before on 571 popular extensions |
+| 2026-12-25 | Tracking first | `claude/project-thread-ikv6uq` | The library is the home page, with what changed on top, a history for each extension, Mark as seen and a calendar reminder. A check is one row with Add to library beside it. "Your data" moved to Privacy |

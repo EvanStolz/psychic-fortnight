@@ -46,11 +46,12 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  // List and Export became one Library page.
+  // The library was a page of its own, and before that it was List and Export. The home page shows it now.
   async redirects() {
     return [
-      { source: '/list', destination: '/library', permanent: true },
-      { source: '/export', destination: '/library', permanent: true },
+      { source: '/library', destination: '/', permanent: false },
+      { source: '/list', destination: '/', permanent: true },
+      { source: '/export', destination: '/', permanent: true },
     ];
   },
 };

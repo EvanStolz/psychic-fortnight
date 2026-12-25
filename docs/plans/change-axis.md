@@ -84,11 +84,15 @@ Medium, and so would many routine updates: 31 of the 194 (16%) would land above 
 
 ## Screens
 
-Built from the mock in `docs/mocks/change.html`.
+First built from the mock in `docs/mocks/change.html`, then again on 2026-12-25 with the library as the home page.
 
-- **Library:** a "Check for updates" button. Changed extensions rise to the top, highest points first, with tier, points
-  and the first lines. Opening one shows the math, "Open report", "Save new version" and "Remove". Saving moves the
-  baseline forward. Unchanged rows look the way they do today.
+- **Library:** a "Check for updates" button. Changed extensions rise to the top, highest points first, with the tier and
+  what is new in a few words. Below them come the ones that could not be compared, with the reason, then the rest.
+- **A saved extension:** its history, findings and details. "Mark as seen" moves the baseline forward and adds a line to
+  the history. "Mark all as seen" does it for every one that still has a version to save.
+- **History:** one line for each version looked at: date, version, points, and what was new with its points. The newest 50
+  are kept, and always the first. It is saved with the entry, in library file version 4. Older files get one line, for the
+  version they hold.
 - **Report:** the Change row fills in, and an axis that moved shows the difference beside its points.
 
 ## Checking for updates

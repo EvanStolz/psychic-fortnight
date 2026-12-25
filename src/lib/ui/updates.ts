@@ -13,9 +13,11 @@ export interface Updates {
   /** Null when no check is running. */
   progress: { done: number; total: number; waiting: boolean } | null;
   results: Map<string, { stamp: string; update: Update }>;
+  /** Whether the library was checked since the page was opened. */
+  ran: boolean;
 }
 
-const updates = shared<Updates>({ progress: null, results: new Map() });
+const updates = shared<Updates>({ progress: null, results: new Map(), ran: false });
 export const currentUpdates = updates.get;
 export const useUpdates = updates.use;
 
@@ -27,7 +29,7 @@ function stamp(e: Entry): string {
 export async function checkUpdates(list: Entry[]): Promise<void> {
   if (updates.get().progress) return;
   let progress = { done: 0, total: list.length, waiting: false };
-  updates.set({ progress, results: new Map() });
+  updates.set({ progress, results: new Map(), ran: true });
   await forEachOf(list, async (entry) => {
     const update = await checkEntry(entry, (full) =>
       askPatiently(entry, full, (waiting) => {
@@ -36,9 +38,16 @@ export async function checkUpdates(list: Entry[]): Promise<void> {
       }),
     );
     progress = { ...progress, done: progress.done + 1 };
-    updates.set({ progress, results: new Map(updates.get().results).set(keyOf(entry), { stamp: stamp(entry), update }) });
+    updates.set({ ...updates.get(), progress, results: new Map(updates.get().results).set(keyOf(entry), { stamp: stamp(entry), update }) });
   });
   updates.set({ ...updates.get(), progress: null });
+}
+
+/** Records that entries were just saved from what the store has now, so they do not show as unchecked. */
+export function markCurrent(list: Entry[]): void {
+  const results = new Map(updates.get().results);
+  for (const entry of list) results.set(keyOf(entry), { stamp: stamp(entry), update: { kind: 'same' } });
+  updates.set({ ...updates.get(), results });
 }
 
 /** The result for an entry as it is saved now. */

@@ -5,7 +5,6 @@ import { kindOf } from '@/lib/engine/kinds';
 import { amongKind, PEERS, reachWord, shareBelow, shareEqual } from '@/lib/engine/peers';
 import { tierFor } from '@/lib/engine/rules';
 import type { Axis, Report, Store, Tier } from '@/lib/engine/types';
-import type { Entry } from './list';
 
 export const STORE_NAME: Record<Store, string> = { chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox' };
 export const STORE_SITE: Record<Store, string> = { chrome: 'Chrome Web Store', edge: 'Edge Add-ons', firefox: 'Firefox Add-ons' };
@@ -56,6 +55,12 @@ export function day(iso: string, short = false): string {
   const dayOnly = `${MONTHS[Number(month) - 1] ?? month} ${Number(date)}`;
   return short ? dayOnly : `${dayOnly}, ${year}`;
 }
+
+/** The viewer's own date. The Swedish format is ISO. */
+export const today = (): string => new Date().toLocaleDateString('sv');
+
+/** "Nov 6" this year, "Nov 6, 2025" for another one. */
+export const shortDay = (iso: string): string => day(iso, iso.slice(0, 4) === today().slice(0, 4));
 
 /** The grey line under the title: store, version and when it was checked, by the viewer's own date. */
 export function metaLine(report: Report): string {
@@ -115,11 +120,6 @@ export function reportSummary(report: Report): string {
   return report.hardFails.length > 0 ? report.hardFails.map((f) => f.label).join(', ') : summaryLine(report);
 }
 
-/** A library row's grey line: the summary, then the version. */
-export function entryLine(e: Entry): string {
-  return [e.summary, `v${e.version}`].filter(Boolean).join(' · ');
-}
-
 /** "All sites, Cookies, +6 more". */
 export function firstTwo(labels: string[]): string {
   const head = labels.slice(0, 2).join(', ');
@@ -130,19 +130,17 @@ const NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'E
 
 const inWords = (count: number): string => NUMBERS[count] ?? thousands(count);
 
-/** "Three extensions, kept only in this browser." */
-export function libraryCount(count: number, keep: boolean): string {
-  return `${inWords(count)} ${count === 1 ? 'extension' : 'extensions'}, kept ${keep ? 'only in this browser' : 'in this tab only'}.`;
-}
+/** "Three extensions". */
+export const extensions = (count: number): string => `${inWords(count)} ${count === 1 ? 'extension' : 'extensions'}`;
 
-/** After an update check: "Two changed since you saved them. One could not be checked." */
-export function updateCount({ changed, unsaved, failed }: { changed: number; unsaved: number; failed: number }): string {
-  const parts = [
-    changed > 0 && `${inWords(changed)} changed since you saved ${changed === 1 ? 'it' : 'them'}.`,
-    unsaved > 0 && `${inWords(unsaved)} ${unsaved === 1 ? 'has' : 'have'} no earlier details to compare.`,
-    failed > 0 && `${inWords(failed)} could not be checked.`,
-  ];
-  return parts.filter(Boolean).join(' ') || 'Nothing changed.';
+/**
+ * The library's headline, such as "Three changed since Oct 1". `dates` are when the changed ones were last saved, and
+ * `left` counts the ones with no answer, so that "Nothing new" is only said about all of them.
+ */
+export function headline(dates: string[], left: number): string {
+  const [date] = dates;
+  if (date) return `${inWords(dates.length)} changed since ${dates.every((d) => d === date) ? shortDay(date) : 'you last looked'}`;
+  return left > 0 ? `${inWords(left)} not compared` : 'Nothing new';
 }
 
 export const STORAGE_ERROR: Record<'full' | 'blocked', string> = {
