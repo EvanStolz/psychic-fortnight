@@ -115,6 +115,7 @@ export function readZip(data: Uint8Array, filter: (entry: ZipEntry) => boolean, 
     const extraEnd = extra + b2(data, at + 30);
     at = extraEnd + b2(data, at + 32);
 
+    let checksum: number | undefined;
     let sized = size !== MAX32 && originalSize !== MAX32 && offset !== MAX32;
     for (let field = extra; field + 4 < extraEnd; field += 4 + b2(data, field + 2)) {
       const kind = b2(data, field);
@@ -129,7 +130,7 @@ export function readZip(data: Uint8Array, filter: (entry: ZipEntry) => boolean, 
         sized = true;
       }
       // A second name, which Chrome uses in place of the first when it holds a matching checksum of it.
-      if (kind === 0x7075 && data[value] === 1 && b4(data, value + 1) === crc32(rawName)) name = decode(data.subarray(value + 5, value + b2(data, field + 2))) || name;
+      if (kind === 0x7075 && data[value] === 1 && b4(data, value + 1) === (checksum ??= crc32(rawName))) name = decode(data.subarray(value + 5, value + b2(data, field + 2))) || name;
     }
     if (!sized) throw new Error('invalid zip data');
     // Chrome stops reading a name at a zero.

@@ -119,13 +119,14 @@ export function inOrder(items: Item[]): (Item & { outcome: Outcome })[] {
 export function entriesToAdd(rows: Item[], library: Entry[]): Entry[] {
   const saved = new Set(library.map(keyOf));
   return rows.flatMap(({ outcome }) => {
-    if (outcome?.kind !== 'report') return [];
+    // Without a snapshot there is nothing to compare a later version with.
+    if (outcome?.kind !== 'report' || !outcome.report.snapshot) return [];
     const entry = entryOf(outcome.report, outcome.report.package?.icon ?? null);
     return entry && !saved.has(keyOf(entry)) ? [entry] : [];
   });
 }
 
-/** What the file says about a row with no name or version. */
+/** What the file says about a row that was not read in full. */
 function summaryOf(outcome: Outcome | null): string {
   if (outcome?.kind === 'report') return `${reportSummary(outcome.report)}. The package could not be read`;
   if (outcome?.kind === 'gone') return [...outcome.hardFails.map((f) => f.label), `Not in ${storeNames(outcome.stores)}`].join(', ');
@@ -137,7 +138,8 @@ export function listCsv(rows: Item[]): string {
   return toCsv(
     rows.map(({ target: { store, id }, outcome }) => {
       const entry = outcome?.kind === 'report' ? entryOf(outcome.report, null) : null;
-      return entry ?? { store, id, name: '', version: '', icon: null, summary: summaryOf(outcome), date: '', rulesVersion: 0, publisher: null, baseline: null };
+      if (entry?.baseline) return entry;
+      return { store, id, name: '', version: '', icon: null, date: '', rulesVersion: 0, publisher: null, baseline: null, ...entry, summary: summaryOf(outcome) };
     }),
   );
 }

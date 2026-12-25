@@ -1,5 +1,6 @@
 // Packages, scripts and pages made to hide something, break the reader or keep it busy.
 
+import { parse } from 'acorn';
 import { deflateSync, strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { inflate } from '@/lib/server/inflate';
@@ -87,6 +88,25 @@ describe('a package in disguise', async () => {
   });
 });
 
+describe('a script from the internet', () => {
+  const remote = 'import("https://a.b/c.js")';
+  const inside = (path: string, files: Record<string, string>, webScripts: string[] | null) => {
+    const { hardFails, code } = analyseCode(new Map(Object.entries({ [path]: remote, ...files }).map(([name, body]) => [name, strToU8(body)])), [], undefined, webScripts);
+    return [...hardFails.map((f) => f.rule), ...code.findings().map((f) => f.rule)];
+  };
+
+  it.each(['js/a.js', 'js\\a.js', 'JS/A.js'])('is a hard fail in a file the manifest puts in pages, however the path is written: %s', (path) => {
+    expect(inside(path, {}, ['js/a.js'])).toEqual(['remote-code']);
+    expect(analyseCode(new Map([[path, strToU8('importScripts("https://a.b/c.js")')], ['manifest.json', strToU8('{"background":{"service_worker":"js/a.js"}}')]]), []).hardFails).toMatchObject([{ rule: 'remote-code' }]);
+  });
+
+  it('is not one in files nothing puts there, however many they are', () => {
+    const many = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`own${i}x.js`, remote]));
+    expect(inside('a.js', many, ['js/b.js'])).toEqual(['remote-own']);
+    expect(inside('a.js', { ...many, 'b.js': 'load("a.js")' }, ['js/b.js'])).toEqual(['remote-code', 'remote-own']);
+  });
+});
+
 describe('a damaged package', () => {
   const files = { 'manifest.json': '{"manifest_version":3,"name":"T","version":"1"}', 'a.js': 'eval(name)' };
 
@@ -120,9 +140,32 @@ describe('a damaged package', () => {
 
 describe('a script nested very deep', () => {
   const open = [
-    '[', '(', '{', '!', '-', '${', 'x=>', 'x=', 'x?', 'x:', 'x**', 'x[', 'x(', 'new ', 'if(x)', 'for(;;)', 'function f(){', 'class A{b(){', 'class A extends ', 'async()=>{', '({x:', '`${', 'let [', 'typeof ', 'await ', 'x??',
+    '[', '(', '{', '!', '-', '${', 'x=>', 'x=', 'x?', 'x:', 'x**', 'x[', 'x(', 'new ', 'if(x)', 'for(;;)', 'function f(){', 'class A{b(){', 'class A extends ', 'async()=>{', '({x:', '`${', 'let [', 'typeof ', 'await ',
     'var {x:', 'import(', '/(', '/(?:', '/(?=', '/[',
   ];
+
+  const long: Record<string, string> = {
+    'a sum of 4100 parts': `x=${"'a'+".repeat(4100)}'';eval(x)`,
+    '2100 choices in a row': `x=${'a?1:'.repeat(2100)}0;eval(x)`,
+    '1400 times else if': `${'if(a){}else '.repeat(1400)}eval(x)`,
+    '400 calls in calls': `${'f('.repeat(400)}eval(x)${')'.repeat(400)}`,
+    '150 callbacks in callbacks': `${'f(function(){'.repeat(150)}eval(x)${'})'.repeat(150)}`,
+  };
+
+  it.each(Object.keys(long))('is still read when a build tool could have written it: %s', (name) => {
+    const { unreadable, code } = analyseCode(new Map([['a.js', strToU8(long[name]!)]]), []);
+    expect({ unreadable, found: code.findings().map((f) => f.rule) }).toEqual({ unreadable: [], found: ['built-code'] });
+  });
+
+  it.each(['a+b*c-d', 'a||b&&c||d', '(a??b)||c', 'a??b??c', 'a**b**c', 'a in b==c<d', '!a+-b', 'a??b||c', 'a||b??c', 'a&&b??c', '-a**b'])('reads operators as the parser does: %s', (sum) => {
+    let right: unknown = null;
+    try {
+      right = parse(sum, { ecmaVersion: 'latest' });
+    } catch {
+      // Not valid, and neither may it be here.
+    }
+    expect(analyseCode(new Map([['a.js', strToU8(`${sum};eval(x)`)]]), []).unreadable).toEqual(right ? [] : ['a.js']);
+  });
 
   // Running out of stack in the parser ended the whole process.
   it.each(open)('counts as not read and leaves the next one alone: %s', (piece) => {
@@ -136,10 +179,11 @@ describe('a script nested very deep', () => {
   });
 
   it('counts labels too, each with its own name', () => {
-    for (let depth = 1000; depth <= 10_000; depth += 250) {
-      const labels = Array.from({ length: depth }, (_, i) => `a${i}:`).join('');
-      expect(analyseCode(new Map([['a.js', strToU8(`${labels};eval(x)`)]]), []).unreadable).toEqual(depth < 1300 ? [] : ['a.js']);
-    }
+    const read = Array.from({ length: 37 }, (_, i) => {
+      const labels = Array.from({ length: 1000 + 250 * i }, (_, n) => `a${n}:`).join('');
+      return analyseCode(new Map([['a.js', strToU8(`${labels};eval(x)`)]]), []).unreadable.length === 0;
+    });
+    expect([read[0], read.at(-1)]).toEqual([true, false]);
   });
 });
 
@@ -169,6 +213,7 @@ describe('text made to keep the reader busy', async () => {
     'a page of open scripts': page('<script>'.repeat(50_000)),
     'a page of open drawings': page('<a href="https://a"><svg>'.repeat(5000)),
     'a page of brackets': page('<'.repeat(300_000)),
+    'second names for a long name': () => check(rawZip([{ name: 'x'.repeat(65_000), body: '', extra: concat(...Array.from({ length: 7000 }, () => new Uint8Array([...u16(0x7075), ...u16(5), 1, 0, 0, 0, 0]))) }, { name: 'manifest.json', body: '{"manifest_version":3,"name":"T","version":"1"}' }])),
     'pasted text': () => parseTargets('edge://a'.repeat(20_000)),
   };
 

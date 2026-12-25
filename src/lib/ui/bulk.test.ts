@@ -10,7 +10,7 @@ const id = (n: number): string => String.fromCharCode(97 + (n >> 4)) + String.fr
 const bare = (n: number): Target => ({ store: 'chrome', id: id(n), assumed: true });
 const axis = (points: number, tier: Tier | null) => ({ points, tier });
 const report = (store: string, itsId: string, reach = 0, code = 0, tier: Tier = 'low', hard = false) =>
-  ({ store, id: itsId, package: { name: itsId, version: '1.0', icon: null }, listing: null, snapshot: null, rulesVersion: 4, hardFails: hard ? [{ rule: 'x', label: 'X', detail: '' }] : [], axes: { reach: { ...axis(reach, null), share: 50, status: 'scored' }, code: axis(code, tier), reputation: axis(0, 'low') } }) as unknown as Report;
+  ({ store, id: itsId, package: { name: itsId, version: '1.0', icon: null }, listing: null, snapshot: {}, rulesVersion: 4, hardFails: hard ? [{ rule: 'x', label: 'X', detail: '' }] : [], axes: { reach: { ...axis(reach, null), share: 50, status: 'scored' }, code: axis(code, tier), reputation: axis(0, 'low') } }) as unknown as Report;
 const gone = (rule?: string): UpdateResult => ({ status: 'gone', listing: null, findings: [], hardFails: rule ? [{ rule, label: 'Listed as harmful', detail: '' }] : [], gaps: [] });
 
 describe('checking one extension from a list', () => {

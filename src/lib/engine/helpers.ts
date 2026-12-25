@@ -33,7 +33,8 @@ export const plainPath = (path: string): string =>
     .filter((part) => part && part !== '.')
     .join('/');
 
-export const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
+/** Packages made on Windows may hold `js\a.js`. */
+export const fileName = (path: string): string => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 
 export function concat(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));

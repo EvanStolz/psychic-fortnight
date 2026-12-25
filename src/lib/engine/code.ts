@@ -82,7 +82,7 @@ export function analyseCode(files: Files, ruleFiles: string[], code = new Tally(
     else if (!attempt(() => parseLooseJson(source) !== undefined)) unreadable.push(path);
   }
 
-  scores.addRemoteCode(files, webScripts);
+  scores.addRemoteCode(files, webScripts, grams);
   const rules = new Map(ruleFiles.map((path) => [plainPath(path), path]));
   const unread = new Map(rules);
   for (const [path, bytes] of files) {
@@ -134,16 +134,16 @@ class Scores {
   }
 
   /** Scripts from the internet: a hard fail, unless nothing runs them or Chrome would block them. */
-  addRemoteCode(files: Files, webScripts: string[] | null): void {
+  addRemoteCode(files: Files, webScripts: string[] | null, grams: Grams): void {
     // Firebase's push worker is often left in the package. Nothing runs it unless another file names it.
-    const imported = namedElsewhere(this.imports.map(({ path }) => path), files, /\.(m?js|cjs|json|html?)$/i);
+    const imported = namedElsewhere(this.imports.map(({ path }) => path), files, /\.(m?js|cjs|json|html?)$/i, grams);
     for (const { path, spot } of this.imports) {
       if (imported.has(path)) this.fail('remote-code', `importScripts of a remote URL at ${placeOf(spot)}.`, [spot]);
     }
     // A page the visitor opens can get a script when the manifest puts it there, or another script names it and might.
-    const inPages = new Set(webScripts?.map(fileName));
-    const reachesPages = (path: string): boolean => !webScripts || inPages.has(fileName(path));
-    const loaded = namedElsewhere(this.loads.flatMap(({ path }) => (reachesPages(path) ? [] : path)), files, /\.(m?js|cjs|json)$/i);
+    const inPages = new Set(webScripts?.map(plainName));
+    const reachesPages = (path: string): boolean => !webScripts || inPages.has(plainName(path));
+    const loaded = namedElsewhere(this.loads.flatMap(({ path }) => (reachesPages(path) ? [] : path)), files, /\.(m?js|cjs|json)$/i, grams);
     for (const { path, how, spot } of this.loads) {
       if (reachesPages(path) || loaded.has(path)) this.fail('remote-code', `${how} at ${placeOf(spot)}.`, [spot]);
       else {
@@ -192,20 +192,32 @@ class Scores {
 
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-/** Each script is looked for in every other file, so a package built with more than this is not looked through. */
-const MAX_LOOKED_FOR = 50;
+/** Windows and macOS ignore case, so `SW.js` in the manifest starts `sw.js`. */
+const plainName = (path: string): string => fileName(path).toLowerCase();
 
-/** Those of `paths` that another file names, or might. */
-function namedElsewhere(paths: string[], files: Files, by: RegExp): Set<string> {
+/** How many characters to look through, about a second's worth. Only a package made to keep this busy needs more. */
+const MAX_LOOK = 1e9;
+/** What asking `grams` about a name costs, in characters looked through. */
+const ASK = 20;
+
+/** Those of `paths` that another file names, or might when there was too much to look through. */
+function namedElsewhere(paths: string[], files: Files, by: RegExp, grams: Grams): Set<string> {
   const named = new Set(paths);
-  if (named.size > MAX_LOOKED_FOR) return named;
-  const left = new Set(named);
+  const left = new Map([...named].map((path) => [path, plainName(path)]));
+  let looked = 0;
   for (const [other, bytes] of files) {
     if (left.size === 0) break;
     if (!by.test(other)) continue;
-    const source = text(bytes);
-    for (const path of left) if (other !== path && source.includes(fileName(path))) left.delete(path);
+    const source = text(bytes).toLowerCase();
+    grams.load(source);
+    for (const [path, name] of left) {
+      if (looked > MAX_LOOK) return named;
+      looked += ASK;
+      if (other === path || !grams.mayContain(name)) continue;
+      looked += source.length;
+      if (source.includes(name)) left.delete(path);
+    }
   }
-  for (const path of left) named.delete(path);
+  for (const path of left.keys()) named.delete(path);
   return named;
 }
