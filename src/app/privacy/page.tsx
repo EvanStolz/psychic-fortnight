@@ -24,7 +24,7 @@ export default function PrivacyPage() {
           <dt>Library</dt>
           <dd>
             Kept in this browser, with its history. There are no accounts.
-            <Keep />
+            <Keep warn />
           </dd>
           <dt>Files you open</dt>
           <dd>Read on your computer, never uploaded.</dd>

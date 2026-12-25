@@ -1,7 +1,7 @@
 // Compares library entries with what the stores serve now. Everything here runs in the browser.
 
 import type { Change } from '@/lib/engine/change';
-import { compareReport, compareStore, isQuiet } from '@/lib/engine/change';
+import { compareReport, compareStore, isQuiet, NOT_SHOWN } from '@/lib/engine/change';
 import { unique } from '@/lib/engine/helpers';
 import { HARD_FAILS } from '@/lib/engine/rules';
 import type { Snapshot } from '@/lib/engine/snapshot';
@@ -41,17 +41,29 @@ export function canUpdate(entry: Entry, report: Report): boolean {
 }
 
 /** True when the parts that could be compared are the same. */
-const nothingNew = (change: Change): boolean => isQuiet({ ...change, gaps: [] });
+const nothingNew = (change: Change): boolean => isQuiet({ ...change, gaps: change.gaps.filter((g) => g.endsWith(NOT_SHOWN)) });
 
-/** What a report did not check. Gaps in reading the code are left out when it is the code that was compared before. */
-const gapsIn = ({ axes: { reach, code, reputation } }: Report, newCode: boolean): string[] => unique([...(newCode ? [...reach.gaps, ...code.gaps] : []), ...reputation.gaps]);
+/** A gap that comes back with every report on the same scripts. */
+const UNREAD = /^\d+ scripts? could not be read/;
+
+/**
+ * What a report did not check, leaving out what cannot have changed since the save. In the same version that is the whole
+ * package. In a new one with the same scripts, it is only a script that could not be read either time.
+ */
+function gapsIn({ axes: { reach, code, reputation }, package: pkg, snapshot }: Report, saved?: Entry): string[] {
+  const sameScripts = Boolean(saved?.baseline) && saved?.baseline?.scriptsHash === snapshot?.scriptsHash;
+  if (sameScripts && saved?.version === pkg?.version) return unique(reputation.gaps);
+  return unique([...reach.gaps, ...code.gaps.filter((g) => !sameScripts || !UNREAD.test(g)), ...reputation.gaps]);
+}
+
+const hasBaseline = (e: Entry): e is Entry & { baseline: Snapshot } => e.baseline !== null;
 
 /** Compares a report with what was saved, and names every check that did not run. Null when the package could not be read. */
-function changeSince(before: Snapshot, report: Report): Change | null {
-  const change = compareReport(before, report);
+function changeSince(entry: Entry & { baseline: Snapshot }, report: Report): Change | null {
+  const change = compareReport(entry.baseline, report);
   if (!change) return null;
   const named = change.gaps.some((g) => g.startsWith(LISTING_GAP));
-  const gaps = gapsIn(report, report.snapshot?.scriptsHash !== before.scriptsHash).filter((g) => !named || !g.startsWith(LISTING_GAP));
+  const gaps = gapsIn(report, entry).filter((g) => !named || !g.startsWith(LISTING_GAP));
   return { ...change, gaps: unique([...change.gaps, ...gaps]) };
 }
 
@@ -59,11 +71,11 @@ const LISTING_GAP = 'Store listing did not load';
 
 /** The line a report adds to the history. Null when it is the version already there, with nothing new. */
 function lineFor(report: Report, version: string, saved?: Entry): Look | null {
-  const change = saved?.baseline ? changeSince(saved.baseline, report) : null;
+  const change = saved && hasBaseline(saved) ? changeSince(saved, report) : null;
   if (saved && saved.history.length > 0 && version === saved.version && (!change || nothingNew(change))) return null;
   const look = lookOf(change, { date: today(), version, rules: report.rulesVersion, points: report.snapshot?.points ?? NO_POINTS });
   if (change) return look;
-  return { ...look, notes: [...(saved ? [NOTHING_SAVED] : []), ...report.hardFails.map((f) => f.label), ...gapsIn(report, true)].slice(0, MAX_NOTES) };
+  return { ...look, notes: [...(saved ? [NOTHING_SAVED] : []), ...report.hardFails.map((f) => f.label), ...gapsIn(report)].slice(0, MAX_NOTES) };
 }
 
 function historyWith(report: Report, version: string, saved?: Entry): Look[] {
@@ -84,7 +96,8 @@ export const savedFails = (entry: Entry): string[] => (entry.baseline?.hardFails
 /** How an entry stands right after a report was saved to it. Null for an opened file, which says nothing about the store. */
 export function afterSaving(report: Report, saved?: Entry): Update | null {
   if (report.uploaded) return null;
-  const gaps = gapsIn(report, Boolean(saved?.baseline && saved.baseline.scriptsHash !== report.snapshot?.scriptsHash));
+  // On a first save there is no earlier code, so a script that cannot be read hides no change.
+  const gaps = gapsIn(report, saved).filter((g) => saved || !UNREAD.test(g));
   return gaps.length > 0 ? { kind: 'failed', reason: gaps.join('. ') } : { kind: 'same' };
 }
 
@@ -130,8 +143,8 @@ const UNREADABLE = 'The new version could not be read';
 export function fromReport(entry: Entry, report: Report): Update {
   const version = report.package?.version ?? entry.version;
   if (!report.snapshot && report.hardFails.length === 0) return { kind: 'failed', reason: UNREADABLE };
-  if (!entry.baseline) return { kind: 'unsaved', version, alert: report.hardFails.map((f) => f.label).join(', ') || null, report };
-  const change = changeSince(entry.baseline, report);
+  if (!hasBaseline(entry)) return { kind: 'unsaved', version, alert: report.hardFails.map((f) => f.label).join(', ') || null, report };
+  const change = changeSince(entry, report);
   if (!change) {
     // A red flag still counts when the rest could not be read.
     const known = compareStore(entry.baseline, { listing: report.listing, findings: report.axes.reputation.findings, hardFails: report.hardFails.map((f) => f.rule) });

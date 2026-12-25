@@ -159,18 +159,23 @@ function Group({ title, items, loud = false }: { title?: string; items: Item[]; 
 
 function Row({ item: { entry, update: u }, loud }: { item: Item; loud: boolean }): ReactNode {
   const saved = `${entry.date === added(entry) ? 'Added' : 'Seen'} ${entry.date === today() ? 'today' : shortDay(entry.date)}`;
-  const fails = loud ? [] : savedFails(entry);
   const line = u && !(u.kind === 'same' && entry.date === today()) ? updateLine(u, entry) : saved;
+  const fails = savedFails(entry);
+  const words = (
+    <>
+      {fails.length > 0 ? <span className="t5">{fails.join(', ')}. </span> : null}
+      {line}
+    </>
+  );
   return (
     <Go to={savedPlace(keyOf(entry))} className="lib">
       <Icon icon={entry.icon} name={entry.name} />
       <span className="who">
         <span className="nm">{entry.name}</span>
-        {loud ? <span className="why sm">{line}</span> : null}
+        {loud ? <span className="why sm">{words}</span> : null}
       </span>
       <span className={loud ? 'line lg' : 'line'}>
-        {fails.length > 0 ? <span className="t5">{fails.join(', ')}. </span> : null}
-        {line}
+        {words}
       </span>
       {loud ? (
         <span className="lv">

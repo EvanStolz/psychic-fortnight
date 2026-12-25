@@ -182,6 +182,26 @@ describe('update check', async () => {
     expect(standingOf(fromReport({ ...saved, baseline: { ...saved.baseline!, scriptsHash: 'x' } }, unread(old)))).toBe('unknown');
   });
 
+  it('names every check that did not run on a new version, even with the same scripts', () => {
+    const next = (gap: string): Report => ({ ...old, package: { ...old.package!, version: '2' }, axes: { ...old.axes, code: { ...old.axes.code, gaps: [gap] } } });
+    for (const gap of ['Library check did not run', '1 rule file could not be read: rules.json']) {
+      const u = fromReport(saved, next(gap));
+      expect([standingOf(u), updateLine(u, saved), updateLook(u, saved)?.notes.includes(gap)]).toEqual(['unknown', gap, true]);
+      expect(afterSaving(next(gap), saved)).toEqual({ kind: 'failed', reason: gap });
+    }
+    expect(standingOf(fromReport(saved, next('2 scripts could not be read: a.js, b.js')))).toBe('quiet');
+  });
+
+  it('lets a contact detail that is gone be marked as seen', () => {
+    const before = { ...saved, baseline: { ...saved.baseline!, listing: { publisher: 'P', email: 'a@b.com', website: null, privacyPolicy: null } } };
+    const report: Report = { ...old, snapshot: { ...old.snapshot!, listing: { ...before.baseline.listing, email: null } } };
+    const u = fromReport(before, report);
+    expect([standingOf(u), updateLine(u, before), canMark(u, before)]).toEqual(['unknown', 'Contact email is no longer shown', true]);
+    const after = entryOf(report, null, before)!;
+    expect(after.history[0]?.notes).toContain('Contact email is no longer shown');
+    expect(fromReport(after, report)).toEqual({ kind: 'same' });
+  });
+
   it('keeps a red flag in view once it is saved', () => {
     const flagged: Report = { ...old, hardFails: [{ rule: 'malware', label: 'On a known-malware list', detail: '' }], snapshot: { ...old.snapshot!, hardFails: ['malware'] } };
     const entry = entryOf(flagged, null)!;
