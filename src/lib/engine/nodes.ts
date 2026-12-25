@@ -47,25 +47,24 @@ export class ScriptReader implements Reader {
   private readonly found: ScriptFacts['found'] = [];
   private readonly imports: Node[] = [];
   private readonly loads: ScriptFacts['loads'] = [];
-  private readonly removed: { node: Node; header: string }[] = [];
-  /** Header rules that only cover some sites. */
-  private readonly limited: { node: Node; sites: string[] }[] = [];
+  private readonly removals: ScriptFacts['removals'] = [];
+  /** Those not yet inside a header rule that only covers some sites. */
+  private readonly unlimited: ScriptFacts['removals'] = [];
+  private limits = 0;
   private oddNames = 0;
+  private readonly constants: Constants;
 
-  constructor(private readonly source: string) {
+  constructor(source: string) {
     this.createsScript = CREATES_SCRIPT.test(source);
+    this.constants = new Constants(source);
   }
 
   marks(): number {
-    return this.found.length + this.imports.length + this.loads.length + this.removed.length + this.limited.length + this.oddNames;
+    return this.found.length + this.imports.length + this.loads.length + this.removals.length + this.limits + this.oddNames;
   }
 
   facts(): ScriptFacts {
-    const { found, imports, loads, oddNames, network } = this;
-    const removals = this.removed.map(({ node, header }) => {
-      const rule = this.limited.find((r) => r.node.start <= node.start && node.end <= r.node.end);
-      return { node, header, sites: rule?.sites ?? null };
-    });
+    const { found, imports, loads, removals, oddNames, network } = this;
     return { found, imports, loads, removals, oddNames, network };
   }
 
@@ -102,10 +101,17 @@ export class ScriptReader implements Reader {
 
   private object(node: ObjectExpression): void {
     const header = plainText(property(node, 'header'));
-    if (header && isSecurityHeader(header) && plainText(property(node, 'operation')) === 'remove') this.removed.push({ node, header });
+    if (header && isSecurityHeader(header) && plainText(property(node, 'operation')) === 'remove') {
+      const removal = { node, header, sites: null };
+      this.removals.push(removal);
+      this.unlimited.push(removal);
+    }
     const condition = property(node, 'condition');
-    const sites = condition?.type === 'ObjectExpression' && property(node, 'action') ? limitedTo(readCondition(condition, this.source)) : null;
-    if (sites) this.limited.push({ node, sites });
+    const sites = condition?.type === 'ObjectExpression' && property(node, 'action') ? limitedTo(readCondition(condition, this.constants)) : null;
+    if (!sites) return;
+    this.limits++;
+    // Objects come innermost first, so the ones inside this rule are the last.
+    while ((this.unlimited.at(-1)?.node.start ?? -1) >= node.start) (this.unlimited.pop() as ScriptFacts['removals'][number]).sites = sites;
   }
 
   private text(node: Node, value: string): void {
@@ -117,13 +123,19 @@ export class ScriptReader implements Reader {
 
 /** A dotted name for a callee, such as `chrome.proxy.settings.set`. Unknown parts become `?`. */
 function chain(node: Expression | Super): string {
-  if (node.type === 'Identifier') return node.name;
-  if (node.type === 'Super') return 'super';
-  if (node.type === 'ChainExpression') return chain(node.expression);
-  if (node.type !== 'MemberExpression') return '?';
-  const { object, property: last, computed } = node;
-  const name = !computed && last.type === 'Identifier' ? last.name : computed && last.type === 'Literal' && typeof last.value === 'string' ? last.value : '?';
-  return `${chain(object)}.${name}`;
+  const names: string[] = [];
+  let at = node;
+  while (at.type === 'MemberExpression' || at.type === 'ChainExpression') {
+    if (at.type === 'ChainExpression') {
+      at = at.expression;
+      continue;
+    }
+    const { object, property: last, computed } = at;
+    names.push(!computed && last.type === 'Identifier' ? last.name : computed && last.type === 'Literal' && typeof last.value === 'string' ? last.value : '?');
+    at = object;
+  }
+  names.push(at.type === 'Identifier' ? at.name : at.type === 'Super' ? 'super' : '?');
+  return names.reverse().join('.');
 }
 
 function property(node: AnyNode | undefined, key: string): Expression | null {
@@ -153,11 +165,11 @@ function readsEveryCookie(filter: Arg | undefined): boolean {
   return !filter || (filter.type === 'ObjectExpression' && !['url', 'domain', 'name'].some((key) => property(filter, key)));
 }
 
-function readCondition(node: ObjectExpression, source: string): Condition {
+function readCondition(node: ObjectExpression, constants: Constants): Condition {
   const tabs = property(node, 'tabIds');
   const string = (key: string): string | null => {
     const value = property(node, key);
-    return value && (plainText(value) ?? constant(value, source));
+    return value && (plainText(value) ?? constants.textOf(value));
   };
   return {
     tabs: tabs !== null && !(tabs.type === 'ArrayExpression' && tabs.elements.length === 0),
@@ -171,9 +183,21 @@ function readCondition(node: ObjectExpression, source: string): Condition {
   };
 }
 
-/** The text of a constant set once in the same file. Short names are skipped, since minified code reuses them. */
-function constant(node: Expression, source: string): string | null {
-  if (node.type !== 'Identifier' || !/^\w{6,}$/.test(node.name)) return null;
-  const set = [...source.matchAll(new RegExp(`\\b${node.name}\\s*=(?![=>])\\s*(?:(["'])([^"'\\\\\\n]*)\\1)?`, 'g'))];
-  return set.length === 1 ? (set[0]?.[2] ?? null) : null;
+/** The constants of one file. Short names are skipped, since minified code reuses them. */
+class Constants {
+  /** The text each name is set to, or null when it is not plain or is set twice. */
+  private byName: Map<string, string | null> | null = null;
+
+  constructor(private readonly source: string) {}
+
+  textOf(node: Expression): string | null {
+    if (node.type !== 'Identifier') return null;
+    if (!this.byName) {
+      this.byName = new Map();
+      for (const [, name = '', , value = null] of this.source.matchAll(/\b(\w{6,})(?=\s*=(?![=>])\s*(?:(["'])([^"'\\\n]*)\2)?)/g)) {
+        this.byName.set(name, this.byName.has(name) ? null : value);
+      }
+    }
+    return this.byName.get(node.name) ?? null;
+  }
 }

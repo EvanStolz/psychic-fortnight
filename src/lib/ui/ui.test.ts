@@ -101,6 +101,15 @@ describe('update check', async () => {
     expect(await checkEntry({ ...saved, baseline: null }, async () => same())).toMatchObject({ kind: 'unsaved', alert: null });
   });
 
+  it('keeps a red flag on a new version that could not be read', async () => {
+    const unreadable = (hardFails: Report['hardFails']): UpdateResult => ({ status: 'report', report: { ...old, package: null, snapshot: null, hardFails } });
+    const flag = { rule: 'malware', label: 'On a known-malware list', detail: '' };
+    const u = await checkEntry(saved, async () => unreadable([flag]));
+    expect(u).toMatchObject({ kind: 'changed', version: '1', change: { findings: [{ rule: 'hardFail', where: [flag.label] }], gaps: ['The new version could not be read'] } });
+    expect(await checkEntry({ ...saved, baseline: null }, async () => unreadable([flag]))).toMatchObject({ kind: 'unsaved', alert: flag.label });
+    expect(await checkEntry(saved, async () => unreadable([]))).toEqual({ kind: 'failed', reason: 'The new version could not be read' });
+  });
+
   it('shows an extension that left the store, with details saved or not', async () => {
     const gone = same({ status: 'gone', listing: null, findings: [{ rule: 'gone', points: 30, label: 'Gone from the store', where: [] }] });
     expect(await checkEntry(saved, async () => gone)).toMatchObject({ kind: 'changed', version: null, change: { points: 30, tier: 'high' } });

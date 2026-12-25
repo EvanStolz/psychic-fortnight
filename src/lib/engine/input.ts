@@ -71,7 +71,7 @@ function checked(store: Store, id: string): Target {
 
 const LINK = String.raw`(?:https?:\/\/)?(?:chromewebstore\.google|chrome\.google|microsoftedge\.microsoft|addons\.mozilla)\.(?:com|org)\/[^\s"'<>;,|]+`;
 const PREFIXED = String.raw`(?<![\w-])(?:chrome|edge|firefox):(?!\/\/)[^\s"'<>;,|]+`;
-const EDGE_PAGE = String.raw`edge:\/\/[^\s"'<>;,|]*?[a-p]{32}(?![a-z0-9])`;
+const EDGE_PAGE = String.raw`edge:\/\/[^\s"'<>;,|]{0,200}?[a-p]{32}(?![a-z0-9])`;
 const BARE = '(?<![a-z0-9])[a-p]{32}(?![a-z0-9])';
 
 /** Null for text that names no extension. */

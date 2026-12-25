@@ -6,7 +6,7 @@ import { Evidence, lineOf } from './excerpt';
 import { Tally } from './findings';
 import { Grams } from './grams';
 import { conditionFrom, isSecurityHeader, limitedTo } from './headers';
-import { attempt, fileName, isRecord, oncePerRule } from './helpers';
+import { attempt, fileName, isRecord, oncePerRule, plainPath } from './helpers';
 import type { LibraryFinder } from './libs';
 import { parseLooseJson } from './manifest';
 import type { ScriptFacts } from './nodes';
@@ -31,6 +31,8 @@ export interface CodeResult {
   scripts: number;
   /** Scripts that could not be parsed or were too large. */
   unreadable: string[];
+  /** Header rule files the manifest names that are missing or could not be parsed. */
+  unreadableRules: string[];
   /** Domains the scripts name. */
   domains: Set<string>;
   services: Services;
@@ -80,13 +82,15 @@ export function analyseCode(files: Files, ruleFiles: string[], code = new Tally(
     else if (!attempt(() => parseLooseJson(source) !== undefined)) unreadable.push(path);
   }
 
-  scores.addRemoteCode(files, webScripts);
-  for (const path of ruleFiles) {
-    const raw = files.get(path);
-    if (raw) scores.addRuleFile(path, text(raw));
+  scores.addRemoteCode(files, webScripts, grams);
+  const rules = new Map(ruleFiles.map((path) => [plainPath(path), path]));
+  const unread = new Map(rules);
+  for (const [path, bytes] of files) {
+    const plain = plainPath(path);
+    if (rules.has(plain) && scores.addRuleFile(path, text(bytes))) unread.delete(plain);
   }
   scores.addRemovals();
-  return { code, hardFails: oncePerRule(scores.hardFails), scripts, unreadable, domains, services: services.all(), tooLarge, seen: scores.seen };
+  return { code, hardFails: oncePerRule(scores.hardFails), scripts, unreadable, unreadableRules: [...unread.values()], domains, services: services.all(), tooLarge, seen: scores.seen };
 }
 
 /** The text of a script, which `grams` then holds, or null when it is too large to look through. */
@@ -130,15 +134,18 @@ class Scores {
   }
 
   /** Scripts from the internet: a hard fail, unless nothing runs them or Chrome would block them. */
-  addRemoteCode(files: Files, webScripts: string[] | null): void {
+  addRemoteCode(files: Files, webScripts: string[] | null, grams: Grams): void {
+    // Firebase's push worker is often left in the package. Nothing runs it unless another file names it.
+    const imported = namedElsewhere(this.imports.map(({ path }) => path), files, /\.(m?js|cjs|json|html?)$/i, grams);
     for (const { path, spot } of this.imports) {
-      // Firebase's push worker is often left in the package. Nothing runs it unless another file names it.
-      if (isNamedElsewhere(path, files, /\.(m?js|cjs|json|html?)$/i)) this.fail('remote-code', `importScripts of a remote URL at ${placeOf(spot)}.`, [spot]);
+      if (imported.has(path)) this.fail('remote-code', `importScripts of a remote URL at ${placeOf(spot)}.`, [spot]);
     }
+    // A page the visitor opens can get a script when the manifest puts it there, or another script names it and might.
+    const inPages = new Set(webScripts?.map(plainName));
+    const reachesPages = (path: string): boolean => !webScripts || inPages.has(plainName(path));
+    const loaded = namedElsewhere(this.loads.flatMap(({ path }) => (reachesPages(path) ? [] : path)), files, /\.(m?js|cjs|json)$/i, grams);
     for (const { path, how, spot } of this.loads) {
-      // A page the visitor opens can get this script when the manifest puts it there, or another script names it and might.
-      const reachesWebPages = !webScripts || webScripts.some((s) => fileName(s) === fileName(path)) || isNamedElsewhere(path, files, /\.(m?js|cjs|json)$/i);
-      if (reachesWebPages) this.fail('remote-code', `${how} at ${placeOf(spot)}.`, [spot]);
+      if (reachesPages(path) || loaded.has(path)) this.fail('remote-code', `${how} at ${placeOf(spot)}.`, [spot]);
       else {
         this.code.add('remote-own', placeOf(spot));
         this.seen.add('remote-own', ...spot);
@@ -146,11 +153,13 @@ class Scores {
     }
   }
 
-  /** declarativeNetRequest rule files that remove page security headers. */
-  addRuleFile(path: string, source: string): void {
+  /** declarativeNetRequest rule files that remove page security headers. False when one could not be read. */
+  addRuleFile(path: string, source: string): boolean {
     // Ad blockers ship many megabytes of rules, and few name a header.
-    if (!/content-security-policy|x-frame-options|\\u/i.test(source)) return;
-    for (const rule of list(attempt(() => parseLooseJson(source)))) {
+    if (!/content-security-policy|x-frame-options|\\u/i.test(source)) return true;
+    const rules = attempt(() => parseLooseJson(source));
+    if (!Array.isArray(rules)) return false;
+    for (const rule of rules) {
       if (!isRecord(rule) || !isRecord(rule.action) || rule.action.type !== 'modifyHeaders') continue;
       const sites = isRecord(rule.condition) ? limitedTo(conditionFrom(rule.condition)) : null;
       for (const h of list(rule.action.responseHeaders)) {
@@ -158,6 +167,7 @@ class Scores {
         this.removals.push({ header: h.header, where: `in ${path}`, sites, spot: [path, source, source.indexOf(`"${h.header}"`)] });
       }
     }
+    return true;
   }
 
   /** Removing security headers is a hard fail on every site or on many of them, and points when it stays on a few. */
@@ -182,6 +192,32 @@ class Scores {
 
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-function isNamedElsewhere(path: string, files: Files, by: RegExp): boolean {
-  return [...files].some(([other, bytes]) => other !== path && by.test(other) && text(bytes).includes(fileName(path)));
+/** Windows and macOS ignore case, so `SW.js` in the manifest starts `sw.js`. */
+const plainName = (path: string): string => fileName(path).toLowerCase();
+
+/** How many characters to look through, about a second's worth. Only a package made to keep this busy needs more. */
+const MAX_LOOK = 1e9;
+/** What asking `grams` about a name costs, in characters looked through. */
+const ASK = 20;
+
+/** Those of `paths` that another file names, or might when there was too much to look through. */
+function namedElsewhere(paths: string[], files: Files, by: RegExp, grams: Grams): Set<string> {
+  const named = new Set(paths);
+  const left = new Map([...named].map((path) => [path, plainName(path)]));
+  let looked = 0;
+  for (const [other, bytes] of files) {
+    if (left.size === 0) break;
+    if (!by.test(other)) continue;
+    const source = text(bytes).toLowerCase();
+    grams.load(source);
+    for (const [path, name] of left) {
+      if (looked > MAX_LOOK) return named;
+      looked += ASK;
+      if (other === path || !grams.mayContain(name)) continue;
+      looked += source.length;
+      if (source.includes(name)) left.delete(path);
+    }
+  }
+  for (const path of left.keys()) named.delete(path);
+  return named;
 }

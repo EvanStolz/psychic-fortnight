@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Tally } from './findings';
-import { count, isoDate, parseAmoListing, parseChromeListing, parseEdgeListing, publisherName, scoreListing } from './listing';
+import { count, developerPolicy, isoDate, parseAmoListing, parseChromeListing, parseEdgeListing, publisherName, scoreListing } from './listing';
 
 const ID = 'eimadpbcbfnmbkopoojfekhnkhdbieeh';
 // Trimmed from the real Dark Reader page, keeping the markup each field is read from.
@@ -39,6 +39,16 @@ describe('Chrome listing', () => {
       .replace('<li><div class="QDHp8e">Developer', '<li><div class="QDHp8e">Offered by</div><div>SimpleSAMLphp</div></li>\n<li><div class="QDHp8e">Developer');
     expect(parseChromeListing(offered, ID)?.publisher).toEqual({ name: 'SimpleSAMLphp', website: null, email: 'support@darkreader.org', trader: true });
     expect(['Email', ' Website ', '', null].map(publisherName)).toEqual([null, null, null, null]);
+  });
+
+  it("never takes the link to Google's own policy, at the foot of every page, for the developer's", () => {
+    const foot = 'https://myaccount.google.com/privacypolicy?hl=en-US';
+    const page = CWS.replace('</body>', `<a class="S3E6zd" href="${foot}">Privacy Policy</a></body>`);
+    expect(parseChromeListing(page, ID)?.privacyPolicy).toBe('https://darkreader.org/privacy/');
+    const none = page.replace(/<a [^>]*>privacy policy<\/a>/, '');
+    expect(parseChromeListing(none, ID)).toMatchObject({ privacyPolicy: null, hasPrivacyPolicy: null });
+    expect(parseChromeListing(none.replace('</span>', ' collects and uses the following: </span>'), ID)?.hasPrivacyPolicy).toBe(false);
+    expect([foot, 'https://a.b/', null].map(developerPolicy)).toEqual([null, 'https://a.b/', null]);
   });
 
   it('returns null for a page about something else', () => {

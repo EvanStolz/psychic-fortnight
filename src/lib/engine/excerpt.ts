@@ -1,5 +1,6 @@
 // The lines of source behind a finding. They are plain text for the page to show, and are never run.
 
+import { attempt } from './helpers';
 import { hostReach, isHostPattern } from './manifest';
 import { SECRETS, STORE_UPDATE_HOSTS } from './rules';
 
@@ -40,9 +41,9 @@ export class Evidence {
   add(rule: string, ...[path, source, start, end = start]: Spot): void {
     const list = this.byRule.get(rule) ?? [];
     if (start < 0 || list.length >= MAX_EXCERPTS) return;
-    const next = excerptAt(path, source, start, end);
-    if (list.some((e) => e.path === path && e.hit === next.hit)) return;
-    this.byRule.set(rule, [...list, next]);
+    const hit = lineOf(source, start);
+    if (list.some((e) => e.path === path && e.hit === hit)) return;
+    this.byRule.set(rule, [...list, excerptAt(path, source, start, end)]);
   }
 
   all(): Record<string, Excerpt[]> {
@@ -105,15 +106,28 @@ export function mask(source: string): string {
   return out.replace(KEY_DATA, (m) => (/[a-z]/.test(m) && /[A-Z]/.test(m) && /\d/.test(m) ? hide(m) : m));
 }
 
+/** Where the lines of the last source end. One script can hold many findings. */
+let lines: { source: string; ends: number[] } = { source: '', ends: [] };
+
 export function lineOf(source: string, offset: number): number {
-  let line = 1;
-  for (let i = source.indexOf('\n'); i >= 0 && i < offset; i = source.indexOf('\n', i + 1)) line++;
-  return line;
+  if (lines.source !== source) {
+    const ends: number[] = [];
+    for (let i = source.indexOf('\n'); i >= 0; i = source.indexOf('\n', i + 1)) ends.push(i);
+    lines = { source, ends };
+  }
+  let low = 0;
+  let high = lines.ends.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((lines.ends[middle] as number) < offset) low = middle + 1;
+    else high = middle;
+  }
+  return low + 1;
 }
 
-/** The manifest as shown: its own text, or laid out over lines when it was packed into a few. */
+/** The manifest as shown: its own text, or laid out over lines when it was packed into a few and is not nested too deep. */
 export function readableManifest(raw: string, parsed: unknown): string {
-  return raw.split('\n', 5).length < 5 ? JSON.stringify(parsed, null, 2) : raw;
+  return (raw.split('\n', 5).length < 5 && attempt(() => JSON.stringify(parsed, null, 2))) || raw;
 }
 
 const everySite = (s: string): boolean => isHostPattern(s) && hostReach([s]).all;
@@ -126,8 +140,10 @@ const SETTING: Record<string, string> = {
   'csp-remote': '"content_security_policy"',
 };
 
-/** Where a manifest asks for what a rule scored, or -1. */
-export function manifestSpot(manifest: string, rule: string): number {
+/** Where a manifest asks for what a rule scored, or -1. A text of several megabytes can be too much for a pattern. */
+export const manifestSpot = (manifest: string, rule: string): number => attempt(() => findSpot(manifest, rule)) ?? -1;
+
+function findSpot(manifest: string, rule: string): number {
   if (rule in SETTING) return manifest.indexOf(SETTING[rule] as string);
   if (rule === 'off-store-updates') return offStoreUpdate(manifest);
   const [kind, name = '', later] = rule === 'combo:cookies-all' ? ['perm', 'cookies'] : rule.split(':');
@@ -155,7 +171,11 @@ function inLists(manifest: string, keys: string[], test: (s: string) => boolean,
     while (lists.test(manifest)) {
       const item = /"((?:[^"\\]|\\.)*)"|\]/g;
       item.lastIndex = lists.lastIndex;
-      for (let m = item.exec(manifest); m?.[1] !== undefined; m = item.exec(manifest)) if (test(m[1])) return m.index;
+      let m = item.exec(manifest);
+      for (; m?.[1] !== undefined; m = item.exec(manifest)) if (test(m[1])) return m.index;
+      // A list inside this one has been looked through as well.
+      if (!m) break;
+      lists.lastIndex = item.lastIndex;
     }
   }
   return -1;

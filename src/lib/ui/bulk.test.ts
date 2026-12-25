@@ -10,7 +10,7 @@ const id = (n: number): string => String.fromCharCode(97 + (n >> 4)) + String.fr
 const bare = (n: number): Target => ({ store: 'chrome', id: id(n), assumed: true });
 const axis = (points: number, tier: Tier | null) => ({ points, tier });
 const report = (store: string, itsId: string, reach = 0, code = 0, tier: Tier = 'low', hard = false) =>
-  ({ store, id: itsId, package: { name: itsId, version: '1.0', icon: null }, listing: null, snapshot: null, rulesVersion: 4, hardFails: hard ? [{ rule: 'x', label: 'X', detail: '' }] : [], axes: { reach: { ...axis(reach, null), share: 50, status: 'scored' }, code: axis(code, tier), reputation: axis(0, 'low') } }) as unknown as Report;
+  ({ store, id: itsId, package: { name: itsId, version: '1.0', icon: null }, listing: null, snapshot: {}, rulesVersion: 4, hardFails: hard ? [{ rule: 'x', label: 'X', detail: '' }] : [], axes: { reach: { ...axis(reach, null), share: 50, status: 'scored' }, code: axis(code, tier), reputation: axis(0, 'low') } }) as unknown as Report;
 const gone = (rule?: string): UpdateResult => ({ status: 'gone', listing: null, findings: [], hardFails: rule ? [{ rule, label: 'Listed as harmful', detail: '' }] : [], gaps: [] });
 
 describe('checking one extension from a list', () => {
@@ -27,6 +27,7 @@ describe('checking one extension from a list', () => {
   it('never shows a check that could not finish as an answer', async () => {
     expect(await checkTarget(bare(1), async () => ({ ...gone(), gaps: ['Malware list did not load'] }) as UpdateResult)).toMatchObject({ kind: 'failed' });
     expect(await checkTarget(bare(1), async () => ({ status: 'report', report: { ...report('chrome', id(1)), package: null } }))).toMatchObject({ kind: 'failed' });
+    expect(await checkTarget(bare(1), async () => ({ status: 'report', report: { ...report('chrome', id(1), 0, 0, 'low', true), package: null } }))).toMatchObject({ kind: 'report', report: { hardFails: [{ rule: 'x' }] } });
     expect(
       await checkTarget(bare(1), async () => {
         throw new Error('The server could not be reached');
@@ -106,17 +107,20 @@ describe('the order of a finished list', () => {
 describe('using a finished list', () => {
   const done = (name: string, tier: Tier = 'low', hard = false): Item => ({ target: { store: 'chrome', id: name }, outcome: { kind: 'report', report: report('chrome', name, 1, 1, tier, hard) } });
   const missing: Item = { target: { store: 'chrome', id: 'missing' }, outcome: { kind: 'gone', stores: ['chrome', 'edge'], hardFails: [{ rule: 'malware', label: 'On a known-malware list', detail: '' }] } };
+  /** A package that could not be read, though the malware list names it. */
+  const flagged: Item = { target: { store: 'chrome', id: 'flagged' }, outcome: { kind: 'report', report: { ...report('chrome', 'flagged', 0, 0, 'low', true), package: null } } };
   const failed: Item = { target: { store: 'edge', id: 'broken' }, outcome: { kind: 'failed', reason: 'The store took too long to answer' } };
 
   it('adds only what was read and is not in the library, so saved details stay', () => {
     const saved = entryOf(report('chrome', 'a'), null);
     if (!saved) throw new Error('no entry');
-    expect(entriesToAdd([done('a'), done('b'), missing, failed], [saved]).map((e) => e.id)).toEqual(['b']);
+    expect(entriesToAdd([done('a'), done('b'), missing, flagged, failed], [saved]).map((e) => e.id)).toEqual(['b']);
   });
 
   it('names what was not checked in the file, with the reason', () => {
-    const csv = listCsv([done('a'), missing, failed]);
-    expect(csv.trim().split('\r\n')).toHaveLength(4);
+    const csv = listCsv([done('a'), missing, flagged, failed]);
+    expect(csv.trim().split('\r\n')).toHaveLength(5);
+    expect(csv).toContain('"flagged","","","X. The package could not be read"');
     expect(csv).toContain('"missing","","","On a known-malware list, Not in the Chrome or Edge store"');
     expect(csv).toContain('"broken","","","Not analysed: The store took too long to answer"');
   });

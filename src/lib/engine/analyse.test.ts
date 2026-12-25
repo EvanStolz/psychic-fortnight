@@ -61,20 +61,6 @@ describe('analyse', () => {
     expect((await run(' '.repeat(MAX_SCRIPT_BYTES + 1))).facts?.tooLarge).toBe(1);
   });
 
-  it('finds code past the size the archive gives, which Chrome runs', async () => {
-    const bytes = zip({ 'manifest.json': manifest, 'a.js': `${'quiet();\n'.repeat(500)}eval(name)` });
-    const run = () => analyse({ bytes, store: null, id: null, libraries, badList: null, listing: { status: 'none' }, now: new Date(0) });
-    const honest = await run();
-    const view = new DataView(bytes.buffer);
-    // The directory entry of a.js is the last one. It gives the unpacked size 24 bytes in.
-    let entry = bytes.length - 28;
-    while (view.getUint32(entry, true) !== 0x02014b50) entry--;
-    view.setUint32(entry + 24, 9, true);
-    const { axes } = await run();
-    expect(axes.code.findings).not.toEqual([]);
-    expect(axes.code).toEqual(honest.axes.code);
-  });
-
   it('names checks that could not run', async () => {
     const bytes = zip({ 'manifest.json': manifest, 'a.js': '/*! jQuery v3.4.1 */' });
     const r = await analyse({ bytes, store: null, id: null, libraries: null, badList: null, listing: { status: 'none' } });

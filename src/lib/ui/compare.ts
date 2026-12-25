@@ -84,12 +84,19 @@ export async function checkEntry(entry: Entry, ask: Ask): Promise<Update> {
   }
 }
 
+const UNREADABLE = 'The new version could not be read';
+
 function fromReport(entry: Entry, report: Report): Update {
-  const version = report.package?.version ?? null;
-  if (!report.snapshot) return { kind: 'failed', reason: 'The new version could not be read' };
+  const version = report.package?.version ?? entry.version;
+  if (!report.snapshot && report.hardFails.length === 0) return { kind: 'failed', reason: UNREADABLE };
   if (!entry.baseline) return { kind: 'unsaved', version, alert: report.hardFails.map((f) => f.label).join(', ') || null, report };
   const change = compareReport(entry.baseline, report);
-  if (!change) return { kind: 'failed', reason: 'The new version could not be read' };
+  if (!change) {
+    // A red flag still counts when the rest could not be read.
+    const known = compareStore(entry.baseline, { listing: report.listing, findings: report.axes.reputation.findings, hardFails: report.hardFails.map((f) => f.rule) });
+    if (known.findings.length === 0) return { kind: 'failed', reason: UNREADABLE };
+    return { kind: 'changed', version, change: { ...known, gaps: unique([UNREADABLE, ...known.gaps]) }, report };
+  }
   if (version === entry.version && isQuiet(change)) return { kind: 'same' };
   // A listing that did not load is already named by the comparison.
   const gaps = Object.values(report.axes).flatMap((a) => a.gaps).filter((g) => !g.startsWith('Store listing'));

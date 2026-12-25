@@ -78,8 +78,8 @@ Evan added these on 2026-12-23, for after item 17, in this order.
 2. Halve the code, with identical results on those 1,000 extensions. Human readable, self documenting, strong clean
    open-source styled code base. It is not open source, but just like one. Tidied 2026-12-24 but not halved: 8,607 lines
    became 7,925, with the same results on 1,364 extensions. What is left does a job, so reaching half means dropping features.
-3. Turn every bug we've fixed into a property test, and throw broken and hostile files at the reader. Fold the tests down
-   when possible and don't bloat them. Skip one for a one-off that is 100% not going to happen again.
+3. Done 2026-12-24. Turn every bug we've fixed into a property test, and throw broken and hostile files at the reader. The
+   tests are in `src/lib/engine/hostile.test.ts`. What they found and fixed is in the log, and what is left is under Upkeep.
 4. List every rule the app relies on and try to break or prove each one, starting with "a check that didn't run never counts
    as a pass" and "we never log who checked what".
 5. Fool our own checker: write harmless test extensions that hide bad behavior, and fix what we miss. Never run them.
@@ -103,25 +103,15 @@ For every third night, or when nothing above can start. Pick one.
 - Simplify one file that has grown hard to follow, with no change in behaviour.
 - Add tests where a bug could hide.
 
-Known gaps from the review of pull request 16, most important first. The first two were reproduced, the third read in the code.
+Known gaps, most important first. The first three change what scores, so they are Evan's call.
 
-1. Fixed 2026-12-24. A compressed file whose stated size is too small was cut to that size, and an `eval` after the cut went
-   unseen. Chrome unpacks and runs the whole file, so the checker now reads it to its end too. In `src/lib/engine/zip.ts`.
-2. A package that cannot be read is not checked against the malware list, though its ID is known. In `begin` in
-   `src/lib/engine/analyse.ts`.
-3. The list and the library say such a package "could not be read" and drop its red flag for a failed signature. In
-   `src/lib/ui/bulk.ts` and `src/lib/ui/compare.ts`.
-
-Found in the review of pull request 20, all older than it.
-
-4. A rule file that is missing or cannot be read adds nothing to the report, instead of showing as not analysed.
-5. `self.Function(x)()` is not flagged, though `window.Function` is.
-6. A rule that sets `content-security-policy` to nothing is not flagged. Only one that removes it is. Items 5 and 6 change
-   what scores, so they are Evan's call.
-7. The pattern that finds the privacy policy link in `src/lib/engine/listing.ts` takes a minute on a 57 KB page made of
-   links that never close. Only a store's own page is read this way, so it is unlikely.
-8. A small package can keep the server busy: 150,000 header rules, or as many `eval` calls, take 20 seconds or more on a
-   good computer. Finding the line number of each one starts from the top of the file.
+1. `self.Function(x)()` is not flagged, though `window.Function` is.
+2. A rule that sets `content-security-policy` to nothing is not flagged. Only one that removes it is.
+3. A content script named in the manifest without a `.js` ending is not read. Read in the code. Chrome probably runs it, which
+   has not been tried. It belongs with big swing 5.
+4. Some patterns in the retire.js list get slow on text written for them: up to 3 seconds for 80 KB, and four times that for
+   twice the text. A package built this way gets no report, never a clean one. The patterns are not ours and change often.
+5. A package may hold up to 512 MB of script, which would take minutes to read. No real one comes close.
 
 ## How a night works
 
@@ -178,3 +168,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-24 | Hidden code in zips | `claude/project-thread-czj3zh` | A file that holds more than the zip says is read to its end, as Chrome does. Code past a false size was missed before |
 | 2026-12-24 | Twice as fast | `claude/project-thread-11m3pd` | A first check takes about half the time and half the processor time. Same reports as before on 1,335 popular extensions |
 | 2026-12-24 | Tidy code | `claude/project-thread-igm61r` | 8% fewer lines, each rule and its wording in one table, shared page parts. Same reports as before on 1,364 popular extensions and on damaged copies |
+| 2026-12-24 | Hostile files | `claude/project-thread-54ys9k` | Fixed: a small script could crash the reader, a zip could hide a script Chrome runs, and small files could keep the server busy for up to 30 seconds. A missing rule file now shows as not analysed, and a red flag stays on a package that cannot be read. Google's own policy link no longer counts as the developer's. Same reports as before on 571 popular extensions |

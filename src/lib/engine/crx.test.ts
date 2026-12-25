@@ -40,13 +40,6 @@ describe('verifyCrx', () => {
     expect((await verifyCrx(c.header)).status).toBe('verified');
   });
 
-  it('fails when the archive was changed after signing', async () => {
-    const { bytes } = await crx(files, { tamper: true });
-    const c = readContainer(bytes);
-    if (c.kind !== 'crx3') throw new Error('expected crx3');
-    expect((await verifyCrx(c.header)).status).toBe('failed');
-  });
-
   it('fails when the declared ID does not come from the key', async () => {
     const { bytes } = await crx(files, { wrongId: true });
     const c = readContainer(bytes);

@@ -1,7 +1,7 @@
 import { strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { analyseCode } from './code';
-import { Evidence, excerptAt, manifestSpot, mask, MAX_EXCERPTS, readableManifest } from './excerpt';
+import { Evidence, excerptAt, lineOf, manifestSpot, mask, MAX_EXCERPTS, readableManifest } from './excerpt';
 
 const run = (scripts: Record<string, string>) => analyseCode(new Map(Object.entries(scripts).map(([k, v]) => [k, strToU8(v)])), []);
 
@@ -13,6 +13,12 @@ describe('excerpts', () => {
     expect(e.lines).toEqual(Array.from({ length: 17 }, (_, i) => `line${i + 12}`));
     expect(excerptAt('a.js', '\nx()', 1, 4)).toMatchObject({ from: 1, hit: 2, lines: ['', 'x()'] });
     expect(excerptAt('a.js', 'x()', 0, 3)).toMatchObject({ from: 1, hit: 1, lines: ['x()'] });
+  });
+
+  it('counts lines the same from any place in any file', () => {
+    for (const source of ['', '\n', 'a', 'a\n\nb\r\n', '\n\n\n', `${'ab\n'.repeat(50)}c`]) {
+      for (let at = 0; at <= source.length; at++) expect(lineOf(source, at)).toBe(source.slice(0, at).split('\n').length);
+    }
   });
 
   it('keeps only the part of a minified line around the finding', () => {

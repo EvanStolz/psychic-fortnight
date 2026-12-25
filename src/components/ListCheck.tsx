@@ -173,7 +173,7 @@ function Row({ item: { target, outcome } }: { item: Item & { outcome: Outcome } 
 function Checked({ report }: { report: Report }) {
   const { store, id, package: pkg, hardFails, axes } = report;
   const name = pkg?.name ?? id ?? '';
-  const version = `${store ? `${STORE_NAME[store]}, ` : ''}v${pkg?.version ?? '?'}`;
+  const version = [store && STORE_NAME[store], pkg ? `v${pkg.version}` : 'the package could not be read'].filter(Boolean).join(', ');
   return (
     <tr>
       <td>
@@ -206,12 +206,16 @@ function Checked({ report }: { report: Report }) {
           </div>
         </div>
       </td>
-      <td title={axes.reach.status === 'partial' ? 'Not every check could run' : undefined}>
-        <span className="lv">
-          <span className="rw">{axes.reach.share === null ? '-' : reachWord(axes.reach.share)}</span>
-          <span className="num">{axes.reach.points}</span>
-        </span>
-      </td>
+      {axes.reach.share === null ? (
+        <td className="muted">Not analysed</td>
+      ) : (
+        <td title={axes.reach.status === 'partial' ? 'Not every check could run' : undefined}>
+          <span className="lv">
+            <span className="rw">{reachWord(axes.reach.share)}</span>
+            <span className="num">{axes.reach.points}</span>
+          </span>
+        </td>
+      )}
       <Warnings axis={axes.code} />
       <Warnings axis={axes.reputation} />
     </tr>
