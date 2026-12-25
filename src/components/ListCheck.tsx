@@ -5,16 +5,14 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { plural } from '@/lib/engine/helpers';
 import { parseTargets } from '@/lib/engine/input';
-import { reachWord } from '@/lib/engine/peers';
-import type { Axis, Report } from '@/lib/engine/types';
 import type { Bulk, Item, Outcome } from '@/lib/ui/bulk';
-import { checkList, clearList, entriesToAdd, inOrder, listCount, listCsv, MAX_LIST, storeNames, useBulk } from '@/lib/ui/bulk';
+import { checkList, clearList, inOrder, listCount, listCsv, MAX_LIST, reportsToAdd, storeNames, useBulk } from '@/lib/ui/bulk';
 import { download } from '@/lib/ui/download';
-import { STORAGE_ERROR, STORE_NAME, summaryParts, tierText } from '@/lib/ui/format';
-import { shrinkIcon } from '@/lib/ui/icon';
-import { upsert } from '@/lib/ui/list';
+import { REPORT } from '@/lib/ui/place';
 import { useList } from '@/lib/ui/useList';
-import { Icon, Level } from './parts';
+import { useSave } from '@/lib/ui/useSave';
+import { Icon } from './parts';
+import { ReportRow, ReportTable } from './ReportRow';
 
 /** Pastes many extensions, checks them all, and adds them to the library. */
 export function ListCheck() {
@@ -76,24 +74,24 @@ function Paste() {
 function Back() {
   return (
     <p className="back">
-      <Link href="/library">Library</Link>
+      <Link href="/">Library</Link>
     </p>
   );
 }
 
 function Results({ bulk }: { bulk: Bulk }) {
   const router = useRouter();
-  const { list, ready, update } = useList();
+  const { list, ready } = useList();
+  const save = useSave();
   const [error, setError] = useState<string | null>(null);
   const rows = inOrder(bulk.items);
-  const adding = ready && !bulk.running ? entriesToAdd(rows, list) : [];
+  const adding = ready && !bulk.running ? reportsToAdd(rows, list) : [];
 
   const add = async () => {
-    const entries = await Promise.all(adding.map(async (e) => ({ ...e, icon: await shrinkIcon(e.icon) })));
     // Added from the bottom up, so the library keeps this order.
-    const result = update((l) => entries.reduceRight(upsert, l));
-    if (result === 'ok') router.push('/library');
-    else setError(STORAGE_ERROR[result]);
+    const problem = await save(adding.map((report) => ({ report })).reverse());
+    if (problem) setError(problem);
+    else router.push('/');
   };
 
   return (
@@ -125,28 +123,26 @@ function Results({ bulk }: { bulk: Bulk }) {
         </p>
       ) : null}
       {rows.length > 0 ? (
-        <table className="t lt">
-          <thead>
-            <tr>
-              <th>Extension</th>
-              <th>Reach</th>
-              <th>Code warnings</th>
-              <th>Reputation warnings</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <Row key={`${r.target.store}:${r.target.id}`} item={r} />
-            ))}
-          </tbody>
-        </table>
+        <ReportTable>
+          {rows.map((r) => (
+            <Row key={`${r.target.store}:${r.target.id}`} item={r} />
+          ))}
+        </ReportTable>
       ) : null}
     </>
   );
 }
 
 function Row({ item: { target, outcome } }: { item: Item & { outcome: Outcome } }) {
-  if (outcome.kind === 'report') return <Checked report={outcome.report} />;
+  if (outcome.kind === 'report') {
+    const { report } = outcome;
+    const link = (name: string) => (
+      <Link href={`/?q=${encodeURIComponent(`${report.store}:${report.id}`)}#${REPORT}`} prefetch={false}>
+        {name}
+      </Link>
+    );
+    return <ReportRow report={report} link={link} />;
+  }
   const fails = outcome.kind === 'gone' ? outcome.hardFails : [];
   const why = outcome.kind === 'gone' ? `Not in ${storeNames(outcome.stores)}` : outcome.reason;
   return (
@@ -167,72 +163,5 @@ function Row({ item: { target, outcome } }: { item: Item & { outcome: Outcome } 
         Not analysed
       </td>
     </tr>
-  );
-}
-
-function Checked({ report }: { report: Report }) {
-  const { store, id, package: pkg, hardFails, axes } = report;
-  const name = pkg?.name ?? id ?? '';
-  const version = [store && STORE_NAME[store], pkg ? `v${pkg.version}` : 'the package could not be read'].filter(Boolean).join(', ');
-  return (
-    <tr>
-      <td>
-        <div className="ex">
-          <Icon icon={pkg?.icon} name={name} />
-          <div className="who">
-            <div className="nm">
-              <Link href={`/?q=${encodeURIComponent(`${store}:${id}`)}`} prefetch={false}>
-                {name}
-              </Link>
-            </div>
-            <div className="why">
-              {hardFails.length > 0 ? <span className="t5">Hard fail: {hardFails.map((f) => f.label).join(', ')}</span> : null}
-              <span className="lg">
-                {hardFails.length > 0 ? '. ' : ''}
-                {version}
-              </span>
-              {/* Phones have no room for the other columns, so they get them in words. */}
-              {hardFails.length === 0 ? (
-                <span className="sm">
-                  {summaryParts(report).map(({ text, tier }, i) => (
-                    <span key={text}>
-                      {i > 0 ? ', ' : ''}
-                      <span className={tier ? tierText(tier) : undefined}>{text}</span>
-                    </span>
-                  ))}
-                </span>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      </td>
-      {axes.reach.share === null ? (
-        <td className="muted">Not analysed</td>
-      ) : (
-        <td title={axes.reach.status === 'partial' ? 'Not every check could run' : undefined}>
-          <span className="lv">
-            <span className="rw">{reachWord(axes.reach.share)}</span>
-            <span className="num">{axes.reach.points}</span>
-          </span>
-        </td>
-      )}
-      <Warnings axis={axes.code} />
-      <Warnings axis={axes.reputation} />
-    </tr>
-  );
-}
-
-function Warnings({ axis: { status, tier, points } }: { axis: Axis }) {
-  if (status === 'not-analysed') return <td className="muted">Not analysed</td>;
-  return (
-    <td title={status === 'partial' ? 'Not every check could run' : undefined}>
-      <span className="lv">
-        <Level tier={tier} />
-        <span className="num">
-          {points}
-          {status === 'partial' ? '+' : ''}
-        </span>
-      </span>
-    </td>
   );
 }

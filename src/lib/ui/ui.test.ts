@@ -4,16 +4,20 @@ import { ATTACKS, checkPackage } from '@/lib/engine/attacks';
 import { explain, PERMISSION_RULES } from '@/lib/engine/rules';
 import type { Axis, Report } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
-import { canUpdate, changeRow, checkEntry, entryOf, updateLine } from './compare';
+import { afterSaving, canMark, canUpdate, checkEntry, entryOf, fromReport, newLook, savedFails, standingOf, updateLine, updateLook } from './compare';
 import { toCsv, toMarkdown, toTxt } from './exports';
-import { compact, day, entryLine, findingTier, kindStanding, libraryCount, listLine, megabytes, metaLine, standing, summaryLine, updateCount } from './format';
+import { compact, day, extensions, findingTier, headline, kindStanding, listLine, megabytes, metaLine, standing, summaryLine } from './format';
+import type { Look } from './history';
+import { addLook, brief, MAX_LOOKS, NO_POINTS } from './history';
 import type { Entry } from './list';
 import { keyOf, ListFileError, parseListFile, serialise, upsert } from './list';
+import { reminderFile } from './reminder';
 import { gapsOf, rowsOf } from './rows';
 
+const look = (over: Partial<Look> = {}): Look => ({ date: '2026-11-09', version: '4.9.135', rules: 1, points: NO_POINTS, found: null, notes: [], ...over });
 const entry = (over: Partial<Entry>): Entry => ({
   store: 'chrome', id: 'eimadpbcbfnmbkopoojfekhnkhdbieeh', name: 'Dark Reader', version: '4.9.135', icon: null,
-  summary: 'All axes Low', date: '2026-11-09', rulesVersion: 1, publisher: 'Dark Reader Ltd', baseline: null, ...over,
+  summary: 'All axes Low', date: '2026-11-09', rulesVersion: 1, publisher: 'Dark Reader Ltd', baseline: null, history: [look()], ...over,
 });
 
 describe('library file', () => {
@@ -40,22 +44,44 @@ describe('library file', () => {
 
   it('keeps the details to compare with, and drops bad ones without losing the entry', async () => {
     const { snapshot: baseline } = await checkPackage(ATTACKS.quickLens.update.before);
-    const list = [entry({ baseline })];
+    const list = [entry({ baseline, history: [look({ points: baseline!.points })] })];
     expect(baseline).not.toBeNull();
     expect(parseListFile(serialise(list))).toEqual(list);
     const bad = serialise(list).replace('"scriptsHash":"', '"scriptsHash":5,"x":"');
-    expect(parseListFile(bad)).toEqual([entry({})]);
+    expect(parseListFile(bad)).toEqual([entry({ history: list[0]!.history })]);
+  });
+
+  it('starts a history for libraries saved before there was one, and for one that does not read', () => {
+    const old = { format: 'crx-sniffer-list', version: 3, entries: [{ ...entry({}), history: undefined }] };
+    expect(parseListFile(JSON.stringify(old))).toEqual([entry({})]);
+    for (const history of [[], 'x', [look({ version: 'x'.repeat(5000) })], [{ ...look(), points: { reach: '1' } }], [{ ...look(), found: [[1, 2, 3]] }], [null]]) {
+      expect(parseListFile(JSON.stringify({ ...old, entries: [{ ...entry({}), history }] }))).toEqual([entry({})]);
+    }
+  });
+
+  it('keeps the place of an extension that is saved again', () => {
+    const list = [entry({ id: 'a' }), entry({ id: 'b' })];
+    expect(upsert(list, entry({ id: 'b', version: '5' })).map((e) => [e.id, e.version])).toEqual([['a', '4.9.135'], ['b', '5']]);
+    expect(upsert(list, entry({ id: 'c' })).map((e) => e.id)).toEqual(['c', 'a', 'b']);
   });
 });
 
 describe('library lines', () => {
-  it('counts extensions in words and builds each row from the engine summary', () => {
-    expect(libraryCount(3, true)).toBe('Three extensions, kept only in this browser.');
-    expect(libraryCount(1, false)).toBe('One extension, kept in this tab only.');
-    expect(libraryCount(12, true)).toMatch(/^12 extensions/);
-    expect(libraryCount(0, true)).toMatch(/^No extensions/);
-    expect(entryLine(entry({}))).toBe('All axes Low · v4.9.135');
-    expect(entryLine(entry({ summary: '' }))).toBe('v4.9.135');
+  it('counts in words, and says "nothing new" only when every extension was checked', () => {
+    expect([extensions(3), extensions(1), extensions(12)]).toEqual(['Three extensions', 'One extension', '12 extensions']);
+    const year = new Date().getFullYear();
+    expect(headline([`${year}-10-01`, `${year}-10-01`], 0)).toBe('Two changed since Oct 1');
+    expect(headline([`${year}-10-01`, `${year}-11-01`], 0)).toBe('Two changed since you last looked');
+    expect(headline(['2020-10-01'], 3)).toBe('One changed since Oct 1, 2020');
+    expect(headline([], 2)).toBe('Two not compared');
+    expect(headline([], 0)).toBe('Nothing new');
+  });
+
+  it('puts what changed in a few words', () => {
+    const f = (rule: string, label: string, ...where: string[]) => ({ rule, label, where });
+    expect(brief([f('perm:x', 'Network rules'), f('newDomains', 'New domains', 'a.com', 'b.com')])).toBe('Network rules, 2 new domains');
+    expect(brief([f('hardFail', 'New hard fail', 'On a known-malware list')])).toBe('On a known-malware list');
+    expect(brief(['A', 'B', 'C', 'D'].map((label) => f('perm:x', label)))).toBe('A, B and 2 more');
   });
 
   it('gives each finding the tier its points would earn on its axis', () => {
@@ -82,7 +108,10 @@ describe('update check', async () => {
     const u = await checkEntry(saved, async () => ({ status: 'report', report: now }));
     if (u.kind !== 'changed') throw new Error(u.kind);
     expect(u).toMatchObject({ version: '2', change: { points: 110, tier: 'critical' } });
-    expect(updateLine(u, saved)).toMatch(/, \+\d more$/);
+    expect(standingOf(u)).toBe('news');
+    expect(updateLine(u, saved)).toMatch(/ and \d more$/);
+    expect(updateLook(u, saved)).toMatchObject({ version: '2', points: now.snapshot!.points });
+    expect(updateLook(u, saved)?.found?.reduce((sum, [points]) => sum + points, 0)).toBe(110);
   });
 
   it('fetches the full report when only the listing changed, and copes without it', async () => {
@@ -116,21 +145,100 @@ describe('update check', async () => {
     expect(await checkEntry({ ...saved, baseline: null }, async () => gone)).toMatchObject({ kind: 'unsaved', alert: 'Gone from the store' });
   });
 
-  it('fills in the Change row of a report', () => {
-    expect(changeRow(saved, now)).toMatchObject({ axis: { status: 'scored', points: 110, tier: 'critical' } });
-    expect(changeRow(saved, old).summary).toMatch(/^Same as v1, saved /);
-    expect(changeRow({ ...saved, baseline: null }, now)).toMatchObject({ axis: { status: 'not-analysed', tier: null }, summary: 'No earlier details saved' });
+  it('adds a line to the history for each version seen, and none for the same one', () => {
+    expect(saved.history).toMatchObject([{ version: '1', found: null, points: old.snapshot!.points }]);
+    expect(newLook(saved, old)).toBeNull();
+    expect(entryOf(old, null, saved)?.history).toEqual(saved.history);
+    const next = entryOf(now, null, saved)!;
+    expect(next.history).toEqual([newLook(saved, now), ...saved.history]);
+    expect(next.history[0]).toMatchObject({ version: '2', points: now.snapshot!.points });
+    expect(parseListFile(serialise([next]))).toEqual([next]);
+  });
+
+  it('says so in the history when there was nothing to compare with', () => {
+    const blank = { ...saved, baseline: null };
+    expect(newLook(blank, now)).toMatchObject({ version: '2', found: null, notes: [expect.stringMatching(/^No earlier details saved/), 'Strips page security headers'] });
+    expect(entryOf(old, null, blank)?.history).toEqual(saved.history);
+  });
+
+  const gappy = (report: Report, gap: string): Report => ({ ...report, axes: { ...report.axes, reputation: { ...report.axes.reputation, gaps: [gap] } } });
+  const listDown = 'Malware list did not load';
+
+  it('keeps what did not run in the history and does not call it nothing new', async () => {
+    const report = gappy(now, listDown);
+    expect(updateLook(fromReport(saved, report), saved)?.notes).toContain(listDown);
+    expect(entryOf(report, null, saved)?.history[0]?.notes).toContain(listDown);
+    expect(afterSaving(report, saved)).toEqual({ kind: 'failed', reason: listDown });
+    expect(afterSaving(now, saved)).toEqual({ kind: 'same' });
+    expect(afterSaving({ ...now, uploaded: true }, saved)).toBeNull();
+    // The same version with the malware list missing is not the same answer.
+    const u = fromReport(saved, gappy(old, listDown));
+    expect([standingOf(u), updateLine(u, saved), canMark(u, saved), updateLook(u, saved)]).toEqual(['unknown', listDown, false, null]);
+  });
+
+  it('names a script that cannot be read only when the code is new', () => {
+    const unread = (report: Report): Report => ({ ...report, axes: { ...report.axes, code: { ...report.axes.code, gaps: ['1 script could not be read: a.js'] } } });
+    expect(fromReport(saved, unread(old))).toEqual({ kind: 'same' });
+    expect(standingOf(fromReport({ ...saved, baseline: { ...saved.baseline!, scriptsHash: 'x' } }, unread(old)))).toBe('unknown');
+  });
+
+  it('names every check that did not run on a new version, even with the same scripts', () => {
+    const next = (gap: string): Report => ({ ...old, package: { ...old.package!, version: '2' }, axes: { ...old.axes, code: { ...old.axes.code, gaps: [gap] } } });
+    for (const gap of ['Library check did not run', '1 rule file could not be read: rules.json']) {
+      const u = fromReport(saved, next(gap));
+      expect([standingOf(u), updateLine(u, saved), updateLook(u, saved)?.notes.includes(gap)]).toEqual(['unknown', gap, true]);
+      expect(afterSaving(next(gap), saved)).toEqual({ kind: 'failed', reason: gap });
+    }
+    expect(standingOf(fromReport(saved, next('2 scripts could not be read: a.js, b.js')))).toBe('quiet');
+  });
+
+  it('lets a contact detail that is gone be marked as seen', () => {
+    const before = { ...saved, baseline: { ...saved.baseline!, listing: { publisher: 'P', email: 'a@b.com', website: null, privacyPolicy: null } } };
+    const report: Report = { ...old, snapshot: { ...old.snapshot!, listing: { ...before.baseline.listing, email: null } } };
+    const u = fromReport(before, report);
+    expect([standingOf(u), updateLine(u, before), canMark(u, before)]).toEqual(['unknown', 'Contact email is no longer shown', true]);
+    const after = entryOf(report, null, before)!;
+    expect(after.history[0]?.notes).toContain('Contact email is no longer shown');
+    expect(fromReport(after, report)).toEqual({ kind: 'same' });
+  });
+
+  it('keeps a red flag in view once it is saved', () => {
+    const flagged: Report = { ...old, hardFails: [{ rule: 'malware', label: 'On a known-malware list', detail: '' }], snapshot: { ...old.snapshot!, hardFails: ['malware'] } };
+    const entry = entryOf(flagged, null)!;
+    expect(savedFails(entry)).toEqual(['On a known-malware list']);
+    expect(entry.history[0]?.notes).toContain('On a known-malware list');
+  });
+
+  it('offers to mark only what would save something', async () => {
+    expect(canMark(fromReport(saved, now), saved)).toBe(true);
+    expect(canMark(await checkEntry(saved, async () => same({ status: 'gone', listing: null, findings: [{ rule: 'gone', points: 30, label: 'Gone', where: [] }] })), saved)).toBe(false);
+  });
+
+  it('shows a version once when saving only fills in what was missing', () => {
+    const blank = { ...saved, baseline: null };
+    expect(canUpdate(blank, old)).toBe(true);
+    expect(newLook(blank, old)).toBeNull();
+  });
+
+  it('keeps the newest looks and the first one', () => {
+    let history: Look[] = [look({ version: 'first' })];
+    for (let n = 0; n < MAX_LOOKS + 5; n++) history = addLook(look({ version: String(n) }), history);
+    expect(history).toHaveLength(MAX_LOOKS);
+    expect([history[0]?.version, history.at(-1)?.version]).toEqual([String(MAX_LOOKS + 4), 'first']);
+  });
+
+  it('never files a comparison that did not finish under nothing to report', () => {
+    const change = { points: 0, tier: 'low' as const, findings: [], notes: [], gaps: ['Store listing did not load'] };
+    const u = { kind: 'changed' as const, version: '2', change, report: null };
+    expect([standingOf(u), updateLine(u, saved)]).toEqual(['unknown', 'Store listing did not load']);
+    const quiet = { ...u, change: { ...change, gaps: [] } };
+    expect([standingOf(quiet), updateLine(quiet, saved)]).toEqual(['quiet', 'New version']);
   });
 
   it('offers to save again only when there is something new, and keeps a listing that did not load', () => {
     expect([canUpdate(saved, old), canUpdate(saved, now), canUpdate({ ...saved, baseline: null }, old)]).toEqual([false, true, true]);
     const blind: Report = { ...now, listing: null, snapshot: { ...now.snapshot!, listing: null } };
     expect(entryOf(blind, null, saved)?.baseline?.listing).toEqual(saved.baseline?.listing);
-  });
-
-  it('counts the results in words', () => {
-    expect(updateCount({ changed: 0, unsaved: 0, failed: 0 })).toBe('Nothing changed.');
-    expect(updateCount({ changed: 1, unsaved: 2, failed: 1 })).toBe('One changed since you saved it. Two have no earlier details to compare. One could not be checked.');
   });
 });
 
@@ -139,9 +247,9 @@ describe('library exports', () => {
 
   it('writes CSV a spreadsheet opens safely', () => {
     const lines = toCsv(list).replace(/^﻿/, '').trimEnd().split('\r\n');
-    expect(lines[0]).toBe('"Name","Store","ID","Version","Publisher","Summary","Added","Store link"');
+    expect(lines[0]).toBe('"Name","Store","ID","Version","Publisher","Summary","Added","Last seen","Store link"');
     expect(lines[1]).toBe(
-      '"Dark Reader","Chrome","eimadpbcbfnmbkopoojfekhnkhdbieeh","4.9.135","Dark Reader Ltd","All axes Low","2026-11-09","https://chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh"',
+      '"Dark Reader","Chrome","eimadpbcbfnmbkopoojfekhnkhdbieeh","4.9.135","Dark Reader Ltd","All axes Low","2026-11-09","2026-11-09","https://chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh"',
     );
     expect(lines[2]).toMatch(/^"'=HYPERLINK\(""x""\) \| ""quoted""","Firefox"/);
   });
@@ -152,6 +260,14 @@ describe('library exports', () => {
     const md = toMarkdown(list).split('\n');
     expect(md[2]).toBe('| [Dark Reader](https://chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh) | Chrome | 4.9.135 | `eimadpbcbfnmbkopoojfekhnkhdbieeh` | All axes Low |');
     expect(md[3]).toContain('\| "quoted"');
+  });
+});
+
+describe('reminder', () => {
+  it('repeats from next month, on a day every month has', () => {
+    const file = reminderFile(3, 'https://crxsniffer.com', new Date(2026, 11, 31, 12));
+    expect(file.split('\r\n')).toEqual(expect.arrayContaining(['BEGIN:VCALENDAR', 'DTSTART;VALUE=DATE:20270328', 'RRULE:FREQ=MONTHLY;INTERVAL=3', 'END:VCALENDAR']));
+    expect(file).toMatch(/\r\nDTSTAMP:\d{8}T\d{6}Z\r\n/);
   });
 });
 

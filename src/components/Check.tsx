@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { Report } from '@/lib/engine/types';
@@ -7,9 +8,18 @@ import { SITE } from '@/lib/site';
 import { reportFor } from '@/lib/ui/bulk';
 import { errorIn, readReports, withoutCode } from '@/lib/ui/reports';
 import { sniffing } from '@/lib/ui/shared';
-import { Home, OpenFile, SearchForm } from './Home';
+import { keyOf } from '@/lib/ui/list';
+import { goTo, REPORT, syncPlace, usePlace } from '@/lib/ui/place';
+import { useImport } from '@/lib/ui/useImport';
+import { useList } from '@/lib/ui/useList';
+import { AddToLibrary } from './AddToLibrary';
+import { Go } from './Go';
+import { Home, OtherWays, SearchForm } from './Home';
+import { LibraryView } from './LibraryView';
 import { FileBox } from './parts';
+import { ReportRow, ReportTable } from './ReportRow';
 import { ReportView } from './ReportView';
+import { SavedView } from './SavedView';
 
 type State = { kind: 'idle' } | { kind: 'loading'; what: string } | { kind: 'error'; message: string; retry: boolean } | { kind: 'done'; report: Report; codeError?: string };
 
@@ -18,6 +28,7 @@ const SLOW_MS = 4000;
 
 const uploader = () => import('@/lib/ui/upload');
 
+/** The home page: the library, one check, or one saved extension. Someone new sees how to start. */
 export function Check() {
   const params = useSearchParams();
   const router = useRouter();
@@ -30,7 +41,13 @@ export function Check() {
   const [attempt, setAttempt] = useState(0);
   const [slow, setSlow] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const libraryRef = useRef<HTMLInputElement>(null);
+  const [importProblem, setImportProblem] = useState<string | null>(null);
+  const importLibrary = useImport((text, bad) => setImportProblem(bad ? text : null));
   const run = useRef(0);
+  const place = usePlace();
+  const { list, ready } = useList();
+  useEffect(syncPlace, [q, file]);
   // An opened file is gone after a reload, so its address then shows the home page.
   const state: State = key && held.key === key ? held.state : q ? { kind: 'loading', what: 'Checking' } : { kind: 'idle' };
 
@@ -87,9 +104,12 @@ export function Check() {
     return () => controller.abort();
   }, [q, attempt]);
 
-  // The header dog sniffs whenever the home page, with its sitting dog, is not showing.
-  const away = state.kind !== 'idle';
-  useEffect(() => sniffing.set(away), [away]);
+  const idle = state.kind === 'idle';
+  const opened = idle ? list.find((e) => keyOf(e) === place) : undefined;
+  const isNew = idle && list.length === 0;
+
+  // The header dog sniffs whenever the first page, with its sitting dog, is not showing.
+  useEffect(() => sniffing.set(!isNew), [isNew]);
   useEffect(() => () => sniffing.set(false), []);
 
   const loading = state.kind === 'loading';
@@ -102,8 +122,13 @@ export function Check() {
     };
   }, [loading, key, attempt]);
 
+  // The layout hides the first page until it is known whether there is a library to show instead.
+  useEffect(() => {
+    if (ready) document.documentElement.classList.remove('away');
+  }, [ready]);
+
   // The tab and the browser's history name the extension.
-  const name = state.kind === 'done' ? state.report.package?.name : undefined;
+  const name = state.kind === 'done' ? state.report.package?.name : opened?.name;
   useEffect(() => {
     if (!name) return;
     document.title = `${name} · ${SITE}`;
@@ -127,8 +152,7 @@ export function Check() {
     const step = String(Date.now());
     const setState = (next: State) => setHeld({ key: `file:${step}`, state: next });
     // Changes the address without asking the server for anything, so this works offline.
-    window.history.pushState(null, '', `/?file=${step}`);
-    window.scrollTo(0, 0);
+    goTo(`/?file=${step}`);
     setInput('');
     setState({ kind: 'loading', what: `Reading ${chosen.name}` });
     try {
@@ -143,17 +167,35 @@ export function Check() {
   const form = { value: input, onChange: setInput, onSubmit: () => submit(input), busy: loading };
   const openFile = () => fileRef.current?.click();
 
+  const box = <FileBox box={fileRef} accept=".crx,.zip,.xpi" onPick={(chosen) => void upload(chosen)} />;
+
+  if (opened) return <SavedView key={place} entry={opened} />;
+  if (state.kind === 'done' && place === REPORT) {
+    // Opened from a checked list, it goes back there.
+    const back = reportFor(q) ? <Link href="/library/list">Your list</Link> : <Go to="">Back</Go>;
+    return <ReportView key={`${key}:${state.report.package?.version}`} report={state.report} back={back} codeError={state.codeError} onRetry={() => submit(q)} />;
+  }
+  if (isNew) {
+    return (
+      <>
+        <Home {...form} onOpen={openFile} onImport={() => libraryRef.current?.click()} problem={importProblem} />
+        {box}
+        <FileBox box={libraryRef} accept=".json,application/json" onPick={(chosen) => void importLibrary(chosen)} />
+      </>
+    );
+  }
   return (
     <>
-      {state.kind === 'idle' ? (
-        <Home {...form} onOpen={openFile} />
-      ) : (
-        <div className="top">
-          <SearchForm {...form} placeholder="Check another extension" />
-        </div>
-      )}
-      <FileBox box={fileRef} accept=".crx,.zip,.xpi" onPick={(chosen) => void upload(chosen)} />
-
+      <div className="top">
+        <SearchForm {...form} placeholder={idle ? 'Add an extension' : 'Check another extension'} />
+        {idle ? (
+          <div className="under">
+            <OtherWays onOpen={openFile} />
+          </div>
+        ) : null}
+      </div>
+      {box}
+      {idle ? <LibraryView /> : null}
       {state.kind === 'loading' ? (
         <p className="status" role="status">
           {state.what}… {slow ? 'Large extensions can take ten seconds.' : ''}
@@ -168,11 +210,34 @@ export function Check() {
                 Try again
               </button>
             ) : null}
-            <OpenFile onOpen={openFile} />
+            <OtherWays onOpen={openFile} />
           </div>
         </div>
       ) : null}
-      {state.kind === 'done' ? <ReportView key={`${key}:${state.report.package?.version}`} report={state.report} codeError={state.codeError} onRetry={() => submit(q)} /> : null}
+      {state.kind === 'done' ? <Checked report={state.report} codeError={state.codeError} onRetry={() => submit(q)} /> : null}
+    </>
+  );
+}
+
+/** A finished check in one row, with the button beside it. The report opens from its name. */
+function Checked({ report, codeError, onRetry }: { report: Report; codeError?: string; onRetry: () => void }) {
+  const { list } = useList();
+  const { store, id } = report;
+  const saved = id !== null && list.some((e) => keyOf(e) === keyOf({ store, id }));
+  return (
+    <>
+      <ReportTable last="Library">
+        <ReportRow report={report} link={(name) => <Go to={`#${REPORT}`}>{name}</Go>} action={<AddToLibrary report={report} />} />
+      </ReportTable>
+      {codeError ? (
+        <p className="note" role="alert">
+          {codeError}{' '}
+          <button type="button" className="linkbtn" onClick={onRetry}>
+            Try again
+          </button>
+        </p>
+      ) : null}
+      <p className="note">{saved ? <Go to="/">See your library</Go> : 'Open it to see what it can reach and what its code does.'}</p>
     </>
   );
 }

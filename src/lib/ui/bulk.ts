@@ -116,13 +116,13 @@ export function inOrder(items: Item[]): (Item & { outcome: Outcome })[] {
 }
 
 /** What the library does not have yet. A saved one keeps its details, so the update check can still tell what changed. */
-export function entriesToAdd(rows: Item[], library: Entry[]): Entry[] {
+export function reportsToAdd(rows: Item[], library: Entry[]): Report[] {
   const saved = new Set(library.map(keyOf));
   return rows.flatMap(({ outcome }) => {
     // Without a snapshot there is nothing to compare a later version with.
     if (outcome?.kind !== 'report' || !outcome.report.snapshot) return [];
-    const entry = entryOf(outcome.report, outcome.report.package?.icon ?? null);
-    return entry && !saved.has(keyOf(entry)) ? [entry] : [];
+    const { report } = outcome;
+    return report.package && report.id && !saved.has(keyOf({ store: report.store, id: report.id })) ? [report] : [];
   });
 }
 
@@ -139,7 +139,7 @@ export function listCsv(rows: Item[]): string {
     rows.map(({ target: { store, id }, outcome }) => {
       const entry = outcome?.kind === 'report' ? entryOf(outcome.report, null) : null;
       if (entry?.baseline) return entry;
-      return { store, id, name: '', version: '', icon: null, date: '', rulesVersion: 0, publisher: null, baseline: null, ...entry, summary: summaryOf(outcome) };
+      return { store, id, name: '', version: '', icon: null, date: '', rulesVersion: 0, publisher: null, baseline: null, history: [], ...entry, summary: summaryOf(outcome) };
     }),
   );
 }

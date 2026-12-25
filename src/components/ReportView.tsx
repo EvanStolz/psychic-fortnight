@@ -3,64 +3,86 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import type { ScoredAxis } from '@/lib/engine/axes';
-import { plural, unique } from '@/lib/engine/helpers';
+import { plural } from '@/lib/engine/helpers';
 import { reachWord, shareBelow, spread } from '@/lib/engine/peers';
 import type { Snapshot } from '@/lib/engine/snapshot';
 import type { Report } from '@/lib/engine/types';
-import { changeRow } from '@/lib/ui/compare';
+import { newLook } from '@/lib/ui/compare';
 import { kindStanding, metaLine, standing, TIER_NAME, tierText } from '@/lib/ui/format';
-import type { Entry } from '@/lib/ui/list';
 import { keyOf } from '@/lib/ui/list';
 import { useList } from '@/lib/ui/useList';
 import { AddToLibrary } from './AddToLibrary';
 import { Details } from './Details';
 import { Findings } from './Findings';
+import { History } from './History';
 import { Out } from './parts';
 
-const TABS = ['Findings', 'Details'] as const;
+export type Tab = 'History' | 'Findings' | 'Details';
 
-/** `codeError` says why the code could not be read, when the rest of the report could be made. */
-export function ReportView({ report, codeError, onRetry }: { report: Report; codeError?: string; onRetry: () => void }) {
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Findings');
-  const { list } = useList();
-  const { id, store, package: pkg } = report;
-  const saved = id ? list.find((e) => keyOf(e) === keyOf({ store, id })) : undefined;
-  const before = saved?.baseline ?? null;
-
+/** The top of an extension's page: where it came from, its name, a button and the tabs. */
+export function Heading({ back, icon, name, meta, action, tabs, tab, onTab }: { back: ReactNode; icon?: string | null; name: string; meta: string; action: ReactNode; tabs: Tab[]; tab: Tab; onTab: (tab: Tab) => void }) {
   return (
     <>
+      <p className="back">{back}</p>
       <div className="title">
         {/* The icon is a data URL from the package itself; next/image adds nothing for it. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {pkg?.icon ? <img src={pkg.icon} alt="" /> : null}
+        {icon ? <img src={icon} alt="" /> : null}
         <div>
-          <h1>
-            <span>Extension report:</span> {pkg?.name ?? report.listing?.name ?? id ?? 'Unreadable package'}
-          </h1>
-          <p>{metaLine(report)}</p>
+          <h1>{name}</h1>
+          <p>{meta}</p>
         </div>
-        <AddToLibrary report={report} />
+        {action}
       </div>
-
-      {report.hardFails.length > 0 ? (
-        <div className="fails">
-          {report.hardFails.map((f) => (
-            <p key={f.rule}>
-              <b>Hard fail: {f.label}.</b> {f.detail}{' '}
-              {f.source ? <Out url={f.source} /> : null}
-            </p>
-          ))}
-        </div>
-      ) : null}
-
       <div className="tabs">
-        {TABS.map((t) => (
-          <button key={t} type="button" aria-pressed={tab === t} onClick={() => setTab(t)}>
+        {tabs.map((t) => (
+          <button key={t} type="button" aria-pressed={tab === t} onClick={() => onTab(t)}>
             {t}
           </button>
         ))}
       </div>
+    </>
+  );
+}
 
+interface Problem {
+  /** Why the code could not be read, when the rest of the report could be made. */
+  codeError?: string;
+  onRetry: () => void;
+}
+
+/** The report on a check, in full. */
+export function ReportView({ report, back, ...problem }: { report: Report; back: ReactNode } & Problem) {
+  const { list } = useList();
+  const { id, store, package: pkg } = report;
+  const saved = id ? list.find((e) => keyOf(e) === keyOf({ store, id })) : undefined;
+  const [picked, setPicked] = useState<Tab | null>(null);
+  const tab = picked === 'History' && !saved ? 'Findings' : (picked ?? 'Findings');
+  const fresh = saved && !report.pending ? newLook(saved, report) : null;
+
+  return (
+    <>
+      <Heading
+        back={back}
+        icon={pkg?.icon}
+        name={pkg?.name ?? report.listing?.name ?? id ?? 'Unreadable package'}
+        meta={metaLine(report)}
+        action={<AddToLibrary report={report} />}
+        tabs={saved ? ['History', 'Findings', 'Details'] : ['Findings', 'Details']}
+        tab={tab}
+        onTab={setPicked}
+      />
+      {tab === 'History' && saved ? <History looks={fresh ? [fresh, ...saved.history] : saved.history} /> : null}
+      {tab !== 'History' ? <ReportTab tab={tab} report={report} before={saved?.baseline ?? null} {...problem} /> : null}
+    </>
+  );
+}
+
+/** One of the two tabs that need the report itself. `before` is the saved version. */
+export function ReportTab({ tab, report, before, codeError, onRetry }: { tab: 'Findings' | 'Details'; report: Report; before: Snapshot | null } & Problem) {
+  return (
+    <>
+      <HardFails report={report} />
       {tab === 'Details' ? (
         <Details report={report} />
       ) : (
@@ -83,11 +105,23 @@ export function ReportView({ report, codeError, onRetry }: { report: Report; cod
             )}
             <Score title="Reputation warnings" name="reputation" report={report} before={before} />
           </div>
-          {saved && !report.pending ? <Changes saved={saved} report={report} /> : null}
           <Findings report={report} />
         </>
       )}
     </>
+  );
+}
+
+export function HardFails({ report }: { report: Report }) {
+  if (report.hardFails.length === 0) return null;
+  return (
+    <div className="fails">
+      {report.hardFails.map((f) => (
+        <p key={f.rule}>
+          <b>Hard fail: {f.label}.</b> {f.detail} {f.source ? <Out url={f.source} /> : null}
+        </p>
+      ))}
+    </div>
   );
 }
 
@@ -151,55 +185,5 @@ function Unscored({ title, children }: { title: string; children?: ReactNode }) 
       <div className="big muted">Not analysed</div>
       {children}
     </div>
-  );
-}
-
-/** What is new since the version in the library. Hidden while it is the same version with nothing to say. */
-function Changes({ saved, report }: { saved: Entry; report: Report }) {
-  const { axis, summary, notes } = changeRow(saved, report);
-  const same = saved.version === report.package?.version;
-  if (same && axis.status === 'scored' && axis.findings.length === 0) return null;
-  return (
-    <table className="t changes">
-      <thead>
-        <tr>
-          <th>Points</th>
-          <th>Changed since you saved it</th>
-        </tr>
-      </thead>
-      <tbody>
-        {axis.findings.map((f) => (
-          <tr key={f.rule}>
-            <td>{f.points}</td>
-            <td>
-              {f.label} <span className="muted">{f.where.join(', ')}</span>
-            </td>
-          </tr>
-        ))}
-        {axis.findings.length > 0 ? (
-          <tr>
-            <td className={tierText(axis.tier)}>
-              <b>{axis.points}</b>
-            </td>
-            <td>
-              Total, <span className={tierText(axis.tier)}>{axis.tier ? TIER_NAME[axis.tier] : ''}</span>
-            </td>
-          </tr>
-        ) : (
-          <tr>
-            <td>{axis.status === 'not-analysed' ? '-' : 0}</td>
-            <td>{summary}</td>
-          </tr>
-        )}
-        {unique([...axis.gaps, ...notes])
-          .filter((n) => n !== summary)
-          .map((n) => (
-            <tr key={n}>
-              <td />
-              <td className="muted">{n}</td>
-            </tr>
-          ))}
-      </tbody>
-    </table>
   );
 }

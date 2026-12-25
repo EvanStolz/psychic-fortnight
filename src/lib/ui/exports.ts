@@ -25,8 +25,8 @@ function cell(value: string): string {
 }
 
 export function toCsv(list: Entry[]): string {
-  const head = ['Name', 'Store', 'ID', 'Version', 'Publisher', 'Summary', 'Added', 'Store link'];
-  const rows = list.map((e) => [e.name, store(e), e.id, e.version, e.publisher ?? '', e.summary, e.date, link(e)]);
+  const head = ['Name', 'Store', 'ID', 'Version', 'Publisher', 'Summary', 'Added', 'Last seen', 'Store link'];
+  const rows = list.map((e) => [e.name, store(e), e.id, e.version, e.publisher ?? '', e.summary, e.history.at(-1)?.date ?? e.date, e.date, link(e)]);
   // The byte order mark lets Excel read names with accents correctly.
   return `\uFEFF${[head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
 }

@@ -11,10 +11,13 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const [site, folder] = process.argv.slice(2);
 if (!site || !folder) throw new Error('Give the site address and a folder for screenshots.');
 
+/** `first` is the home page of someone with nothing saved. The others are opened with a saved library. */
 const PAGES = {
-  home: '/',
-  report: '/?q=chrome:eimadpbcbfnmbkopoojfekhnkhdbieeh',
-  library: '/library',
+  first: '/',
+  library: '/',
+  saved: '/#chrome%3Aeimadpbcbfnmbkopoojfekhnkhdbieeh',
+  check: '/?q=chrome:eimadpbcbfnmbkopoojfekhnkhdbieeh',
+  report: '/?q=chrome:eimadpbcbfnmbkopoojfekhnkhdbieeh#report',
   list: '/library/list',
   method: '/method',
   proof: '/proof',
@@ -23,6 +26,7 @@ const PAGES = {
 
 /** A saved library, in the shape src/lib/ui/list.ts reads. */
 const SAVED = ['eimadpbcbfnmbkopoojfekhnkhdbieeh', 'kbfnbcaeplbcioakkpcpgfkobkghlhen', 'nngceckbapebfimnlniiiahkandclblb'];
+/** An older file, without a history, which has to keep opening. */
 const entries = SAVED.map((id, i) => ({ store: 'chrome', id, name: `Saved ${i + 1}`, version: '1.0', icon: null, summary: '', date: '2026-01-01T00:00:00Z', rulesVersion: 1, publisher: null, baseline: null }));
 const LIBRARY = JSON.stringify({ format: 'crx-sniffer-list', version: 3, entries });
 
@@ -35,13 +39,18 @@ const proxy = away && process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROX
 const browser = await chromium.launch({ proxy });
 
 async function look(width) {
+  const [empty, full] = await Promise.all([open(width), open(width)]);
+  await full.addInitScript((library) => localStorage.setItem('crx-sniffer:list:v1', library), LIBRARY);
+  return Promise.all(Object.entries(PAGES).map(([name, path]) => visit(name === 'first' ? empty : full, name, path, width)));
+}
+
+async function open(width) {
   const context = await browser.newContext({ viewport: { width, height: 900 } });
-  await context.addInitScript((library) => localStorage.setItem('crx-sniffer:list:v1', library), LIBRARY);
   // A share link to a Vercel preview sets its cookie on the first visit.
   const first = await context.newPage();
   await first.goto(site);
   await first.close();
-  return Promise.all(Object.entries(PAGES).map(([name, path]) => visit(context, name, path, width)));
+  return context;
 }
 
 async function visit(context, name, path, width) {
@@ -49,7 +58,7 @@ async function visit(context, name, path, width) {
   const page = await context.newPage();
   page.on('console', (m) => m.type() === 'error' && !TOOLBAR.test(m.text()) && problems.push(`console: ${m.text()}`));
   page.on('pageerror', (e) => problems.push(`error: ${e.message}`));
-  if (name === 'library') {
+  if (name === 'library' || name === 'saved') {
     page.on('request', (r) => SAVED.some((id) => r.url().includes(id)) && problems.push(`names a saved extension: ${r.url()}`));
     // Once the menu's link to the home page has loaded ahead, Next.js can skip the saved ones, which are the same page with
     // an ID. Holding it back shows every request a slow connection would send.
@@ -60,10 +69,10 @@ async function visit(context, name, path, width) {
   }
   const res = await page.goto(new URL(path, site).href, { waitUntil: 'load' });
   if (!res?.ok()) problems.push(`HTTP ${res?.status()}`);
-  if (name === 'report') {
+  if (name === 'check' || name === 'report') {
     await page.waitForFunction(() => document.title.startsWith('Dark Reader'), null, { timeout: 60_000 }).catch(() => problems.push('no report after 60 seconds'));
   }
-  if (name === 'library') {
+  if (name === 'library' || name === 'saved') {
     await page.getByText('Saved 1').first().waitFor({ timeout: 10_000 }).catch(() => problems.push('the saved library does not show'));
     // Links are loaded ahead once the page is quiet.
     await page.waitForTimeout(3000);

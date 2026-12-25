@@ -23,6 +23,8 @@ export interface Change {
 const RULE_SINCE: Record<string, number> = { 'remote-own': 4 };
 
 const SAME_SCRIPTS = 'Scripts are the same';
+/** Ends a gap about a contact detail that was there before. Unlike a check that did not run, it can be seen and saved. */
+export const NOT_SHOWN = 'is no longer shown';
 
 /** Compares a report with the version saved earlier. Null when the package could not be read. */
 export function compareReport(before: Snapshot, report: Report): Change | null {
@@ -101,7 +103,7 @@ export function compare(before: Snapshot, now: Snapshot, labels: Map<string, str
     if (website) add('websiteMoved', website);
     if (policy) add('policyMoved', policy);
     for (const [key, name] of Object.entries(CONTACT_NAMES) as [keyof typeof CONTACT_NAMES, string][]) {
-      if (a[key] && !b[key]) gaps.push(`${name} is no longer shown`);
+      if (a[key] && !b[key]) gaps.push(`${name} ${NOT_SHOWN}`);
     }
   } else if (a && !now.findings.some(([rule]) => rule === 'gone')) gaps.push('Store listing did not load');
   else if (b) gaps.push('No earlier listing saved');

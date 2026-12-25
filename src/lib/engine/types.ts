@@ -102,6 +102,8 @@ export interface Facts extends Services {
 export interface Report {
   /** Set on a report sent before the code was read. Its Code axis and everything else about the code are still empty. */
   pending?: true;
+  /** Set on a file someone opened, which may be older or newer than what the store has. */
+  uploaded?: true;
   rulesVersion: number;
   store: Store | null;
   id: string | null;
