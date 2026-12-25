@@ -3,12 +3,12 @@ import type { Target } from '@/lib/engine/input';
 import type { Report, Tier } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
 import type { Item, Outcome } from './bulk';
-import { checkList, checkTarget, currentBulk, entriesToAdd, inOrder, listCount, listCsv, MAX_LIST, reportFor } from './bulk';
+import { checkList, checkTarget, currentBulk, inOrder, listCount, listCsv, MAX_LIST, reportFor, reportsToAdd } from './bulk';
 import { entryOf } from './compare';
 
 const id = (n: number): string => String.fromCharCode(97 + (n >> 4)) + String.fromCharCode(97 + (n & 15)).repeat(31);
 const bare = (n: number): Target => ({ store: 'chrome', id: id(n), assumed: true });
-const axis = (points: number, tier: Tier | null) => ({ points, tier });
+const axis = (points: number, tier: Tier | null) => ({ points, tier, gaps: [] });
 const report = (store: string, itsId: string, reach = 0, code = 0, tier: Tier = 'low', hard = false) =>
   ({ store, id: itsId, package: { name: itsId, version: '1.0', icon: null }, listing: null, snapshot: {}, rulesVersion: 4, hardFails: hard ? [{ rule: 'x', label: 'X', detail: '' }] : [], axes: { reach: { ...axis(reach, null), share: 50, status: 'scored' }, code: axis(code, tier), reputation: axis(0, 'low') } }) as unknown as Report;
 const gone = (rule?: string): UpdateResult => ({ status: 'gone', listing: null, findings: [], hardFails: rule ? [{ rule, label: 'Listed as harmful', detail: '' }] : [], gaps: [] });
@@ -114,7 +114,7 @@ describe('using a finished list', () => {
   it('adds only what was read and is not in the library, so saved details stay', () => {
     const saved = entryOf(report('chrome', 'a'), null);
     if (!saved) throw new Error('no entry');
-    expect(entriesToAdd([done('a'), done('b'), missing, flagged, failed], [saved]).map((e) => e.id)).toEqual(['b']);
+    expect(reportsToAdd([done('a'), done('b'), missing, flagged, failed], [saved]).map((e) => e.id)).toEqual(['b']);
   });
 
   it('names what was not checked in the file, with the reason', () => {

@@ -27,7 +27,7 @@ export const NO_POINTS: Points = { reach: null, code: null, reputation: null };
 /** The first look is always kept, since it says how long the extension has been tracked. */
 export const MAX_LOOKS = 50;
 const MAX_FOUND = 20;
-const MAX_NOTES = 8;
+export const MAX_NOTES = 8;
 const MAX_TEXT = 200;
 
 export function lookOf(change: Pick<Change, 'findings' | 'notes' | 'gaps'> | null, about: Omit<Look, 'found' | 'notes'>): Look {

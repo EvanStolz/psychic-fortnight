@@ -10,6 +10,7 @@ import { errorIn, readReports, withoutCode } from '@/lib/ui/reports';
 import { sniffing } from '@/lib/ui/shared';
 import { keyOf } from '@/lib/ui/list';
 import { goTo, REPORT, syncPlace, usePlace } from '@/lib/ui/place';
+import { useImport } from '@/lib/ui/useImport';
 import { useList } from '@/lib/ui/useList';
 import { AddToLibrary } from './AddToLibrary';
 import { Go } from './Go';
@@ -40,6 +41,9 @@ export function Check() {
   const [attempt, setAttempt] = useState(0);
   const [slow, setSlow] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const libraryRef = useRef<HTMLInputElement>(null);
+  const [importProblem, setImportProblem] = useState<string | null>(null);
+  const importLibrary = useImport((text, bad) => setImportProblem(bad ? text : null));
   const run = useRef(0);
   const place = usePlace();
   const { list, ready } = useList();
@@ -174,8 +178,9 @@ export function Check() {
   if (isNew) {
     return (
       <>
-        <Home {...form} onOpen={openFile} />
+        <Home {...form} onOpen={openFile} onImport={() => libraryRef.current?.click()} problem={importProblem} />
         {box}
+        <FileBox box={libraryRef} accept=".json,application/json" onPick={(chosen) => void importLibrary(chosen)} />
       </>
     );
   }

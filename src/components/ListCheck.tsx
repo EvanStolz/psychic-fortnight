@@ -6,14 +6,11 @@ import { useState } from 'react';
 import { plural } from '@/lib/engine/helpers';
 import { parseTargets } from '@/lib/engine/input';
 import type { Bulk, Item, Outcome } from '@/lib/ui/bulk';
-import { checkList, clearList, entriesToAdd, inOrder, listCount, listCsv, MAX_LIST, storeNames, useBulk } from '@/lib/ui/bulk';
+import { checkList, clearList, inOrder, listCount, listCsv, MAX_LIST, reportsToAdd, storeNames, useBulk } from '@/lib/ui/bulk';
 import { download } from '@/lib/ui/download';
-import { STORAGE_ERROR } from '@/lib/ui/format';
-import { shrinkIcon } from '@/lib/ui/icon';
-import { upsert } from '@/lib/ui/list';
 import { REPORT } from '@/lib/ui/place';
-import { markCurrent } from '@/lib/ui/updates';
 import { useList } from '@/lib/ui/useList';
+import { useSave } from '@/lib/ui/useSave';
 import { Icon } from './parts';
 import { ReportRow, ReportTable } from './ReportRow';
 
@@ -84,21 +81,17 @@ function Back() {
 
 function Results({ bulk }: { bulk: Bulk }) {
   const router = useRouter();
-  const { list, ready, update } = useList();
+  const { list, ready } = useList();
+  const save = useSave();
   const [error, setError] = useState<string | null>(null);
   const rows = inOrder(bulk.items);
-  const adding = ready && !bulk.running ? entriesToAdd(rows, list) : [];
+  const adding = ready && !bulk.running ? reportsToAdd(rows, list) : [];
 
   const add = async () => {
-    const entries = await Promise.all(adding.map(async (e) => ({ ...e, icon: await shrinkIcon(e.icon) })));
     // Added from the bottom up, so the library keeps this order.
-    const result = update((l) => entries.reduceRight(upsert, l));
-    if (result !== 'ok') {
-      setError(STORAGE_ERROR[result]);
-      return;
-    }
-    markCurrent(entries);
-    router.push('/');
+    const problem = await save(adding.map((report) => ({ report })).reverse());
+    if (problem) setError(problem);
+    else router.push('/');
   };
 
   return (

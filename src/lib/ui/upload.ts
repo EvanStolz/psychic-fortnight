@@ -64,5 +64,5 @@ export async function analyseUpload(file: File): Promise<Report> {
   ]);
   // Analysed as an upload (no store signature is assumed), then tagged with the store that lists it.
   const report = await analyse({ bytes, store: null, id: null, libraries, badList, listing: found.listing });
-  return { ...report, store: found.store };
+  return { ...report, uploaded: true, store: found.store };
 }

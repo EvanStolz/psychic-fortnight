@@ -43,11 +43,9 @@ export async function checkUpdates(list: Entry[]): Promise<void> {
   updates.set({ ...updates.get(), progress: null });
 }
 
-/** Records that entries were just saved from what the store has now, so they do not show as unchecked. */
-export function markCurrent(list: Entry[]): void {
-  const results = new Map(updates.get().results);
-  for (const entry of list) results.set(keyOf(entry), { stamp: stamp(entry), update: { kind: 'same' } });
-  updates.set({ ...updates.get(), results });
+/** Records what was just learned about an entry outside an update check, from saving it or opening its report. */
+export function noteResult(entry: Entry, update: Update): void {
+  updates.set({ ...updates.get(), results: new Map(updates.get().results).set(keyOf(entry), { stamp: stamp(entry), update }) });
 }
 
 /** The result for an entry as it is saved now. */

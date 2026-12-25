@@ -76,7 +76,7 @@ const CAUGHT = [
 ];
 
 /** What someone with nothing in their library sees. */
-export function Home({ onOpen, ...form }: Partial<FormProps> & { onOpen?: () => void }) {
+export function Home({ onOpen, onImport, problem, ...form }: Partial<FormProps> & { onOpen?: () => void; onImport?: () => void; problem?: string | null }) {
   return (
     <div className="first">
       <section className="hero">
@@ -93,7 +93,15 @@ export function Home({ onOpen, ...form }: Partial<FormProps> & { onOpen?: () => 
               <Example q="chromewebstore.google.com/detail/eimadpbcbfnmbkopoojfekhnkhdbieeh">Dark Reader</Example> or{' '}
               <Example q="chromewebstore.google.com/detail/kbfnbcaeplbcioakkpcpgfkobkghlhen">Grammarly</Example>
             </span>
+            <button type="button" className="linkbtn" onClick={onImport}>
+              Import a saved library
+            </button>
           </div>
+          {problem ? (
+            <p className="error note" role="alert">
+              {problem}
+            </p>
+          ) : null}
         </div>
         <LabArt art={classic} />
       </section>

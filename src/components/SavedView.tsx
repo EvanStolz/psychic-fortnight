@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import type { Report } from '@/lib/engine/types';
-import { updateLook } from '@/lib/ui/compare';
+import { canMark, fromReport, savedFails, standingOf, updateLine, updateLook } from '@/lib/ui/compare';
 import { shortDay, STORE_SITE } from '@/lib/ui/format';
 import type { Entry } from '@/lib/ui/list';
 import { keyOf, remove } from '@/lib/ui/list';
 import { goTo } from '@/lib/ui/place';
-import { resultFor, useUpdates } from '@/lib/ui/updates';
+import { noteResult, resultFor, useUpdates } from '@/lib/ui/updates';
 import { useList } from '@/lib/ui/useList';
 import { currentReport, useSave } from '@/lib/ui/useSave';
 import { mayRemove } from './AddToLibrary';
@@ -29,14 +29,18 @@ export function SavedView({ entry }: { entry: Entry }) {
   const known = found && 'report' in found ? found.report : null;
   const report = known ?? (asked && 'report' in asked ? asked.report : null);
   const look = found ? updateLook(found, entry) : null;
-  const unseen = (found?.kind === 'changed' || found?.kind === 'unsaved') && found.version !== null;
 
-  const wanted = tab !== 'History' && !report && !asked;
+  const wanted = entry.store !== null && tab !== 'History' && !report && !asked;
   useEffect(() => {
     if (!wanted) return;
     let here = true;
     currentReport(entry).then(
-      (answer) => here && setAsked({ report: answer }),
+      (answer) => {
+        if (!here) return;
+        setAsked({ report: answer });
+        // It may be a newer version, which then belongs in the history and can be marked as seen.
+        noteResult(entry, fromReport(entry, answer));
+      },
       (e: unknown) => here && setAsked({ error: e instanceof Error ? e.message : 'The check failed' }),
     );
     return () => {
@@ -64,7 +68,7 @@ export function SavedView({ entry }: { entry: Entry }) {
         meta={`${entry.store ? STORE_SITE[entry.store] : 'Your file'}, version ${entry.version}, seen ${shortDay(entry.date)}`}
         action={
           <div className="actions">
-            {unseen ? (
+            {found && canMark(found, entry) ? (
               <button type="button" className="add" disabled={saving} onClick={() => void markSeen()}>
                 Mark as seen
               </button>
@@ -85,9 +89,18 @@ export function SavedView({ entry }: { entry: Entry }) {
       ) : null}
       {tab === 'History' ? (
         <>
-          {found?.kind === 'failed' ? <p className="note">Could not be checked: {found.reason}.</p> : null}
+          {savedFails(entry).length > 0 ? (
+            <div className="fails">
+              <p>
+                <b>Hard fail: {savedFails(entry).join(', ')}.</b> Seen {shortDay(entry.date)}.
+              </p>
+            </div>
+          ) : null}
+          {found && !look && standingOf(found) === 'unknown' ? <p className="note">Could not be compared. {updateLine(found, entry)}.</p> : null}
           <History looks={look ? [look, ...entry.history] : entry.history} />
         </>
+      ) : entry.store === null ? (
+        <p className="status">This came from a file, which is not kept. Open the file again to see this.</p>
       ) : report ? (
         <ReportTab tab={tab} report={report} before={entry.baseline} onRetry={() => setAsked(null)} />
       ) : (

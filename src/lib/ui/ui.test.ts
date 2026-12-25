@@ -4,7 +4,7 @@ import { ATTACKS, checkPackage } from '@/lib/engine/attacks';
 import { explain, PERMISSION_RULES } from '@/lib/engine/rules';
 import type { Axis, Report } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
-import { canUpdate, checkEntry, entryOf, newLook, standingOf, updateLine, updateLook } from './compare';
+import { afterSaving, canMark, canUpdate, checkEntry, entryOf, fromReport, newLook, savedFails, standingOf, updateLine, updateLook } from './compare';
 import { toCsv, toMarkdown, toTxt } from './exports';
 import { compact, day, extensions, findingTier, headline, kindStanding, listLine, megabytes, metaLine, standing, summaryLine } from './format';
 import type { Look } from './history';
@@ -157,8 +157,47 @@ describe('update check', async () => {
 
   it('says so in the history when there was nothing to compare with', () => {
     const blank = { ...saved, baseline: null };
-    expect(newLook(blank, now)).toMatchObject({ version: '2', found: null, notes: [expect.stringMatching(/^No earlier details saved/)] });
+    expect(newLook(blank, now)).toMatchObject({ version: '2', found: null, notes: [expect.stringMatching(/^No earlier details saved/), 'Strips page security headers'] });
     expect(entryOf(old, null, blank)?.history).toEqual(saved.history);
+  });
+
+  const gappy = (report: Report, gap: string): Report => ({ ...report, axes: { ...report.axes, reputation: { ...report.axes.reputation, gaps: [gap] } } });
+  const listDown = 'Malware list did not load';
+
+  it('keeps what did not run in the history and does not call it nothing new', async () => {
+    const report = gappy(now, listDown);
+    expect(updateLook(fromReport(saved, report), saved)?.notes).toContain(listDown);
+    expect(entryOf(report, null, saved)?.history[0]?.notes).toContain(listDown);
+    expect(afterSaving(report, saved)).toEqual({ kind: 'failed', reason: listDown });
+    expect(afterSaving(now, saved)).toEqual({ kind: 'same' });
+    expect(afterSaving({ ...now, uploaded: true }, saved)).toBeNull();
+    // The same version with the malware list missing is not the same answer.
+    const u = fromReport(saved, gappy(old, listDown));
+    expect([standingOf(u), updateLine(u, saved), canMark(u, saved), updateLook(u, saved)]).toEqual(['unknown', listDown, false, null]);
+  });
+
+  it('names a script that cannot be read only when the code is new', () => {
+    const unread = (report: Report): Report => ({ ...report, axes: { ...report.axes, code: { ...report.axes.code, gaps: ['1 script could not be read: a.js'] } } });
+    expect(fromReport(saved, unread(old))).toEqual({ kind: 'same' });
+    expect(standingOf(fromReport({ ...saved, baseline: { ...saved.baseline!, scriptsHash: 'x' } }, unread(old)))).toBe('unknown');
+  });
+
+  it('keeps a red flag in view once it is saved', () => {
+    const flagged: Report = { ...old, hardFails: [{ rule: 'malware', label: 'On a known-malware list', detail: '' }], snapshot: { ...old.snapshot!, hardFails: ['malware'] } };
+    const entry = entryOf(flagged, null)!;
+    expect(savedFails(entry)).toEqual(['On a known-malware list']);
+    expect(entry.history[0]?.notes).toContain('On a known-malware list');
+  });
+
+  it('offers to mark only what would save something', async () => {
+    expect(canMark(fromReport(saved, now), saved)).toBe(true);
+    expect(canMark(await checkEntry(saved, async () => same({ status: 'gone', listing: null, findings: [{ rule: 'gone', points: 30, label: 'Gone', where: [] }] })), saved)).toBe(false);
+  });
+
+  it('shows a version once when saving only fills in what was missing', () => {
+    const blank = { ...saved, baseline: null };
+    expect(canUpdate(blank, old)).toBe(true);
+    expect(newLook(blank, old)).toBeNull();
   });
 
   it('keeps the newest looks and the first one', () => {

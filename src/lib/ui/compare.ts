@@ -3,11 +3,13 @@
 import type { Change } from '@/lib/engine/change';
 import { compareReport, compareStore, isQuiet } from '@/lib/engine/change';
 import { unique } from '@/lib/engine/helpers';
+import { HARD_FAILS } from '@/lib/engine/rules';
+import type { Snapshot } from '@/lib/engine/snapshot';
 import type { Report } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
 import { reportSummary, today } from './format';
 import type { Look } from './history';
-import { addLook, brief, lookOf, NO_POINTS } from './history';
+import { addLook, brief, lookOf, MAX_NOTES, NO_POINTS } from './history';
 import type { Entry } from './list';
 
 /** A library entry for a report. `icon` is passed in because shrinking it needs a browser canvas. `saved` is what it replaces. */
@@ -35,27 +37,55 @@ export function canUpdate(entry: Entry, report: Report): boolean {
   if (entry.version !== report.package?.version || !entry.baseline) return report.snapshot !== null;
   if (!entry.baseline.listing && report.snapshot?.listing) return true;
   const change = compareReport(entry.baseline, report);
-  return change !== null && !isQuiet({ ...change, gaps: [] });
+  return change !== null && !nothingNew(change);
 }
 
-/** A report as a line in an extension's history. `change` is null when there is nothing earlier to compare with. */
-const lookAt = (report: Report, version: string, change: Change | null): Look =>
-  lookOf(change, { date: today(), version, rules: report.rulesVersion, points: report.snapshot?.points ?? NO_POINTS });
+/** True when the parts that could be compared are the same. */
+const nothingNew = (change: Change): boolean => isQuiet({ ...change, gaps: [] });
+
+/** What a report did not check. Gaps in reading the code are left out when it is the code that was compared before. */
+const gapsIn = ({ axes: { reach, code, reputation } }: Report, newCode: boolean): string[] => unique([...(newCode ? [...reach.gaps, ...code.gaps] : []), ...reputation.gaps]);
+
+/** Compares a report with what was saved, and names every check that did not run. Null when the package could not be read. */
+function changeSince(before: Snapshot, report: Report): Change | null {
+  const change = compareReport(before, report);
+  if (!change) return null;
+  const named = change.gaps.some((g) => g.startsWith(LISTING_GAP));
+  const gaps = gapsIn(report, report.snapshot?.scriptsHash !== before.scriptsHash).filter((g) => !named || !g.startsWith(LISTING_GAP));
+  return { ...change, gaps: unique([...change.gaps, ...gaps]) };
+}
+
+const LISTING_GAP = 'Store listing did not load';
+
+/** The line a report adds to the history. Null when it is the version already there, with nothing new. */
+function lineFor(report: Report, version: string, saved?: Entry): Look | null {
+  const change = saved?.baseline ? changeSince(saved.baseline, report) : null;
+  if (saved && saved.history.length > 0 && version === saved.version && (!change || nothingNew(change))) return null;
+  const look = lookOf(change, { date: today(), version, rules: report.rulesVersion, points: report.snapshot?.points ?? NO_POINTS });
+  if (change) return look;
+  return { ...look, notes: [...(saved ? [NOTHING_SAVED] : []), ...report.hardFails.map((f) => f.label), ...gapsIn(report, true)].slice(0, MAX_NOTES) };
+}
 
 function historyWith(report: Report, version: string, saved?: Entry): Look[] {
-  const change = saved?.baseline ? compareReport(saved.baseline, report) : null;
-  const look = lookAt(report, version, change);
-  if (!saved) return [look];
-  const [last, ...rest] = saved.history;
-  // The same version with nothing new only fills in what an older save left out.
-  if (last && version === saved.version && (!change || isQuiet({ ...change, gaps: [] }))) return [{ ...last, rules: look.rules, points: look.points }, ...rest];
-  return addLook(change ? look : { ...look, notes: [NOTHING_SAVED] }, saved.history);
+  const line = lineFor(report, version, saved);
+  if (line) return addLook(line, saved?.history ?? []);
+  // An older save may have left the points out.
+  return (saved?.history ?? []).map((look, i) => (i === 0 ? { ...look, rules: report.rulesVersion, points: report.snapshot?.points ?? look.points } : look));
 }
 
 /** What saving a report again would add to the history. Null when there is nothing new. */
 export function newLook(entry: Entry, report: Report): Look | null {
-  const [look] = report.package && canUpdate(entry, report) ? historyWith(report, report.package.version, entry) : [];
-  return look && look !== entry.history[0] ? look : null;
+  return report.package && canUpdate(entry, report) ? lineFor(report, report.package.version, entry) : null;
+}
+
+/** The red flags an extension had when it was saved. */
+export const savedFails = (entry: Entry): string[] => (entry.baseline?.hardFails ?? []).map((f) => (HARD_FAILS as Record<string, { label: string }>)[f]?.label ?? f);
+
+/** How an entry stands right after a report was saved to it. Null for an opened file, which says nothing about the store. */
+export function afterSaving(report: Report, saved?: Entry): Update | null {
+  if (report.uploaded) return null;
+  const gaps = gapsIn(report, Boolean(saved?.baseline && saved.baseline.scriptsHash !== report.snapshot?.scriptsHash));
+  return gaps.length > 0 ? { kind: 'failed', reason: gaps.join('. ') } : { kind: 'same' };
 }
 
 const NOTHING_SAVED = 'No earlier details saved, so there is nothing to compare';
@@ -96,11 +126,12 @@ export async function checkEntry(entry: Entry, ask: Ask): Promise<Update> {
 
 const UNREADABLE = 'The new version could not be read';
 
-function fromReport(entry: Entry, report: Report): Update {
+/** What a full report says about an entry. */
+export function fromReport(entry: Entry, report: Report): Update {
   const version = report.package?.version ?? entry.version;
   if (!report.snapshot && report.hardFails.length === 0) return { kind: 'failed', reason: UNREADABLE };
   if (!entry.baseline) return { kind: 'unsaved', version, alert: report.hardFails.map((f) => f.label).join(', ') || null, report };
-  const change = compareReport(entry.baseline, report);
+  const change = changeSince(entry.baseline, report);
   if (!change) {
     // A red flag still counts when the rest could not be read.
     const known = compareStore(entry.baseline, { listing: report.listing, findings: report.axes.reputation.findings, hardFails: report.hardFails.map((f) => f.rule) });
@@ -108,9 +139,7 @@ function fromReport(entry: Entry, report: Report): Update {
     return { kind: 'changed', version, change: { ...known, gaps: unique([UNREADABLE, ...known.gaps]) }, report };
   }
   if (version === entry.version && isQuiet(change)) return { kind: 'same' };
-  // A listing that did not load is already named by the comparison.
-  const gaps = Object.values(report.axes).flatMap((a) => a.gaps).filter((g) => !g.startsWith('Store listing'));
-  return { kind: 'changed', version, change: { ...change, gaps: unique([...change.gaps, ...gaps]) }, report };
+  return { kind: 'changed', version, change, report };
 }
 
 /** Where an update belongs in the library. A comparison that did not run in full is `unknown`, never `quiet`. */
@@ -120,6 +149,12 @@ export function standingOf(u: Update): 'news' | 'unknown' | 'quiet' {
   if (u.kind === 'unsaved') return u.alert ? 'news' : 'unknown';
   if (u.change.findings.length > 0) return 'news';
   return u.change.gaps.length > 0 ? 'unknown' : 'quiet';
+}
+
+/** True when marking an update as seen would save something. One gone from its store has nothing left to save. */
+export function canMark(u: Update, entry: Entry): u is Extract<Update, { kind: 'changed' | 'unsaved' }> {
+  if ((u.kind !== 'changed' && u.kind !== 'unsaved') || u.version === null) return false;
+  return u.report ? canUpdate(entry, u.report) : u.kind === 'unsaved' || !nothingNew(u.change);
 }
 
 /** The words beside an extension in the library. */
@@ -135,6 +170,7 @@ export function updateLine(u: Update, entry: Entry): string {
 /** An update as a line in the history, before it is marked as seen. */
 export function updateLook(u: Update, entry: Entry): Look | null {
   if (u.kind !== 'changed' && u.kind !== 'unsaved') return null;
+  if (u.kind === 'changed' && u.version === entry.version && nothingNew(u.change)) return null;
   const points = u.report?.snapshot?.points ?? (u.version === entry.version ? entry.history[0]?.points : null) ?? NO_POINTS;
   const about = { date: today(), version: u.version ?? '', rules: u.report?.rulesVersion ?? entry.rulesVersion, points };
   if (u.kind === 'changed') return lookOf(u.change, about);

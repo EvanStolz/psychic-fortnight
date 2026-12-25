@@ -88,6 +88,7 @@ First built from the mock in `docs/mocks/change.html`, then again on 2026-12-25 
 
 - **Library:** a "Check for updates" button. Changed extensions rise to the top, highest points first, with the tier and
   what is new in a few words. Below them come the ones that could not be compared, with the reason, then the rest.
+  Saving a report that had a check missing keeps it there, and a red flag from the last save stays in view.
 - **A saved extension:** its history, findings and details. "Mark as seen" moves the baseline forward and adds a line to
   the history. "Mark all as seen" does it for every one that still has a version to save.
 - **History:** one line for each version looked at: date, version, points, and what was new with its points. The newest 50

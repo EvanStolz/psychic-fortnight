@@ -176,6 +176,7 @@ button.f:hover { background: var(--open); }
 .libtools { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-top: 18px; }
 .saveas { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .keep { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.d .keep { width: fit-content; margin: 8px 0 10px; }
 .switch { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
 .libcard { margin-top: 28px; border: 2px solid var(--line); }
 .grp { margin-top: 40px; }

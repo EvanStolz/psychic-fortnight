@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Keep } from '@/components/Keep';
 import { SOURCE } from '@/lib/site';
 
 export const metadata: Metadata = { title: 'Privacy' };
@@ -21,7 +22,10 @@ export default function PrivacyPage() {
         <h2>Your data</h2>
         <dl>
           <dt>Library</dt>
-          <dd>Kept in this browser, with its history. There are no accounts.</dd>
+          <dd>
+            Kept in this browser, with its history. There are no accounts.
+            <Keep />
+          </dd>
           <dt>Files you open</dt>
           <dd>Read on your computer, never uploaded.</dd>
           <dt>Store links</dt>
