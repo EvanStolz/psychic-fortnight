@@ -55,10 +55,10 @@ describe('analyse', () => {
     const host = { manifest_version: 3, name: 'T', version: '1', host_permissions: ['https://github.com/*'] };
     const run = (js: string) => analyse({ bytes: zip({ 'manifest.json': JSON.stringify(host), 'a.js': js }), store: null, id: null, libraries, badList: null, listing: { status: 'none' } });
     const r = await run('fetch("https://api.mixpanel.com/track"); fetch("https://a.example/config.json")');
-    expect(r.facts).toEqual({ work: ['GitHub'], ai: [], usage: ['Mixpanel'], errors: [], settings: ['a.example/config.json'], tooLarge: 0 });
+    expect(r.facts).toEqual({ work: ['GitHub'], ai: [], usage: ['Mixpanel'], errors: [], settings: ['a.example/config.json'], unread: 0 });
     expect(r.axes.code.points).toBe(0);
     expect(r.axes.reach.points).toBe((await run('1')).axes.reach.points);
-    expect((await run(' '.repeat(MAX_SCRIPT_BYTES + 1))).facts?.tooLarge).toBe(1);
+    expect((await run(' '.repeat(MAX_SCRIPT_BYTES + 1))).facts?.unread).toBe(1);
   });
 
   it('names checks that could not run', async () => {

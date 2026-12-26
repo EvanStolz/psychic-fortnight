@@ -16,6 +16,7 @@ describe('parseTarget', () => {
     expect(parseTarget(` ${ID} `)).toEqual({ store: 'chrome', id: ID, assumed: true });
     expect(parseTarget(`edge:${ID}`)).toEqual({ store: 'edge', id: ID });
     expect(parseTarget('addon@darkreader.org')).toEqual({ store: 'firefox', id: 'addon@darkreader.org' });
+    expect(parseTarget('firefox:@react-devtools')).toEqual({ store: 'firefox', id: '@react-devtools' });
     expect(parseTarget('firefox:ublock-origin')).toEqual({ store: 'firefox', id: 'ublock-origin' });
   });
 
@@ -44,6 +45,8 @@ describe('route validation', () => {
     expect(isValidTarget('chrome', ID)).toBe(true);
     expect(isValidTarget('chrome', '../etc')).toBe(false);
     expect(isValidTarget('opera', ID)).toBe(false);
+    expect(isValidTarget('firefox', '@react-devtools')).toBe(true);
+    expect(isValidTarget('firefox', '@')).toBe(false);
     expect(isValidVersion('4.9.135')).toBe(true);
     expect(isValidVersion('1.0/../x')).toBe(false);
   });

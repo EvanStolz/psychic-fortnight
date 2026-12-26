@@ -189,7 +189,7 @@ export async function begin(input: AnalyseInput): Promise<Started> {
 
     const report = reportWith({ tally, gaps }, code.scripts, code.hardFails, new Evidence(code.seen));
     const lists = { ...manifest.asks, domains: code.domains, libraries: libraries?.seen ?? [] };
-    const facts = { work: sitesRead(manifest.patterns, WORK_SITES), ai: sitesRead(manifest.patterns, AI_SITES), ...code.services, tooLarge: code.tooLarge };
+    const facts = { work: sitesRead(manifest.patterns, WORK_SITES), ai: sitesRead(manifest.patterns, AI_SITES), ...code.services, unread: code.tooLarge + unreadScripts.length };
     return { ...report, facts, snapshot: await takeSnapshot(report, info, lists, code) };
   };
 

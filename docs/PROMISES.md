@@ -8,6 +8,7 @@ before that date. `src/lib/promises.test.ts` holds the first five groups unless 
 | Rule | Tried | Result |
 | --- | --- | --- |
 | "Not on any malware list" means someone looked | A Firefox add-on. The list has 9,178 entries and none is for Firefox | **Broke.** It now shows as not analysed, and will look by itself once the list holds one |
+| | The Proof page's "every check ran" | **Broke** once Firefox add-ons had this gap. A line under the figures says it |
 | | A plain zip, which has no ID to look for | **Broke.** Not analysed, unless its hash is on the list |
 | | A list with one quote left open, which hides every row after it | **Broke.** The list is refused |
 | | The list does not load | Held |
@@ -15,7 +16,7 @@ before that date. `src/lib/promises.test.ts` holds the first five groups unless 
 | "Libraries: None" means someone looked | The library database does not load | **Broke** in Details. The Code result was right |
 | Every script is read or named | A content script or background script without a .js ending | **Broke.** It is named as not read. Reading it would change scores |
 | | Too large, damaged, or outside the package | Held |
-| "Domains: None" means someone looked | The only script is too large | **Broke** in Details |
+| "None" for domains, services and libraries means someone looked | The only script is too large, or has no .js ending | **Broke** in Details. It says not analysed |
 | Unknown permissions are named | One written with settings, such as `{"fileSystem": ["write"]}` | **Broke.** It was skipped without a word |
 | A check that did not finish is visible | Reach in the table on a wide screen, and the count above a checked list | **Broke.** Reach gets a `+`, and the count says how many were partly analysed |
 | "Nothing new" means everything was compared | New sites it can ask for later, a list of permissions past 150, findings past 150 | **Broke.** All three are named |
@@ -36,7 +37,7 @@ before that date. `src/lib/promises.test.ts` holds the first five groups unless 
 | Our server never passes on or logs the visitor | Every route, with an address, a cookie and a browser name to leak | Held |
 | A checked list stays out of web addresses | Opening a row on a slow connection | **Broke.** The ID went in the address. It now follows `#`, which browsers do not send. `look.mjs` checks it |
 | | The `Referer` header of later requests | **Broke.** It repeated the ID. The site now sends none |
-| Only an extension's ID is sent | Something else pasted in the search box by mistake | **Broke.** It was sent and logged. The browser now refuses it first |
+| Text that names no extension is not sent | Something else pasted in the search box by mistake | **Broke.** It was sent and logged. The browser now refuses it first, with the two exceptions below |
 | Opening the library or a saved extension sends no ID | A slow connection | Held by `look.mjs` |
 | A file is never uploaded | Every request while a file is read | Held by `upload.test.ts` |
 | Kept readings do not say which extension it is | Keys and contents | Held by `reading.test.ts` |
@@ -61,6 +62,8 @@ before that date. `src/lib/promises.test.ts` holds the first five groups unless 
 
 - Checking one store link puts its ID in a web address, which our host logs. The Privacy page says so. Changing it means giving
   up the copies the CDN keeps, so it is Evan's call.
+- The search box sends an email address, because Firefox IDs look just like one. A checked list leaves them out.
+- Until the page's script has loaded, or with scripts off, the search box sends whatever is in it.
 - Scripts inside HTML pages are not read, and the report does not say so. Chrome runs them only in sandboxed pages, or in old
   extensions that list them by hash.
 - An update check of an Edge or Firefox extension whose version has not changed looks for its ID on the malware list, but not

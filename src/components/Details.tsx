@@ -34,7 +34,7 @@ export function Details({ report }: { report: Report }) {
     <>
       <Facts
         title="Package"
-        facts={[['ID', report.id ?? 'None', true], ...packageFacts, ['Signature', signature?.detail ?? 'Not analysed'], ...(snapshot ? [['Libraries', report.axes.code.gaps.includes(NO_LIBRARIES) ? 'Not analysed' : saved(snapshot, 'libraries')] as Fact] : [])]}
+        facts={[['ID', report.id ?? 'None', true], ...packageFacts, ['Signature', signature?.detail ?? 'Not analysed'], ...(snapshot ? [['Libraries', libraries(report, snapshot)] as Fact] : [])]}
       />
       <Facts title="Publisher" facts={[...publisherFacts, ['Malware lists', listLine(report)]]} />
       {listing ? (
@@ -59,7 +59,8 @@ export function Details({ report }: { report: Report }) {
 function FromCode({ snapshot, facts }: { snapshot: Snapshot; facts: CodeFacts }) {
   const sites = (names: string[]): string => (names[0] === '*' ? 'All' : inWords(names));
   const { permissions, domains, cut } = snapshot;
-  const unread = plural(facts.tooLarge, 'script');
+  const unread = facts.unread > 0 ? `${plural(facts.unread, 'script')} not looked through` : null;
+  const named = (items: string[]): string => (unread && items.length === 0 ? 'Not analysed' : inWords(items));
   return (
     <>
       <Facts
@@ -75,15 +76,15 @@ function FromCode({ snapshot, facts }: { snapshot: Snapshot; facts: CodeFacts })
       <Facts
         title="Services named in the code"
         facts={[
-          ...(facts.tooLarge ? [['Not analysed', `${unread}, too large to read`] as Fact] : []),
-          ['Usage tracking', inWords(facts.usage)],
-          ['Error reports', inWords(facts.errors)],
-          ['Online settings', inWords(facts.settings)],
+          ...(unread ? [['Not analysed', unread] as Fact] : []),
+          ['Usage tracking', named(facts.usage)],
+          ['Error reports', named(facts.errors)],
+          ['Online settings', named(facts.settings)],
         ]}
       />
       <section className="d">
         <h2>Domains named in the code</h2>
-        {facts.tooLarge ? <p className="muted">{unread} not looked through</p> : null}
+        {unread ? <p className="muted">{unread}</p> : null}
         {domains.length > 0 ? (
           <ul className="domains">
             {domains.map((d) => (
@@ -91,7 +92,7 @@ function FromCode({ snapshot, facts }: { snapshot: Snapshot; facts: CodeFacts })
             ))}
             {cut.domains ? <li className="muted">and more</li> : null}
           </ul>
-        ) : facts.tooLarge ? null : (
+        ) : unread ? null : (
           <p>None</p>
         )}
       </section>
@@ -104,6 +105,12 @@ const inWords = (items: string[]): string => items.map((item) => (item === '*' ?
 /** Lists kept with the report. A long one was cut there, and says so. */
 function saved(snapshot: Snapshot, ...keys: ('permissions' | 'optional' | 'hosts' | 'optionalHosts' | 'libraries')[]): string {
   return `${inWords(keys.flatMap((key) => snapshot[key]))}${keys.some((key) => snapshot.cut[key]) ? ', and more' : ''}`;
+}
+
+/** "None" only when every script was looked through. */
+function libraries({ axes, facts }: Report, snapshot: Snapshot): string {
+  if (axes.code.gaps.includes(NO_LIBRARIES) || (facts?.unread && snapshot.libraries.length === 0)) return 'Not analysed';
+  return saved(snapshot, 'libraries');
 }
 
 function policy(listing: Listing): string {

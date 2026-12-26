@@ -120,14 +120,15 @@ export function compare(before: Snapshot, now: Snapshot, labels: Map<string, str
   const hosts = everywhere ? [] : added('hosts', 'sites');
   if (hosts.length > 0 && !findings.some((f) => groupOf(f.rule) === 'host')) add('newSites', ...hosts);
   // Sites it can ask for later score only when they are every site. A new one is still worth a note.
-  const later = everywhere ? [] : added('optionalHosts', 'optional sites').filter((h) => h !== '*' && !before.hosts.includes(h));
+  const later = everywhere || before.optionalHosts.includes('*') ? [] : added('optionalHosts', 'optional sites').filter((h) => h !== '*' && !before.hosts.includes(h));
   if (later.length > 0) notes.push(`Can now ask for ${later.join(', ')}`);
   const grew = now.scriptBytes - before.scriptBytes;
   if (grew >= before.scriptBytes / 2 && grew >= 100 * 1024) add('codeGrew', `${kb(before.scriptBytes)} to ${kb(now.scriptBytes)}`);
   if (differs(before.name, now.name)) add('renamed', `${before.name} to ${now.name}`);
 
-  // Two cut lists say nothing about what was past the cut.
-  if (before.findings.length >= MAX_LIST || now.findings.length >= MAX_LIST) gaps.push('Too many findings to compare');
+  // Two cut lists say nothing about what was past the cut, unless it is the same package with the same totals.
+  const same = !newCode && before.version === now.version && AXES.every((axis) => before.points[axis] === now.points[axis]);
+  if (!same && (before.findings.length >= MAX_LIST || now.findings.length >= MAX_LIST)) gaps.push('Too many findings to compare');
   const cut = before.cut.permissions !== now.cut.permissions || before.cut.optional !== now.cut.optional;
   if (cut) gaps.push('Too many permissions to compare');
   const asked = cut ? [] : unique([...before.permissions, ...before.optional]);
@@ -143,6 +144,7 @@ export function compare(before: Snapshot, now: Snapshot, labels: Map<string, str
   return { points, tier: tierFor(points), findings, notes, gaps };
 }
 
+const AXES = ['reach', 'code', 'reputation'] as const;
 const CONTACT_NAMES = { publisher: 'Publisher', email: 'Contact email', website: 'Website', privacyPolicy: 'Privacy policy' };
 
 /** Findings that are the same thing at different strengths: optional and required, some sites and all, old and new copy. */

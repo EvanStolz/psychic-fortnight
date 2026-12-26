@@ -12,8 +12,8 @@ export interface Target {
 
 const CRX_ID = /^[a-p]{32}$/;
 export const isCrxId = (id: string): boolean => CRX_ID.test(id);
-/** Firefox add-on IDs are an email-like string or a braced GUID. */
-export const GECKO_ID = /^(\{[0-9a-f-]{36}\}|[^\s@/]+@[^\s@/]+)$/i;
+/** Firefox add-on IDs are a braced GUID or an email-like string, which may have nothing before the @. */
+export const GECKO_ID = /^(\{[0-9a-f-]{36}\}|[^\s@/]*@[^\s@/]+)$/i;
 /** Firefox allows names in any script. */
 const AMO_SLUG = /^[\p{L}\p{M}\p{N}_.~-]{1,200}$/u;
 /** What the browsers' own extension pages show in the address bar. */

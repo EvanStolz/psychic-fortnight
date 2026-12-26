@@ -90,6 +90,7 @@ export default function ProofPage() {
           </div>
         ))}
       </div>
+      <p className="note">The malware list has no Firefox add-ons, so none of those were looked for on it. The figures leave that out.</p>
       <table className="tb spaced">
         <thead>
           <tr>
