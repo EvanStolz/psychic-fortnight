@@ -7,7 +7,7 @@ import { Tally } from './findings';
 import { sha256 } from './hash';
 import { oncePerRule, plainPath, plural } from './helpers';
 import type { LibraryDb } from './libs';
-import { LibraryFinder, scoreLibraries } from './libs';
+import { LibraryFinder, NO_LIBRARIES, scoreLibraries } from './libs';
 import type { BadList } from './lists';
 import { analyseManifest, parseManifest } from './manifest';
 import type { CodeReading, LibraryReading, Readings } from './reading';
@@ -181,13 +181,15 @@ export async function begin(input: AnalyseInput): Promise<Started> {
     if (code.unreadable.length > 0) gaps.push(`${plural(code.unreadable.length, 'script')} could not be read: ${code.unreadable.slice(0, 3).join(', ')}`);
     if (code.unreadableRules.length > 0) gaps.push(`${plural(code.unreadableRules.length, 'rule file')} could not be read: ${code.unreadableRules.slice(0, 3).join(', ')}`);
     if (first.unsafePaths.length > 0) gaps.push(`${plural(first.unsafePaths.length, 'file')} with unsafe paths skipped`);
-    if (!libraries) gaps.push('Library check did not run');
+    const { unreadScripts } = manifest;
+    if (unreadScripts.length > 0) gaps.push(`${plural(unreadScripts.length, 'script')} without a .js ending not read: ${unreadScripts.slice(0, 3).join(', ')}`);
+    if (!libraries) gaps.push(NO_LIBRARIES);
     const tally = new Tally(code.code);
     scoreLibraries(libraries?.hits ?? [], tally);
 
     const report = reportWith({ tally, gaps }, code.scripts, code.hardFails, new Evidence(code.seen));
     const lists = { ...manifest.asks, domains: code.domains, libraries: libraries?.seen ?? [] };
-    const facts = { work: sitesRead(manifest.patterns, WORK_SITES), ai: sitesRead(manifest.patterns, AI_SITES), ...code.services, tooLarge: code.tooLarge };
+    const facts = { work: sitesRead(manifest.patterns, WORK_SITES), ai: sitesRead(manifest.patterns, AI_SITES), ...code.services, unread: code.tooLarge + unreadScripts.length };
     return { ...report, facts, snapshot: await takeSnapshot(report, info, lists, code) };
   };
 
@@ -216,6 +218,6 @@ const ICON_TYPES = new Map([['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg'
 
 function iconDataUrl(path: string, bytes: Uint8Array | undefined): string | null {
   const type = ICON_TYPES.get(path.slice(path.lastIndexOf('.') + 1).toLowerCase());
-  if (!bytes || !type || bytes.length > MAX_ICON_BYTES) return null;
+  if (!bytes?.length || !type || bytes.length > MAX_ICON_BYTES) return null;
   return `data:${type};base64,${btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))}`;
 }

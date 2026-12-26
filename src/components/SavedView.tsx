@@ -113,7 +113,8 @@ export function SavedView({ entry }: { entry: Entry }) {
 /** What came back when a tab asked the store for the current report. */
 type Asked = { report: Report } | { error: string } | null;
 
-function Waiting({ error, onRetry }: { error: string | null; onRetry: () => void }) {
+/** Shown until a report that was asked for comes. */
+export function Waiting({ error, onRetry }: { error: string | null; onRetry: () => void }) {
   if (!error) {
     return (
       <p className="status" role="status">

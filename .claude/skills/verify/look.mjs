@@ -1,5 +1,6 @@
 // Opens every page at 1280 and 390 pixels wide, saves a screenshot of each, and lists sideways scrolling and console errors.
-// Also lists requests that name a saved extension when the library is only opened, since web addresses are logged.
+// Also lists requests that name an extension in their address when the library or a checked list is opened, since web
+// addresses are logged.
 //
 //   node .claude/skills/verify/look.mjs <site address> <folder for screenshots>
 
@@ -41,7 +42,12 @@ const browser = await chromium.launch({ proxy });
 async function look(width) {
   const [empty, full] = await Promise.all([open(width), open(width)]);
   await full.addInitScript((library) => localStorage.setItem('crx-sniffer:list:v1', library), LIBRARY);
-  return Promise.all(Object.entries(PAGES).map(([name, path]) => visit(name === 'first' ? empty : full, name, path, width)));
+  return Promise.all([...Object.entries(PAGES).map(([name, path]) => visit(name === 'first' ? empty : full, name, path, width)), listed(empty, width)]);
+}
+
+async function slowly(route) {
+  await new Promise((done) => setTimeout(done, 1500));
+  await route.continue().catch(() => {});
 }
 
 async function open(width) {
@@ -53,6 +59,30 @@ async function open(width) {
   return context;
 }
 
+/** Checks a short list, opens a row, and fails when any request names an extension in its address or its referrer. */
+async function listed(context, width) {
+  const problems = [];
+  const page = await context.newPage();
+  const ids = SAVED.slice(0, 2);
+  page.on('console', (m) => m.type() === 'error' && !TOOLBAR.test(m.text()) && problems.push(`console: ${m.text()}`));
+  page.on('request', (r) => ids.some((id) => `${r.url()} ${r.headers().referer}`.includes(id)) && problems.push(`names a listed extension: ${r.url()}`));
+  await page.route((url) => url.pathname === '/' && !url.searchParams.has('q'), slowly);
+  await page.goto(new URL('/library/list', site).href);
+  await page.getByRole('textbox').fill(ids.join('\n'));
+  await page.getByRole('button', { name: 'Check 2' }).click();
+  await page.locator('table a').nth(1).waitFor({ timeout: 60_000 }).catch(() => problems.push('the list did not finish after 60 seconds'));
+  await page.screenshot({ path: `${folder}/listed-${width}.png`, fullPage: true });
+  await page.locator('table a').first().click();
+  await page.getByRole('button', { name: 'Findings' }).waitFor({ timeout: 10_000 }).catch(() => problems.push('a row does not open'));
+  await page.waitForTimeout(2000);
+  // A new tab does not have the list, so there the report is asked for.
+  await page.reload();
+  await page.getByRole('button', { name: 'Findings' }).waitFor({ timeout: 60_000 }).catch(() => problems.push('a row does not open in a new tab'));
+  await page.screenshot({ path: `${folder}/listed-report-${width}.png`, fullPage: true });
+  await page.close();
+  return { name: 'listed', width, problems };
+}
+
 async function visit(context, name, path, width) {
   const problems = [];
   const page = await context.newPage();
@@ -62,10 +92,7 @@ async function visit(context, name, path, width) {
     page.on('request', (r) => SAVED.some((id) => r.url().includes(id)) && problems.push(`names a saved extension: ${r.url()}`));
     // Once the menu's link to the home page has loaded ahead, Next.js can skip the saved ones, which are the same page with
     // an ID. Holding it back shows every request a slow connection would send.
-    await page.route((url) => url.pathname === '/' && !url.searchParams.has('q'), async (route) => {
-      await new Promise((done) => setTimeout(done, 1500));
-      await route.continue().catch(() => {});
-    });
+    await page.route((url) => url.pathname === '/' && !url.searchParams.has('q'), slowly);
   }
   const res = await page.goto(new URL(path, site).href, { waitUntil: 'load' });
   if (!res?.ok()) problems.push(`HTTP ${res?.status()}`);

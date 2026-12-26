@@ -1,21 +1,21 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { InputError, parseLink, parseTarget } from '@/lib/engine/input';
 import type { Report } from '@/lib/engine/types';
-import { SITE } from '@/lib/site';
-import { reportFor } from '@/lib/ui/bulk';
 import { errorIn, readReports, withoutCode } from '@/lib/ui/reports';
 import { sniffing } from '@/lib/ui/shared';
 import { keyOf } from '@/lib/ui/list';
-import { goTo, REPORT, syncPlace, usePlace } from '@/lib/ui/place';
+import { goTo, LISTED, REPORT, syncPlace, usePlace } from '@/lib/ui/place';
 import { useImport } from '@/lib/ui/useImport';
 import { useList } from '@/lib/ui/useList';
+import { useTitle } from '@/lib/ui/useTitle';
 import { AddToLibrary } from './AddToLibrary';
 import { Go } from './Go';
 import { Home, OtherWays, SearchForm } from './Home';
 import { LibraryView } from './LibraryView';
+import { ListedView } from './ListedView';
 import { FileBox } from './parts';
 import { ReportRow, ReportTable } from './ReportRow';
 import { ReportView } from './ReportView';
@@ -27,6 +27,17 @@ type State = { kind: 'idle' } | { kind: 'loading'; what: string } | { kind: 'err
 const SLOW_MS = 4000;
 
 const uploader = () => import('@/lib/ui/upload');
+
+/** Why this cannot be looked up, or null when it can. */
+function problemWith(text: string): string | null {
+  try {
+    parseTarget(text);
+    return null;
+  } catch (e) {
+    if (e instanceof InputError) return e.message;
+    throw e;
+  }
+}
 
 /** The home page: the library, one check, or one saved extension. Someone new sees how to start. */
 export function Check() {
@@ -42,8 +53,9 @@ export function Check() {
   const [slow, setSlow] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const libraryRef = useRef<HTMLInputElement>(null);
-  const [importProblem, setImportProblem] = useState<string | null>(null);
-  const importLibrary = useImport((text, bad) => setImportProblem(bad ? text : null));
+  /** Shown by the search box: what was typed there, or a library file, could not be used. */
+  const [problem, setProblem] = useState<string | null>(null);
+  const importLibrary = useImport((text, bad) => setProblem(bad ? text : null));
   const run = useRef(0);
   const place = usePlace();
   const { list, ready } = useList();
@@ -56,6 +68,7 @@ export function Check() {
   if (shownFor !== q) {
     setShownFor(q);
     setInput(q);
+    setProblem(null);
   }
 
   // Loaded ahead of time, so a file can be opened with the internet off.
@@ -72,10 +85,9 @@ export function Check() {
     const controller = new AbortController();
     const setState = (next: State) => setHeld({ key: q, state: next });
     void (async () => {
-      // Just checked as part of a list. Asking again still goes to the store.
-      const known = attempt === 0 ? reportFor(q) : null;
-      if (known) {
-        setState({ kind: 'done', report: known });
+      const typo = problemWith(q);
+      if (typo) {
+        setState({ kind: 'error', message: typo, retry: false });
         return;
       }
       setState({ kind: 'loading', what: 'Checking' });
@@ -106,7 +118,8 @@ export function Check() {
 
   const idle = state.kind === 'idle';
   const opened = idle ? list.find((e) => keyOf(e) === place) : undefined;
-  const isNew = idle && list.length === 0;
+  const listed = idle && place.startsWith(LISTED) ? parseLink(place.slice(LISTED.length)) : null;
+  const isNew = idle && !listed && list.length === 0;
 
   // The header dog sniffs whenever the first page, with its sitting dog, is not showing.
   useEffect(() => sniffing.set(!isNew), [isNew]);
@@ -127,19 +140,15 @@ export function Check() {
     if (ready) document.documentElement.classList.remove('away');
   }, [ready]);
 
-  // The tab and the browser's history name the extension.
-  const name = state.kind === 'done' ? state.report.package?.name : opened?.name;
-  useEffect(() => {
-    if (!name) return;
-    document.title = `${name} · ${SITE}`;
-    return () => {
-      document.title = SITE;
-    };
-  }, [name]);
+  useTitle(state.kind === 'done' ? state.report.package?.name : opened?.name);
 
   const submit = (value: string) => {
     const trimmed = value.trim();
     if (!trimmed) return;
+    // Said here, so what was pasted by mistake never leaves the browser.
+    const typo = problemWith(trimmed);
+    setProblem(typo);
+    if (typo) return;
     setInput(trimmed);
     window.scrollTo(0, 0);
     if (trimmed === q) setAttempt((n) => n + 1);
@@ -154,6 +163,7 @@ export function Check() {
     // Changes the address without asking the server for anything, so this works offline.
     goTo(`/?file=${step}`);
     setInput('');
+    setProblem(null);
     setState({ kind: 'loading', what: `Reading ${chosen.name}` });
     try {
       const { analyseUpload } = await uploader();
@@ -164,21 +174,24 @@ export function Check() {
     }
   };
 
-  const form = { value: input, onChange: setInput, onSubmit: () => submit(input), busy: loading };
+  const type = (value: string) => {
+    setInput(value);
+    setProblem(null);
+  };
+  const form = { value: input, onChange: type, onSubmit: () => submit(input), busy: loading };
   const openFile = () => fileRef.current?.click();
 
   const box = <FileBox box={fileRef} accept=".crx,.zip,.xpi" onPick={(chosen) => void upload(chosen)} />;
 
   if (opened) return <SavedView key={place} entry={opened} />;
+  if (listed) return <ListedView key={place} target={listed} />;
   if (state.kind === 'done' && place === REPORT) {
-    // Opened from a checked list, it goes back there.
-    const back = reportFor(q) ? <Link href="/library/list">Your list</Link> : <Go to="">Back</Go>;
-    return <ReportView key={`${key}:${state.report.package?.version}`} report={state.report} back={back} codeError={state.codeError} onRetry={() => submit(q)} />;
+    return <ReportView key={`${key}:${state.report.package?.version}`} report={state.report} back={<Go to="">Back</Go>} codeError={state.codeError} onRetry={() => submit(q)} />;
   }
   if (isNew) {
     return (
       <>
-        <Home {...form} onOpen={openFile} onImport={() => libraryRef.current?.click()} problem={importProblem} />
+        <Home {...form} onOpen={openFile} onImport={() => libraryRef.current?.click()} problem={problem} />
         {box}
         <FileBox box={libraryRef} accept=".json,application/json" onPick={(chosen) => void importLibrary(chosen)} />
       </>
@@ -188,6 +201,11 @@ export function Check() {
     <>
       <div className="top">
         <SearchForm {...form} placeholder={idle ? 'Add an extension' : 'Check another extension'} />
+        {problem ? (
+          <p className="error note" role="alert">
+            {problem}
+          </p>
+        ) : null}
         {idle ? (
           <div className="under">
             <OtherWays onOpen={openFile} />

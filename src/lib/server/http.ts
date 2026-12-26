@@ -5,6 +5,7 @@ import { attempt } from '@/lib/engine/helpers';
 import { ManifestError } from '@/lib/engine/manifest';
 import type { Report } from '@/lib/engine/types';
 import { FetchError } from './fetch';
+import { logError } from './log';
 
 /** A version's package never changes, but the malware list and listing do, so reports refresh every few hours. */
 export const CACHE_REPORT = 'public, max-age=0, s-maxage=21600, stale-while-revalidate=86400';
@@ -90,7 +91,7 @@ export function fromError(e: unknown): Response {
 function explain(e: unknown): { message: string; status: number; cache?: string } {
   if (e instanceof PackageError || e instanceof ManifestError) return { message: `The package could not be read: ${e.message}`, status: 422, cache: CACHE_SHORT };
   if (e instanceof FetchError) return { message: e.message, status: 502 };
-  console.error(`Unexpected error: ${e instanceof Error ? `${e.name}: ${e.message}` : 'unknown'}`);
+  logError(e);
   return { message: 'Something went wrong while checking this extension.', status: 500 };
 }
 

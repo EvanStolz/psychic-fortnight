@@ -109,7 +109,7 @@ export default function MethodPage() {
 
       <h2>Sources</h2>
       <p className="note">
-        Harmful extensions: <a href="https://github.com/toborrm9/malicious_extension_sentry">Malicious Extension Sentry</a> (CC BY 4.0). Library flaws:{' '}
+        Harmful extensions: <a href="https://github.com/toborrm9/malicious_extension_sentry">Malicious Extension Sentry</a> (CC BY 4.0), which covers Chrome and Edge but not Firefox. Library flaws:{' '}
         <a href="https://github.com/RetireJS/retire.js">retire.js</a>.
       </p>
     </>

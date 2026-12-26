@@ -1,6 +1,7 @@
 // Checks an extension against the MalExt Sentry list of removed and malicious extensions.
 
 import type { Tally } from './findings';
+import { GECKO_ID } from './input';
 import { hardFail, REPUTATION_RULES } from './rules';
 import type { HardFail } from './types';
 
@@ -20,6 +21,8 @@ interface ListEntry {
 export interface BadList {
   byId: Map<string, ListEntry>;
   bySha256: Map<string, ListEntry>;
+  /** Whether it holds any Firefox add-on. As of December 2026 it holds none. */
+  firefox: boolean;
 }
 
 export class ListError extends Error {}
@@ -31,7 +34,7 @@ export function parseMalExt(csv: string): BadList {
     if (!header.includes(name)) throw new ListError(`The malware list has no ${name} column.`);
     return header.indexOf(name);
   }) as [number, number, number, number, number];
-  const list: BadList = { byId: new Map(), bySha256: new Map() };
+  const list: BadList = { byId: new Map(), bySha256: new Map(), firefox: false };
   for (const row of rows) {
     const cell = (at: number): string => (row[at] ?? '').trim();
     const id = cell(idAt).toLowerCase();
@@ -44,6 +47,7 @@ export function parseMalExt(csv: string): BadList {
     if (/^[0-9a-f]{64}$/.test(sha256)) list.bySha256.set(sha256, entry);
   }
   if (list.byId.size === 0) throw new ListError('The malware list has no entries.');
+  list.firefox = [...list.byId.keys()].some((id) => GECKO_ID.test(id));
   return list;
 }
 
@@ -65,7 +69,7 @@ export function checkLists(list: BadList, id: string | null, sha256: string | nu
   return [];
 }
 
-/** RFC 4180 CSV: quoted fields, doubled quotes, and line breaks inside quotes. */
+/** RFC 4180 CSV: quoted fields, doubled quotes, and line breaks inside quotes. A quote left open would hide every row after it. */
 export function parseCsv(csv: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -91,6 +95,7 @@ export function parseCsv(csv: string): string[][] {
       field = '';
     } else field += c;
   }
+  if (quoted) throw new ListError('The malware list ends inside a quote.');
   row.push(field);
   if (row.length > 1 || row[0] !== '') rows.push(row);
   return rows;

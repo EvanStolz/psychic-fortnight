@@ -112,6 +112,7 @@ async function score(index, shares) {
   const vite = await createServer({ configFile: false, logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true }, resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } }, appType: 'custom' });
   const { analyse } = await vite.ssrLoadModule('/src/lib/engine/analyse.ts');
   const { badList, libraryDb } = await vite.ssrLoadModule('/src/lib/server/feeds.ts');
+  const { isLasting } = await vite.ssrLoadModule('/src/lib/engine/reputation.ts');
   const { currentRelease, downloadPackage, fetchListing } = await vite.ssrLoadModule('/src/lib/server/stores.ts');
   for (const [store, id] of todo) {
     const line = await one(store, id).catch((e) => ({ store, id, error: e instanceof Error ? e.message : String(e) }));
@@ -129,9 +130,10 @@ async function score(index, shares) {
     const bytes = await downloadPackage(store, release.download, release.sha256);
     const started = performance.now();
     const report = await analyse({ bytes, store, id: release.id, libraries: await libraryDb(), badList: await badList(), listing: listing ?? release.listing ?? (await fetchListing(store, id)) });
+    // The malware list never has Firefox add-ons. The Proof page says so once, apart from the checks that failed.
     const axes = Object.fromEntries(['reach', 'code', 'reputation'].map((n) => {
       const a = report.axes[n];
-      return [n, { status: a.status, points: a.points, tier: a.tier, gaps: a.gaps, findings: a.findings.map((f) => [f.rule, f.points, f.label]) }];
+      return [n, { status: a.status, points: a.points, tier: a.tier, gaps: a.gaps.filter((g) => !isLasting(g)), findings: a.findings.map((f) => [f.rule, f.points, f.label]) }];
     }));
     return {
       store, id: release.id, name: report.package?.name ?? null, description: report.package?.description ?? '', version: release.version, users: report.listing?.users ?? null, manifest: report.package?.manifestVersion ?? null,

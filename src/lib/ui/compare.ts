@@ -3,6 +3,7 @@
 import type { Change } from '@/lib/engine/change';
 import { compareReport, compareStore, isQuiet, NOT_SHOWN } from '@/lib/engine/change';
 import { unique } from '@/lib/engine/helpers';
+import { isLasting } from '@/lib/engine/reputation';
 import { HARD_FAILS } from '@/lib/engine/rules';
 import type { Snapshot } from '@/lib/engine/snapshot';
 import type { Report } from '@/lib/engine/types';
@@ -45,15 +46,18 @@ const nothingNew = (change: Change): boolean => isQuiet({ ...change, gaps: chang
 
 /** A gap that comes back with every report on the same scripts. */
 const UNREAD = /^\d+ scripts? could not be read/;
+/** One about a script whose text is not part of the comparison, so it may have changed. */
+const UNNAMED = /^\d+ scripts? without a \.js ending/;
 
 /**
  * What a report did not check, leaving out what cannot have changed since the save. In the same version that is the whole
  * package. In a new one with the same scripts, it is only a script that could not be read either time.
  */
 function gapsIn({ axes: { reach, code, reputation }, package: pkg, snapshot }: Report, saved?: Entry): string[] {
+  const reputed = saved ? reputation.gaps.filter((g) => !isLasting(g)) : reputation.gaps;
   const sameScripts = Boolean(saved?.baseline) && saved?.baseline?.scriptsHash === snapshot?.scriptsHash;
-  if (sameScripts && saved?.version === pkg?.version) return unique(reputation.gaps);
-  return unique([...reach.gaps, ...code.gaps.filter((g) => !sameScripts || !UNREAD.test(g)), ...reputation.gaps]);
+  if (sameScripts && saved?.version === pkg?.version) return unique(reputed);
+  return unique([...reach.gaps, ...code.gaps.filter((g) => !sameScripts || !UNREAD.test(g)), ...reputed]);
 }
 
 const hasBaseline = (e: Entry): e is Entry & { baseline: Snapshot } => e.baseline !== null;
@@ -97,7 +101,7 @@ export const savedFails = (entry: Entry): string[] => (entry.baseline?.hardFails
 export function afterSaving(report: Report, saved?: Entry): Update | null {
   if (report.uploaded) return null;
   // On a first save there is no earlier code, so a script that cannot be read hides no change.
-  const gaps = gapsIn(report, saved).filter((g) => saved || !UNREAD.test(g));
+  const gaps = gapsIn(report, saved).filter((g) => saved || !(UNREAD.test(g) || UNNAMED.test(g) || isLasting(g)));
   return gaps.length > 0 ? { kind: 'failed', reason: gaps.join('. ') } : { kind: 'same' };
 }
 
@@ -125,9 +129,10 @@ export async function checkEntry(entry: Entry, ask: Ask): Promise<Update> {
       return { kind: 'unsaved', version, alert: alerts.join(', ') || null, report: null };
     }
     const change = compareStore(entry.baseline, { listing: now.listing, findings: now.findings, hardFails: now.hardFails.map((f) => f.rule) });
-    if (now.gaps.length > 0) {
-      if (change.findings.length === 0) return { kind: 'failed', reason: now.gaps.join('. ') };
-      return { kind: 'changed', version, change: { ...change, gaps: unique([...change.gaps, ...now.gaps]) }, report: null };
+    const gaps = now.gaps.filter((g) => !isLasting(g));
+    if (gaps.length > 0) {
+      if (change.findings.length === 0) return { kind: 'failed', reason: gaps.join('. ') };
+      return { kind: 'changed', version, change: { ...change, gaps: unique([...change.gaps, ...gaps]) }, report: null };
     }
     if (isQuiet(change)) return { kind: 'same' };
     const full = version ? await ask(true).catch(() => null) : null;

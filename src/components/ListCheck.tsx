@@ -8,7 +8,7 @@ import { parseTargets } from '@/lib/engine/input';
 import type { Bulk, Item, Outcome } from '@/lib/ui/bulk';
 import { checkList, clearList, inOrder, listCount, listCsv, MAX_LIST, reportsToAdd, storeNames, useBulk } from '@/lib/ui/bulk';
 import { download } from '@/lib/ui/download';
-import { REPORT } from '@/lib/ui/place';
+import { listedPlace } from '@/lib/ui/place';
 import { useList } from '@/lib/ui/useList';
 import { useSave } from '@/lib/ui/useSave';
 import { Icon } from './parts';
@@ -137,7 +137,7 @@ function Row({ item: { target, outcome } }: { item: Item & { outcome: Outcome } 
   if (outcome.kind === 'report') {
     const { report } = outcome;
     const link = (name: string) => (
-      <Link href={`/?q=${encodeURIComponent(`${report.store}:${report.id}`)}#${REPORT}`} prefetch={false}>
+      <Link href={listedPlace(`${report.store}:${report.id}`)} prefetch={false}>
         {name}
       </Link>
     );

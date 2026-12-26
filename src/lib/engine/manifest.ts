@@ -24,6 +24,8 @@ export interface ManifestResult {
   hardFails: HardFail[];
   /** Permissions the rules do not know. */
   unknown: string[];
+  /** Scripts it names that are not read, since their names do not say they are scripts. Browsers may run them all the same. */
+  unreadScripts: string[];
   /** Files holding declarativeNetRequest rules, to check for header stripping. */
   ruleFiles: string[];
   /**
@@ -39,6 +41,13 @@ export interface ManifestResult {
 
 /** The stores allow 132 characters, and Firefox a few more. */
 const MAX_DESCRIPTION = 300;
+/** The stores allow 75 characters, and the library keeps this many. */
+const MAX_NAME = 200;
+const MAX_VERSION = 64;
+/** The IDs Firefox accepts, which is stricter than what someone may paste. */
+const VALID_ID = /^(\{[0-9a-f-]{36}\}|[a-z0-9._-]{0,99}@[a-z0-9._-]{1,99})$/i;
+
+export const SCRIPT = /\.(m|c)?js$/i;
 
 export class ManifestError extends Error {}
 
@@ -104,8 +113,8 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
   const mv = typeof manifest.manifest_version === 'number' ? manifest.manifest_version : 2;
   const contentScripts = records(manifest.content_scripts);
   // Host patterns also hide in the permission lists of Manifest V2.
-  const asked = strings(manifest.permissions);
-  const askedLater = strings(manifest.optional_permissions);
+  const asked = permissionNames(manifest.permissions);
+  const askedLater = permissionNames(manifest.optional_permissions);
   const permissions = asked.filter((p) => !isHostPattern(p));
   const atInstall = new Set(permissions);
   const later = askedLater.filter((p) => !isHostPattern(p));
@@ -132,6 +141,9 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
   if (isRecord(external) && (strings(external.ids).includes('*') || hostReach(strings(external.matches)).all)) reach.add('external-any');
   if (mv < 3) reach.add('mv2');
 
+  const background = isRecord(manifest.background) ? manifest.background : {};
+  const scripts = [...contentScripts.flatMap((cs) => strings(cs.js)), ...strings(background.scripts), ...strings([background.service_worker])];
+
   const code = new Tally();
   const remote = remoteScriptSources(manifest.content_security_policy);
   if (remote.length > 0) code.add('csp-remote', `manifest.json: ${remote.join(' ')}`);
@@ -145,9 +157,9 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
 
   return {
     info: {
-      name: message(string(manifest.name) ?? 'Unnamed'),
+      name: message(string(manifest.name) ?? 'Unnamed').slice(0, MAX_NAME),
       description: description.startsWith('__MSG_') ? '' : description.trim().slice(0, MAX_DESCRIPTION),
-      version: string(manifest.version) ?? '0',
+      version: (string(manifest.version) ?? '0').slice(0, MAX_VERSION),
       manifestVersion: mv,
       geckoId: geckoId(manifest),
       icon: pickIcon(manifest.icons),
@@ -156,11 +168,17 @@ export function analyseManifest(manifest: JsonObject, files: Map<string, Uint8Ar
     code,
     hardFails: offStoreUpdates(manifest, chromium),
     unknown: unique(everyPermission).filter((p) => !permissionRule(p) && !NO_REACH.has(p)),
+    unreadScripts: unique(scripts).filter((path) => !SCRIPT.test(path)),
     ruleFiles: isRecord(network) ? records(network.rule_resources).flatMap((r) => string(r.path) ?? []) : [],
     webScripts: ownPagesAreSafe ? contentScripts.flatMap((cs) => strings(cs.js)) : null,
     asks: { permissions, optional: later, hosts: hostNames(hosts), optionalHosts: hostNames(hostsLater) },
     patterns: hosts,
   };
+}
+
+/** A few permissions are written with their settings, such as `{"fileSystem": ["write"]}`. */
+function permissionNames(list: unknown): string[] {
+  return Array.isArray(list) ? list.flatMap((p) => (typeof p === 'string' ? p : isRecord(p) ? Object.keys(p) : [])) : [];
 }
 
 export function isHostPattern(p: string): boolean {
@@ -189,7 +207,7 @@ function geckoSettings(manifest: JsonObject): JsonObject[] {
 }
 
 export function geckoId(manifest: JsonObject): string | null {
-  return strings(geckoSettings(manifest).map((gecko) => gecko.id))[0] ?? null;
+  return strings(geckoSettings(manifest).map((gecko) => gecko.id)).find((id) => VALID_ID.test(id)) ?? null;
 }
 
 /** Updates served from anywhere but the store let the publisher ship unreviewed code. */

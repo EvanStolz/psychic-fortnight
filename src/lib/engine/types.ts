@@ -95,8 +95,8 @@ export interface Facts extends Services {
   /** Well-known work and AI sites it can read. `*` stands for every site. */
   work: string[];
   ai: string[];
-  /** Scripts too large to look through, so a service could be missing. */
-  tooLarge: number;
+  /** Scripts not looked through, so a service, a domain or a library could be missing. */
+  unread: number;
 }
 
 export interface Report {

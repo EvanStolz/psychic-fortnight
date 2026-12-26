@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
+import { LIST_GAPS } from '@/lib/engine/reputation';
 import type { UpdateResult } from '@/lib/update';
 import { POST } from './route';
 
@@ -13,7 +14,7 @@ describe('update check', () => {
     const { result } = await ask({ store, id, version: '1.0' });
     if (result.status !== 'report') throw new Error(result.status);
     expect(result.report.snapshot?.listing?.publisher).toBeTruthy();
-    expect((await ask({ store, id, version: result.report.package?.version })).result).toMatchObject({ status: 'same', gaps: [], hardFails: [], listing: { name: expect.any(String) } });
+    expect((await ask({ store, id, version: result.report.package?.version })).result).toMatchObject({ status: 'same', gaps: store === 'firefox' ? [LIST_GAPS.firefox] : [], hardFails: [], listing: { name: expect.any(String) } });
   });
 
   it('gives a Firefox add-on asked for by its short name its real ID', async () => {

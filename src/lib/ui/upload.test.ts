@@ -33,6 +33,8 @@ describe('opening a file', () => {
     const { id, file } = await pack();
     expect((await analyseUpload(file)).axes.reputation.gaps).toContain('Not listed in a store');
     expect(calls.map((c) => c.url).sort()).toEqual([`/api/listing/chrome/${id}`, `/api/listing/edge/${id}`, MALEXT_URL, RETIRE_URL].sort());
+    // A copy the browser kept may be months old.
+    expect(calls.every(({ init }) => init?.cache === undefined)).toBe(true);
     expect(calls.every(({ init }) => init?.body === undefined && (init?.method ?? 'GET') === 'GET')).toBe(true);
   });
 });

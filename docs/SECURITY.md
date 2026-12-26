@@ -29,7 +29,8 @@ Extension packages, store listings, the two public lists, pasted text and saved 
 | The page contacting someone else | A Content-Security-Policy allows this site and the two lists. | `next.config.ts` |
 | A name that runs as a spreadsheet formula | CSV export turns it into plain text. | `src/lib/ui/exports.ts` |
 
-A check that could not run shows as not analysed. It never counts as a pass.
+A check that could not run shows as not analysed. It never counts as a pass. [PROMISES.md](PROMISES.md) lists what we rely on
+and how each was tested.
 
 ## What we know about visitors
 
@@ -42,8 +43,9 @@ A check that could not run shows as not analysed. It never counts as a pass.
   the library, and opening the findings of a saved extension, send one ID at a time in the request body, which is not in
   those logs. Opening the library or an extension's history sends no ID: the page address names it only after `#`, which
   browsers do not send.
-- Our own log lines say that a public list failed to load, or give the name and message of an unexpected error. They do not
-  add the extension or the visitor's address.
+- Our own log lines say that a public list failed to load, or where our code met an unexpected error. They leave out the
+  error's message, which could quote the extension, and never hold the visitor's address.
+- The site sends no `Referer` header, which would repeat the ID of a checked link.
 
 The [Privacy page](https://crxsniffer.com/privacy) says the same for visitors and shows how to check it.
 
@@ -58,6 +60,7 @@ The [Privacy page](https://crxsniffer.com/privacy) says the same for visitors an
 - Edge sends packages over plain HTTP. The signature check catches a changed one, but not an older signed version sent in
   its place. The report names the version it read.
 - A download's host is checked at the start, but not again if the store redirects it.
+- The malware list holds no Firefox add-ons. Reports on them say it was not analysed.
 - The two public lists, retire.js and MalExt Sentry, are taken as they are. A mistake there becomes a mistake here.
 - Opening a file asks GitHub for those two lists, so GitHub sees the visitor's IP address, but not the file or its ID.
 - Next.js needs inline scripts, so the Content-Security-Policy allows them.

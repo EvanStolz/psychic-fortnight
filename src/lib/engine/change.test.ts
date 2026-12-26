@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compare, compareStore, isQuiet } from './change';
 import type { Snapshot } from './snapshot';
+import { MAX_LIST } from './snapshot';
 import type { Listing } from './types';
 
 const base: Snapshot = {
@@ -13,6 +14,31 @@ const listing = (over: Partial<NonNullable<Snapshot['listing']>>) => ({ listing:
 const change = (now: Partial<Snapshot>, before: Partial<Snapshot> = {}) => compare({ ...base, ...before }, { ...base, version: '2', ...now }, labels);
 const rules = (now: Partial<Snapshot>, before?: Partial<Snapshot>) => change(now, before).findings.map((f) => [f.rule, f.points]);
 const withFindings = (...f: [string, number][]) => ({ findings: [...base.findings, ...f] });
+
+describe('what could be missed', () => {
+  it('names a site it can newly ask for, unless it had it already', () => {
+    expect(change({ optionalHosts: ['bank.example'] })).toMatchObject({ points: 0, notes: ['Can now ask for bank.example', 'Scripts are the same'] });
+    expect(change({ optionalHosts: ['a.example', '*'] }).notes).toEqual(['Scripts are the same']);
+    expect(change({ optionalHosts: ['bank.example'] }, { hosts: ['*'] }).notes).toEqual(['Scripts are the same']);
+    expect(change({ optionalHosts: ['bank.example'] }, { optionalHosts: ['*'] })).toMatchObject({ notes: ['Scripts are the same'], gaps: [] });
+  });
+
+  it('says so when a list was cut before the end', () => {
+    const cut = (key: 'permissions' | 'optional' | 'hosts' | 'optionalHosts' | 'domains') => change({ cut: { [key]: 'two' } }, { cut: { [key]: 'one' } }).gaps;
+    expect(cut('permissions')).toEqual(['Too many permissions to compare']);
+    expect(cut('optional')).toEqual(['Too many permissions to compare']);
+    expect(cut('optionalHosts')).toEqual(['Too many optional sites to compare']);
+    expect(cut('hosts')).toEqual(['Too many sites to compare']);
+    expect(cut('domains')).toEqual(['Too many domains to compare']);
+    expect(change({ findings: Array.from({ length: MAX_LIST }, (_, i) => [`lib:x${i}`, 0]) }).gaps).toEqual(['Too many findings to compare']);
+  });
+
+  it('knows a package with a great many findings when nothing about it moved', () => {
+    const many: Partial<Snapshot> = { version: '1', findings: Array.from({ length: MAX_LIST }, (_, i) => [`lib:x${i}`, 0]) };
+    expect(isQuiet(change(many, many))).toBe(true);
+    for (const moved of [{ version: '2' }, { scriptsHash: 'two' }, { points: { ...base.points, code: 5 } }]) expect(change({ ...many, ...moved }, many).gaps).toEqual(['Too many findings to compare']);
+  });
+});
 
 describe('what scores', () => {
   it('gives nothing for a routine fix', () => {

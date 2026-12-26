@@ -30,5 +30,9 @@ export function goTo(address: string): void {
   window.scrollTo(0, 0);
 }
 
+/** Starts the place of a report opened from a checked list. The extension's key follows. */
+export const LISTED = 'list:';
+export const listedPlace = (key: string): string => `/#${encodeURIComponent(LISTED + key)}`;
+
 /** The address of a saved extension, by its key. */
 export const savedPlace = (key: string): string => `/#${encodeURIComponent(key)}`;

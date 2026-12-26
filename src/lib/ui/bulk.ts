@@ -2,11 +2,13 @@
 
 import { plural } from '@/lib/engine/helpers';
 import type { Target } from '@/lib/engine/input';
+import { isLasting } from '@/lib/engine/reputation';
 import type { HardFail, Report, Store, Tier } from '@/lib/engine/types';
 import type { UpdateResult } from '@/lib/update';
 import { askPatiently, forEachOf } from './ask';
 import { entryOf } from './compare';
 import { toCsv } from './exports';
+import { gapsOf } from './rows';
 import { reportSummary, STORE_NAME, STORE_SITE, TIER_STEPS } from './format';
 import type { Entry } from './list';
 import { keyOf } from './list';
@@ -60,7 +62,7 @@ export async function checkTarget({ store, id, assumed }: Target, ask: Ask): Pro
       if (now.status !== 'gone') return { kind: 'failed', reason: 'The check failed' };
       for (const f of now.hardFails) hardFails.set(f.rule, f);
       // Without the malware list, "not in the store" is only half an answer.
-      const gap = now.gaps[0];
+      const gap = now.gaps.find((g) => !isLasting(g));
       if (gap && s === stores.at(-1)) return { kind: 'failed', reason: `Not in ${storeNames(stores)}. ${gap}` };
     }
     return { kind: 'gone', stores, hardFails: [...hardFails.values()] };
@@ -153,11 +155,13 @@ export function listCount({ items, left, running, waiting }: Bulk): string {
   const hard = count((o) => o.kind !== 'failed' && (o.kind === 'gone' ? o.hardFails : o.report.hardFails).length > 0);
   const gone = count((o) => o.kind === 'gone');
   const failed = count((o) => o.kind === 'failed');
+  const partly = count((o) => o.kind === 'report' && gapsOf(o.report).some((g) => !isLasting(g)));
   const high = count((o) => o.kind === 'report' && o.report.hardFails.length === 0 && [o.report.axes.code, o.report.axes.reputation].some((a) => steps(a.tier) >= TIER_STEPS.high));
   const found = [
     hard > 0 && plural(hard, 'hard fail'),
     gone > 0 && `${gone} not in a store`,
     failed > 0 && `${failed} could not be checked`,
+    partly > 0 && `${partly} partly analysed`,
     high > 0 && `${high} with High warnings`,
   ].filter(Boolean);
   const sentences = [plural(rows.length, 'extension'), found.join(', '), left > 0 && `${left} past the first ${MAX_LIST} were not checked`];

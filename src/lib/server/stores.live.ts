@@ -33,6 +33,11 @@ describe.each(CASES)('%s %s', (store, id) => {
   });
 });
 
-it('reports an unknown Chrome ID as gone', async () => {
-  expect(await currentRelease('chrome', 'a'.repeat(32))).toEqual({ status: 'gone' });
+// The stores do not say "gone" alike, and any other answer has to count as no answer. The second in each list was taken down.
+it.each<[Store, string]>([
+  ['chrome', 'a'.repeat(32)], ['chrome', 'cjpalhdlnbpafiamejdnhcphjbkeiagm'], ['edge', 'a'.repeat(32)],
+  ['firefox', 'no-such-add-on-here'], ['firefox', 'bypass-paywalls-clean'],
+])('reports what %s no longer has as gone: %s', async (store, id) => {
+  expect(await currentRelease(store, id)).toEqual({ status: 'gone' });
+  expect(await fetchListing(store, id)).toEqual({ status: 'gone' });
 });

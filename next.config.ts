@@ -40,7 +40,8 @@ const nextConfig: NextConfig = {
         source: '/(.*)',
         headers: [
           { key: 'Content-Security-Policy', value: POLICY },
-          { key: 'Referrer-Policy', value: 'same-origin' },
+          // The address of a check names the extension, and requests that follow would repeat it.
+          { key: 'Referrer-Policy', value: 'no-referrer' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
         ],
       },

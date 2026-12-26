@@ -5,7 +5,7 @@ import { unique } from './helpers';
 import { emailDomain } from './listing';
 import { CHANGE_RULES, FREE_EMAIL_DOMAINS, HARD_FAILS, LISTING_RULES, tierFor } from './rules';
 import type { Snapshot } from './snapshot';
-import { contacts } from './snapshot';
+import { contacts, MAX_LIST } from './snapshot';
 import type { Finding, Listing, Report, Tier } from './types';
 import { RULES_VERSION } from './types';
 
@@ -108,7 +108,7 @@ export function compare(before: Snapshot, now: Snapshot, labels: Map<string, str
   } else if (a && !now.findings.some(([rule]) => rule === 'gone')) gaps.push('Store listing did not load');
   else if (b) gaps.push('No earlier listing saved');
 
-  const added = (key: 'domains' | 'hosts', name: string): string[] => {
+  const added = (key: 'domains' | 'hosts' | 'optionalHosts', name: string): string[] => {
     if (before.cut[key] === now.cut[key]) return now[key].filter((x) => !before[key].includes(x));
     gaps.push(`Too many ${name} to compare`);
     return [];
@@ -119,12 +119,20 @@ export function compare(before: Snapshot, now: Snapshot, labels: Map<string, str
   const everywhere = before.hosts.includes('*') || now.hosts.includes('*');
   const hosts = everywhere ? [] : added('hosts', 'sites');
   if (hosts.length > 0 && !findings.some((f) => groupOf(f.rule) === 'host')) add('newSites', ...hosts);
+  // Sites it can ask for later score only when they are every site. A new one is still worth a note.
+  const later = everywhere || before.optionalHosts.includes('*') ? [] : added('optionalHosts', 'optional sites').filter((h) => h !== '*' && !before.hosts.includes(h));
+  if (later.length > 0) notes.push(`Can now ask for ${later.join(', ')}`);
   const grew = now.scriptBytes - before.scriptBytes;
   if (grew >= before.scriptBytes / 2 && grew >= 100 * 1024) add('codeGrew', `${kb(before.scriptBytes)} to ${kb(now.scriptBytes)}`);
   if (differs(before.name, now.name)) add('renamed', `${before.name} to ${now.name}`);
 
-  const asked = unique([...before.permissions, ...before.optional]);
-  const asks = [...now.permissions, ...now.optional];
+  // Two cut lists say nothing about what was past the cut, unless it is the same package with the same totals.
+  const same = !newCode && before.version === now.version && AXES.every((axis) => before.points[axis] === now.points[axis]);
+  if (!same && (before.findings.length >= MAX_LIST || now.findings.length >= MAX_LIST)) gaps.push('Too many findings to compare');
+  const cut = before.cut.permissions !== now.cut.permissions || before.cut.optional !== now.cut.optional;
+  if (cut) gaps.push('Too many permissions to compare');
+  const asked = cut ? [] : unique([...before.permissions, ...before.optional]);
+  const asks = cut ? [] : [...now.permissions, ...now.optional];
   const unscored = asks.filter((p) => !asked.includes(p) && !labels.has(`perm:${p}`) && !labels.has(`perm:${p}:optional`));
   if (unscored.length > 0) notes.push(`Also asks for ${unscored.join(', ')}`);
   const dropped = asked.filter((p) => !asks.includes(p));
@@ -136,6 +144,7 @@ export function compare(before: Snapshot, now: Snapshot, labels: Map<string, str
   return { points, tier: tierFor(points), findings, notes, gaps };
 }
 
+const AXES = ['reach', 'code', 'reputation'] as const;
 const CONTACT_NAMES = { publisher: 'Publisher', email: 'Contact email', website: 'Website', privacyPolicy: 'Privacy policy' };
 
 /** Findings that are the same thing at different strengths: optional and required, some sites and all, old and new copy. */
