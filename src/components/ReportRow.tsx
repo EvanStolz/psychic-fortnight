@@ -52,7 +52,10 @@ export function ReportRow({ report, link, action }: { report: Report; link: (nam
         <td title={axes.reach.status === 'partial' ? 'Not every check could run' : undefined}>
           <span className="lv">
             <span className="rw">{reachWord(axes.reach.share)}</span>
-            <span className="num">{axes.reach.points}</span>
+            <span className="num">
+              {axes.reach.points}
+              {axes.reach.status === 'partial' ? '+' : ''}
+            </span>
           </span>
         </td>
       )}

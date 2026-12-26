@@ -7,6 +7,7 @@ import { parseRetire, RETIRE_URL } from '@/lib/engine/libs';
 import { MALEXT_URL, parseMalExt } from '@/lib/engine/lists';
 import type { Fetched } from './fetch';
 import { asJson, asText, fetchLimited } from './fetch';
+import { logFeed } from './log';
 
 const TTL_MS = 6 * 60 * 60 * 1000;
 const MAX_FEED_BYTES = 32 * 1024 * 1024;
@@ -21,7 +22,7 @@ function feed<T>(name: string, url: string, parse: (answer: Fetched) => T | Prom
       if (answer.status !== 200) throw new Error(`HTTP ${answer.status}`);
       kept = { value: await parse(answer), expires: Date.now() + TTL_MS };
     } catch (e) {
-      console.error(`Feed ${name} failed to load: ${e instanceof Error ? e.message : 'unknown error'}`);
+      logFeed(name, e);
     }
     loading = null;
     // A stale copy beats no check at all.

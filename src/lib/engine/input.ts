@@ -11,8 +11,9 @@ export interface Target {
 }
 
 const CRX_ID = /^[a-p]{32}$/;
+export const isCrxId = (id: string): boolean => CRX_ID.test(id);
 /** Firefox add-on IDs are an email-like string or a braced GUID. */
-const GECKO_ID = /^(\{[0-9a-f-]{36}\}|[^\s@/]+@[^\s@/]+)$/i;
+export const GECKO_ID = /^(\{[0-9a-f-]{36}\}|[^\s@/]+@[^\s@/]+)$/i;
 /** Firefox allows names in any script. */
 const AMO_SLUG = /^[\p{L}\p{M}\p{N}_.~-]{1,200}$/u;
 /** What the browsers' own extension pages show in the address bar. */
@@ -75,7 +76,7 @@ const EDGE_PAGE = String.raw`edge:\/\/[^\s"'<>;,|]{0,200}?[a-p]{32}(?![a-z0-9])`
 const BARE = '(?<![a-z0-9])[a-p]{32}(?![a-z0-9])';
 
 /** Null for text that names no extension. */
-function parseLink(text: string): Target | null {
+export function parseLink(text: string): Target | null {
   try {
     return parseTarget(text);
   } catch (e) {

@@ -32,6 +32,9 @@ interface Library {
 
 export type LibraryDb = Library[];
 
+/** What the report says when there was no database to match against. */
+export const NO_LIBRARIES = 'Library check did not run';
+
 export class LibraryDbError extends Error {}
 
 /** Validates and compiles the retire.js JSON. Patterns that do not compile are skipped. */
@@ -78,7 +81,6 @@ export class LibraryFinder {
 
   /** `grams` holds `source`, which is null when the file is too large to look through. Its name is still checked. */
   read(path: string, source: string | null, grams: Grams): void {
-    if (!/\.m?js$/i.test(path)) return;
     for (const { name, filename, filecontent, vulnerabilities: known } of this.db) {
       const possible = filecontent.filter(({ needs }) => source !== null && needs.every((t) => grams.mayContain(t)));
       const version = firstMatch(filename, fileName(path)) ?? firstMatch(possible.map((p) => p.re), source ?? '');

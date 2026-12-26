@@ -104,7 +104,7 @@ export const OTHER_UPDATES = {
 export async function checkPackage({ manifest, files, listing }: Package): Promise<Report> {
   const entries = Object.entries({ 'manifest.json': JSON.stringify({ manifest_version: 3, name: 'T', version: '1', ...manifest }), ...files });
   const bytes = zipSync(Object.fromEntries(entries.map(([path, body]) => [path, strToU8(body)])));
-  return analyse({ bytes, store: null, id: null, libraries: [], badList: { byId: new Map(), bySha256: new Map() }, listing: listing ? { status: 'ok', listing } : { status: 'none' } });
+  return analyse({ bytes, store: null, id: 'a'.repeat(32), libraries: [], badList: { byId: new Map(), bySha256: new Map(), firefox: false }, listing: listing ? { status: 'ok', listing } : { status: 'none' } });
 }
 
 /** What the library would show for the update that carried the attack. */

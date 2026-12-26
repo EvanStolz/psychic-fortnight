@@ -3,6 +3,7 @@
 import type { ScoredAxis } from '@/lib/engine/axes';
 import { kindOf } from '@/lib/engine/kinds';
 import { amongKind, PEERS, reachWord, shareBelow, shareEqual } from '@/lib/engine/peers';
+import { LIST_GAPS } from '@/lib/engine/reputation';
 import { tierFor } from '@/lib/engine/rules';
 import type { Axis, Report, Store, Tier } from '@/lib/engine/types';
 
@@ -110,10 +111,8 @@ export function listLine(report: Report): string {
   const listed = report.axes.reputation.findings.find((f) => f.rule.startsWith('listed-'));
   if (report.hardFails.some((f) => f.rule === 'malware')) return 'Listed as harmful';
   if (listed) return listed.label;
-  return report.axes.reputation.status === 'not-analysed' || report.axes.reputation.gaps.includes(LIST_GAP) ? 'Not analysed' : 'Not on any';
+  return report.axes.reputation.gaps.some((g) => Object.values(LIST_GAPS).includes(g)) ? 'Not analysed' : 'Not on any';
 }
-
-const LIST_GAP = 'Malware list did not load';
 
 /** The short summary saved with a library entry. */
 export function reportSummary(report: Report): string {

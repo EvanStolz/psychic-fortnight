@@ -184,7 +184,8 @@ describe('a script nested very deep', () => {
       return analyseCode(new Map([['a.js', strToU8(`${labels};eval(x)`)]]), []).unreadable.length === 0;
     });
     expect([read[0], read.at(-1)]).toEqual([true, false]);
-  });
+    // About how deep it reads, not how fast. A slow computer needs longer than the usual five seconds.
+  }, 30_000);
 });
 
 describe('text made to keep the reader busy', async () => {

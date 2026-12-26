@@ -8,7 +8,7 @@ import { Grams } from './grams';
 import { conditionFrom, isSecurityHeader, limitedTo } from './headers';
 import { attempt, fileName, isRecord, oncePerRule, plainPath } from './helpers';
 import type { LibraryFinder } from './libs';
-import { parseLooseJson } from './manifest';
+import { parseLooseJson, SCRIPT } from './manifest';
 import type { ScriptFacts } from './nodes';
 import { ODD_NAME, ScriptReader } from './nodes';
 import { ALWAYS_PARSE, findPlaces } from './prefilter';
@@ -41,8 +41,6 @@ export interface CodeResult {
   /** The lines behind each finding and hard fail. */
   seen: Evidence;
 }
-
-export const SCRIPT = /\.(m|c)?js$/i;
 
 type Files = Map<string, Uint8Array>;
 

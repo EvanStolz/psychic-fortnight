@@ -23,6 +23,9 @@ export interface Release {
   listing: ListingResult | null;
 }
 
+/** An answer in a form we do not know says nothing, least of all that an extension is gone. */
+const UNCLEAR = 'The store sent an answer that could not be read.';
+
 type Lookup = { status: 'ok'; release: Release } | typeof GONE;
 const GONE = { status: 'gone' } as const;
 
@@ -41,14 +44,19 @@ export async function currentRelease(store: Store, id: string): Promise<Lookup> 
     const json = asJson(res);
     const listing = parseEdgeListing(json, id);
     const version = edgeVersion(json);
-    if (!listing || !version) return GONE;
+    if (!listing || !version) throw new FetchError(UNCLEAR, res.status);
     return { status: 'ok', release: { id, version, download: edgeDownloadUrl(id), sha256: null, listing: { status: 'ok', listing } } };
   }
   const res = await fetchLimited(amoDetailsUrl(id), MAX_PAGE_BYTES);
-  if ([401, 403, 404].includes(res.status)) return GONE;
+  if (res.status === 404) return GONE;
+  const json = attempt(() => asJson(res));
+  // One that was taken down is refused, and the store says so. Without that, something else is in the way.
+  if ([401, 403].includes(res.status) && isRecord(json) && 'is_disabled_by_mozilla' in json) return GONE;
   if (res.status !== 200) throw new FetchError('Firefox Add-ons did not answer the version check.', res.status);
-  const amo = parseAmoListing(asJson(res));
-  if (!amo) return GONE;
+  // It can have a page and no version to install.
+  if (isRecord(json) && typeof json.guid === 'string' && !json.current_version) return GONE;
+  const amo = parseAmoListing(json);
+  if (!amo) throw new FetchError(UNCLEAR, res.status);
   return { status: 'ok', release: { id: amo.guid, version: amo.version, download: amo.xpi, sha256: null, listing: { status: 'ok', listing: amo.listing } } };
 }
 
@@ -96,8 +104,10 @@ export async function fetchListing(store: Store, id: string): Promise<ListingRes
       const res = await fetchLimited(listingUrl('chrome', id), MAX_PAGE_BYTES);
       if (res.status === 404) return GONE;
       if (res.status !== 200) return { status: 'error', reason: `the store answered ${res.status}` };
-      const listing = parseChromeListing(asText(res), id);
-      return listing ? { status: 'ok', listing } : GONE;
+      const html = asText(res);
+      const listing = parseChromeListing(html, id);
+      if (listing) return { status: 'ok', listing };
+      return isEmptyChromePage(html, id) ? GONE : { status: 'error', reason: 'its page could not be read' };
     }
     const lookup = await currentRelease(store, id);
     if (lookup.status === 'gone') return GONE;
@@ -115,15 +125,20 @@ function edgeDownloadUrl(id: string): string {
   return `https://edge.microsoft.com/extensionwebstorebase/v1/crx?response=redirect&prod=chromiumcrx&prodchannel=&x=id%3D${id}%26installsource%3Dondemand%26uc`;
 }
 
-/** Reads Chrome's update response. Null when the store does not know the ID or has no package. */
+/** What Chrome shows for an extension it no longer has: its own page around nothing, with the ID in it. */
+export const isEmptyChromePage = (html: string, id: string): boolean => html.includes('<title>Chrome Web Store</title>') && html.includes(id);
+
+/** Reads Chrome's update response. Null when the store does not know the ID or has no package. Throws when it says neither. */
 export function parseUpdateCheck(xml: string, id: string): { version: string; codebase: string; sha256: string | null } | null {
-  const app = new RegExp(`<app appid="${id}"[^>]*status="ok"[^>]*>([\\s\\S]*?)</app>`).exec(xml)?.[1];
-  const tag = app ? /<updatecheck\b([^>]*)\/?>/.exec(app)?.[1] : undefined;
-  if (!tag) return null;
+  const [, status, app] = new RegExp(`<app appid="${id}"[^>]*?\\sstatus="([^"]*)"[^>]*?(?:/>|>([\\s\\S]*?)</app>)`).exec(xml) ?? [];
+  if (status === 'restricted' || status === 'error-unknownApplication' || status === 'error-invalidAppId') return null;
+  const tag = /<updatecheck\b([^>]*)\/?>/.exec(app ?? '')?.[1];
+  if (status !== 'ok' || !tag) throw new FetchError(UNCLEAR);
   const attr = (name: string): string | null => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? null;
   const version = attr('version');
   const codebase = attr('codebase')?.replace(/&amp;/g, '&') ?? null;
-  if (attr('status') !== 'ok' || !version || !codebase) return null;
+  if (attr('status') === 'noupdate') return null;
+  if (attr('status') !== 'ok' || !version || !codebase) throw new FetchError(UNCLEAR);
   const hash = attr('hash_sha256');
   return { version, codebase, sha256: hash && /^[0-9a-f]{64}$/i.test(hash) ? hash : null };
 }

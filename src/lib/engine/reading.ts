@@ -2,12 +2,13 @@
 // used again. The malware list and the store listing are never part of it.
 
 import type { CodeResult } from './code';
-import { analyseCode, openScript, SCRIPT } from './code';
+import { analyseCode, openScript } from './code';
 import type { Excerpt } from './excerpt';
 import type { Row } from './findings';
 import { Grams } from './grams';
 import type { LibraryFinder, LibraryHit } from './libs';
 import type { ManifestResult } from './manifest';
+import { SCRIPT } from './manifest';
 import { hashScripts } from './snapshot';
 
 export interface CodeReading extends Pick<CodeResult, 'hardFails' | 'scripts' | 'unreadable' | 'unreadableRules' | 'services' | 'tooLarge'> {

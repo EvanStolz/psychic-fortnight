@@ -18,7 +18,7 @@ export const viewport: Viewport = { themeColor: '#1b1b1b', width: 'device-width'
  * The server cannot know whether this browser has a library, so every page it sends starts as the one for someone new.
  * This hides that until the page's own script has looked, or it would flash by on each visit.
  */
-const HIDE_FIRST = `try{if(location.search||/"entries":\\[\\{/.test(localStorage.getItem('${STORAGE_KEY}')))document.documentElement.classList.add('away')}catch{}`;
+const HIDE_FIRST = `try{if(location.search||location.hash||/"entries":\\[\\{/.test(localStorage.getItem('${STORAGE_KEY}')))document.documentElement.classList.add('away')}catch{}`;
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (

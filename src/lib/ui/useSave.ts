@@ -60,8 +60,8 @@ export async function prepare(items: ToSave[]): Promise<{ ready: Ready[]; proble
   return { ready: items.flatMap((item) => found.get(item) ?? []), problem: failed.join(' ') || null };
 }
 
-/** The full report on a saved extension, asked for with its ID in the request body and not in the address. */
-export async function currentReport(entry: Entry): Promise<Report> {
+/** The full report on one extension, asked for with its ID in the request body and not in the address. */
+export async function currentReport(entry: Pick<Entry, 'store' | 'id' | 'version'>): Promise<Report> {
   const answer = await askPatiently(entry, true, () => {});
   if (answer.status === 'report') return answer.report;
   throw new Error('The store no longer has it');

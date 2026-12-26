@@ -17,7 +17,8 @@ const MAX_UPLOAD_BYTES = 128 * 1024 * 1024;
 
 async function feed<T>(url: string, parse: (text: string) => T): Promise<T | null> {
   try {
-    const res = await fetch(url, { cache: 'force-cache' });
+    // Not from the browser's cache once it is out of date, or a months-old list would pass for today's.
+    const res = await fetch(url);
     return res.ok ? parse(await res.text()) : null;
   } catch {
     return null;

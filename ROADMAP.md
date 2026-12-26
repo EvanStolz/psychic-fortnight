@@ -13,7 +13,8 @@ can do in a minute, believes the answer, and later sees what changed.
 
 Every change keeps these true. `npm run test:live` checks the first.
 
-- Popular extensions give a complete report: every check ran and the listing was read.
+- Popular extensions give a complete report: every check ran and the listing was read. On Firefox the malware list has nothing
+  to look in, and the report says so.
 - A check takes under 3 seconds.
 - Ratings tell extensions apart. If most of them get the same tier, the rating is wrong.
 - Someone new can finish a check on a phone without help.
@@ -81,8 +82,9 @@ Evan added these on 2026-12-23, for after item 17, in this order.
    became 7,925, with the same results on 1,364 extensions. What is left does a job, so reaching half means dropping features.
 3. Done 2026-12-24. Turn every bug we've fixed into a property test, and throw broken and hostile files at the reader. The
    tests are in `src/lib/engine/hostile.test.ts`. What they found and fixed is in the log, and what is left is under Upkeep.
-4. List every rule the app relies on and try to break or prove each one, starting with "a check that didn't run never counts
-   as a pass" and "we never log who checked what".
+4. Done 2026-12-26. List every rule the app relies on and try to break or prove each one, starting with "a check that didn't
+   run never counts as a pass" and "we never log who checked what". The list is `docs/PROMISES.md`. What does not hold yet is at
+   its end.
 5. Fool our own checker: write harmless test extensions that hide bad behavior, and fix what we miss. Never run them.
 
 ## Later, not for nights
@@ -104,15 +106,16 @@ For every third night, or when nothing above can start. Pick one.
 - Simplify one file that has grown hard to follow, with no change in behaviour.
 - Add tests where a bug could hide.
 
-Known gaps, most important first. The first three change what scores, so they are Evan's call.
+Known gaps, most important first. The first four change what scores, so they are Evan's call.
 
 1. `self.Function(x)()` is not flagged, though `window.Function` is.
 2. A rule that sets `content-security-policy` to nothing is not flagged. Only one that removes it is.
-3. A content script named in the manifest without a `.js` ending is not read. Read in the code. Chrome probably runs it, which
+3. A script named in the manifest without a `.js` ending is not read. The report now says so. Chrome probably runs it, which
    has not been tried. It belongs with big swing 5.
-4. Some patterns in the retire.js list get slow on text written for them: up to 3 seconds for 80 KB, and four times that for
+4. `https://*:443/*` and `*://*.com/*` count as one site. Read in the code, not tried in Chrome.
+5. Some patterns in the retire.js list get slow on text written for them: up to 3 seconds for 80 KB, and four times that for
    twice the text. A package built this way gets no report, never a clean one. The patterns are not ours and change often.
-5. A package may hold up to 512 MB of script, which would take minutes to read. No real one comes close.
+6. A package may hold up to 512 MB of script, which would take minutes to read. No real one comes close.
 
 ## How a night works
 
@@ -146,6 +149,9 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 - Search by name: Firefox has a public search. Chrome's robots.txt asks programs not to use its search pages, but its sitemap
   names every extension, about 418,000, so we could keep our own index of names. Edge has not been worked out.
 
+- Chrome's version check says why an extension is gone: `_malware="true"` or `_policy_violation="true"`. Firefox says
+  `is_disabled_by_mozilla`. Showing that would be the only word on harmful Firefox add-ons. Scoring it is Evan's call.
+
 ## Log
 
 | Date | Work | Pull request | Result |
@@ -171,3 +177,4 @@ A mistake gets fixed, not turned into a new rule. Evan adds rules here.
 | 2026-12-24 | Tidy code | `claude/project-thread-igm61r` | 8% fewer lines, each rule and its wording in one table, shared page parts. Same reports as before on 1,364 popular extensions and on damaged copies |
 | 2026-12-24 | Hostile files | `claude/project-thread-54ys9k` | Fixed: a small script could crash the reader, a zip could hide a script Chrome runs, and small files could keep the server busy for up to 30 seconds. A missing rule file now shows as not analysed, and a red flag stays on a package that cannot be read. Google's own policy link no longer counts as the developer's. Same reports as before on 571 popular extensions |
 | 2026-12-25 | Tracking first | `claude/project-thread-ikv6uq` | The library is the home page, with what changed on top, a history for each extension, Mark as seen and a calendar reminder. A check is one row with Add to library beside it. "Your data" moved to Privacy |
+| 2026-12-26 | Promises | `claude/project-thread-p847dr` | Every rule listed in `docs/PROMISES.md` and attacked, and about half did not hold. Fixed: Firefox add-ons and plain zips passed a malware check that never ran, an answer we could not read counted as gone from the store, a checked list and our error lines could name an extension in the logs, and one odd file could empty the library. Same points and findings as before on 328 popular extensions |

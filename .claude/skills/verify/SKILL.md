@@ -24,8 +24,8 @@ Do the steps in order. After a failure, fix it and run only what failed again.
 
 3. **Look at it in a browser.** Start the build with `npx next start -p 3124`, then run the command below. It needs
    Playwright. It opens every page at 1280 and 390 pixels wide and fails on sideways scrolling, console errors, a report
-   that never loads, or a library or saved extension that sends its ID when it is only opened. Open the screenshots of the pages you
-   changed, and click through anything new by hand. Stop the server you started, and no other.
+   that never loads, or a library, saved extension or checked list that sends an ID in a web address. Open the
+   screenshots of the pages you changed, and click through anything new by hand. Stop the server you started, and no other.
 
    ```bash
    node .claude/skills/verify/look.mjs http://localhost:3124 /tmp/look

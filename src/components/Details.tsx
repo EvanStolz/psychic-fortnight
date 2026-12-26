@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { plural } from '@/lib/engine/helpers';
+import { NO_LIBRARIES } from '@/lib/engine/libs';
 import type { Snapshot } from '@/lib/engine/snapshot';
 import type { Facts as CodeFacts, Listing, Report } from '@/lib/engine/types';
 import { day, listLine, megabytes, STORE_SITE, thousands } from '@/lib/ui/format';
@@ -33,7 +34,7 @@ export function Details({ report }: { report: Report }) {
     <>
       <Facts
         title="Package"
-        facts={[['ID', report.id ?? 'None', true], ...packageFacts, ['Signature', signature?.detail ?? 'Not analysed'], ...(snapshot ? [['Libraries', saved(snapshot, 'libraries')] as Fact] : [])]}
+        facts={[['ID', report.id ?? 'None', true], ...packageFacts, ['Signature', signature?.detail ?? 'Not analysed'], ...(snapshot ? [['Libraries', report.axes.code.gaps.includes(NO_LIBRARIES) ? 'Not analysed' : saved(snapshot, 'libraries')] as Fact] : [])]}
       />
       <Facts title="Publisher" facts={[...publisherFacts, ['Malware lists', listLine(report)]]} />
       {listing ? (
@@ -49,6 +50,7 @@ export function Details({ report }: { report: Report }) {
       ) : null}
       {report.pending ? <p className="status muted">Reading the code…</p> : null}
       {snapshot && facts ? <FromCode snapshot={snapshot} facts={facts} /> : null}
+      {snapshot || report.pending ? null : <p className="status muted">The code was not analysed.</p>}
     </>
   );
 }
@@ -57,6 +59,7 @@ export function Details({ report }: { report: Report }) {
 function FromCode({ snapshot, facts }: { snapshot: Snapshot; facts: CodeFacts }) {
   const sites = (names: string[]): string => (names[0] === '*' ? 'All' : inWords(names));
   const { permissions, domains, cut } = snapshot;
+  const unread = plural(facts.tooLarge, 'script');
   return (
     <>
       <Facts
@@ -72,7 +75,7 @@ function FromCode({ snapshot, facts }: { snapshot: Snapshot; facts: CodeFacts })
       <Facts
         title="Services named in the code"
         facts={[
-          ...(facts.tooLarge ? [['Not analysed', `${plural(facts.tooLarge, 'script')}, too large to read`] as Fact] : []),
+          ...(facts.tooLarge ? [['Not analysed', `${unread}, too large to read`] as Fact] : []),
           ['Usage tracking', inWords(facts.usage)],
           ['Error reports', inWords(facts.errors)],
           ['Online settings', inWords(facts.settings)],
@@ -80,6 +83,7 @@ function FromCode({ snapshot, facts }: { snapshot: Snapshot; facts: CodeFacts })
       />
       <section className="d">
         <h2>Domains named in the code</h2>
+        {facts.tooLarge ? <p className="muted">{unread} not looked through</p> : null}
         {domains.length > 0 ? (
           <ul className="domains">
             {domains.map((d) => (
@@ -87,7 +91,7 @@ function FromCode({ snapshot, facts }: { snapshot: Snapshot; facts: CodeFacts })
             ))}
             {cut.domains ? <li className="muted">and more</li> : null}
           </ul>
-        ) : (
+        ) : facts.tooLarge ? null : (
           <p>None</p>
         )}
       </section>

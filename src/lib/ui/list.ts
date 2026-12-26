@@ -58,14 +58,18 @@ export function serialise(list: Entry[]): string {
  * a history.
  */
 export function parseListFile(text: string): Entry[] {
-  const data = attempt((): unknown => JSON.parse(text));
-  if (!isRecord(data) || data.format !== FILE_FORMAT || !Array.isArray(data.entries)) throw new ListFileError('That file is not a saved library.');
-  if (data.entries.length > MAX_ENTRIES) throw new ListFileError(`A library can hold up to ${MAX_ENTRIES} extensions.`);
-  return data.entries.map((raw, i) => {
+  return entriesIn(text).map((raw, i) => {
     const e = readEntry(raw);
     if (!e) throw new ListFileError(`Entry ${i + 1} in the file is not valid.`);
     return e;
   });
+}
+
+function entriesIn(text: string): unknown[] {
+  const data = attempt((): unknown => JSON.parse(text));
+  if (!isRecord(data) || data.format !== FILE_FORMAT || !Array.isArray(data.entries)) throw new ListFileError('That file is not a saved library.');
+  if (data.entries.length > MAX_ENTRIES) throw new ListFileError(`A library can hold up to ${MAX_ENTRIES} extensions.`);
+  return data.entries;
 }
 
 function readEntry(raw: unknown): Entry | null {
@@ -74,7 +78,7 @@ function readEntry(raw: unknown): Entry | null {
   if (store !== null && !STORES.has(store)) return null;
   if (typeof id !== 'string' || !/^[\w@.{}~-]{1,200}$/.test(id)) return null;
   if (typeof name !== 'string' || typeof version !== 'string' || typeof summary !== 'string' || typeof date !== 'string') return null;
-  if (icon !== null && !(typeof icon === 'string' && /^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(icon))) return null;
+  if (icon !== null && !(typeof icon === 'string' && /^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]*$/.test(icon))) return null;
   if (typeof rulesVersion !== 'number' || (publisher !== null && typeof publisher !== 'string') || Number.isNaN(Date.parse(date))) return null;
   const snapshot = readSnapshot(baseline);
   return {
@@ -82,7 +86,8 @@ function readEntry(raw: unknown): Entry | null {
     id,
     name: name.slice(0, 200),
     version: version.slice(0, 64),
-    icon,
+    // An empty image is no icon. Libraries saved before Dec 26, 2026 can hold one.
+    icon: icon?.endsWith(',') ? null : icon,
     summary: summary.slice(0, 300),
     date,
     rulesVersion,
@@ -93,9 +98,12 @@ function readEntry(raw: unknown): Entry | null {
   };
 }
 
-/** Loads the library from this browser. Storage can be missing or blocked, so failures read as an empty library. */
+/**
+ * Loads the library from this browser. Storage can be missing or blocked, so failures read as an empty library. An entry
+ * that does not read is left out, since the next save would lose all the others with it.
+ */
 export function load(): Entry[] {
-  return attempt(() => parseListFile(window.localStorage.getItem(STORAGE_KEY) ?? '')) ?? [];
+  return attempt(() => entriesIn(window.localStorage.getItem(STORAGE_KEY) ?? '').flatMap((raw) => readEntry(raw) ?? [])) ?? [];
 }
 
 export function save(list: Entry[]): SaveResult {

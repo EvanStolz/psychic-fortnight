@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { analyse } from '@/lib/engine/analyse';
+import { LIST_GAPS } from '@/lib/engine/reputation';
 import type { Store } from '@/lib/engine/types';
 import { badList, libraryDb } from './feeds';
 import { currentRelease, downloadPackage, fetchListing } from './stores';
 
 // Extensions people are likely to look up. Each must give a complete report: every check ran and the listing was read.
+// On Firefox that leaves out the malware list, which has no Firefox add-ons.
 const POPULAR: [name: string, store: Store, id: string][] = [
   ['uBlock Origin Lite', 'chrome', 'ddkjiahejlhfcafbddmgiahcphecmpfh'],
   ['Grammarly', 'chrome', 'kbfnbcaeplbcioakkpcpgfkobkghlhen'],
@@ -44,7 +46,8 @@ describe('popular extensions', () => {
     ]);
     const report = await analyse({ bytes, store, id: release.id, libraries, badList: list, listing });
     expect(report.package).not.toBeNull();
-    for (const axis of ['reach', 'code', 'reputation'] as const) expect(report.axes[axis]).toMatchObject({ status: 'scored', gaps: [] });
+    for (const axis of ['reach', 'code'] as const) expect(report.axes[axis]).toMatchObject({ status: 'scored', gaps: [] });
+    expect(report.axes.reputation.gaps).toEqual(store === 'firefox' ? [LIST_GAPS.firefox] : []);
     expect(report.listing).toMatchObject({ users: NO_COUNT.has(name) ? null : expect.any(Number), rating: expect.any(Number), updated: expect.any(String) });
     // The store shows only the website for some publishers. A page label is never a name.
     expect(report.listing?.publisher.name ?? report.listing?.publisher.website).toBeTruthy();
