@@ -72,7 +72,7 @@ footer { margin-top: 80px; padding: 18px 0 64px; border-top: 1px solid var(--lin
 .status { margin-top: 36px; }
 
 /* Home */
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px 72px; align-items: center; padding-top: 72px; }
+.hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 28px 72px; align-items: center; padding-top: 72px; }
 .hero .search { margin-top: 26px; }
 .hero .search input, .hero .go { height: 50px; }
 .hero .lab { font-size: 4.2px; }
@@ -305,7 +305,7 @@ button.f:hover { background: var(--open); }
   header nav { gap: 20px; }
   .title-only, .libhead { margin-top: 36px; }
   .hero { grid-template-columns: minmax(0, 1fr); padding-top: 36px; }
-  .hero .lab { order: -1; font-size: 2.6px; }
+  .hero .lab { font-size: 2.6px; }
   h2 { padding: 9px 0; }
   .sum h2 { padding: 10px 18px; }
   .d dl { grid-template-columns: 104px minmax(0, 1fr); padding: 12px 0 0; }

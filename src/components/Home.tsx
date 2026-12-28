@@ -70,6 +70,7 @@ export function Home({ onOpen, onImport, problem, ...form }: Partial<FormProps> 
   return (
     <div className="first">
       <section className="hero">
+        <LabArt art={classic} />
         <div>
           <h1>{TAGLINE}</h1>
           <p className="pitch">
@@ -93,7 +94,6 @@ export function Home({ onOpen, onImport, problem, ...form }: Partial<FormProps> 
             </p>
           ) : null}
         </div>
-        <LabArt art={classic} />
       </section>
     </div>
   );
