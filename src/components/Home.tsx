@@ -65,16 +65,6 @@ export function OtherWays({ onOpen }: { onOpen?: () => void }) {
   );
 }
 
-/**
- * Real changes, replayed from old versions on Firefox Add-ons: Privacy Badger 2026.9.15, Bitwarden 2026.7.0 and LastPass
- * 4.157.0, each compared with the version before it was last checked.
- */
-const CAUGHT = [
-  { name: 'Privacy Badger', q: 'firefox:jid1-MnnxcxisBPnSXQ@jetpack', change: 'Scripting, 1 new domain' },
-  { name: 'Bitwarden Password Manager', q: 'firefox:{446900e4-71c2-419f-a6a7-df9c091e268b}', change: 'Privacy settings, 1 new domain' },
-  { name: 'LastPass', q: 'firefox:support@lastpass.com', change: 'Network rules, 2 new domains' },
-];
-
 /** What someone with nothing in their library sees. */
 export function Home({ onOpen, onImport, problem, ...form }: Partial<FormProps> & { onOpen?: () => void; onImport?: () => void; problem?: string | null }) {
   return (
@@ -104,17 +94,6 @@ export function Home({ onOpen, onImport, problem, ...form }: Partial<FormProps> 
           ) : null}
         </div>
         <LabArt art={classic} />
-      </section>
-      <section className="caught">
-        <h2>What changed in 2026</h2>
-        <ul>
-          {CAUGHT.map(({ name, q, change }) => (
-            <li key={q}>
-              <Example q={q}>{name}</Example>
-              <span>{change}</span>
-            </li>
-          ))}
-        </ul>
       </section>
     </div>
   );
