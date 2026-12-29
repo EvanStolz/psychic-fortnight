@@ -74,6 +74,8 @@ footer { margin-top: 80px; padding: 18px 0 64px; border-top: 1px solid var(--lin
 .hero .lab { font-size: 4.2px; }
 .pitch { color: var(--soft); margin-top: 14px; max-width: 58ch; }
 .away .first { visibility: hidden; }
+/* The first page needs no header. While it is hidden, something else is about to take its place. */
+:root:not(.away) .page:has(.first) > header { display: none; }
 .grp { margin: 0; border: 0; padding: 0; color: var(--soft); font-weight: 400; }
 
 /* A name between two thin rules, then facts. */

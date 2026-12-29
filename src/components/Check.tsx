@@ -1,11 +1,10 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { InputError, parseLink, parseTarget } from '@/lib/engine/input';
 import type { Report } from '@/lib/engine/types';
 import { errorIn, readReports, withoutCode } from '@/lib/ui/reports';
-import { sniffing } from '@/lib/ui/shared';
 import { keyOf } from '@/lib/ui/list';
 import { goTo, LISTED, REPORT, syncPlace, usePlace } from '@/lib/ui/place';
 import { useImport } from '@/lib/ui/useImport';
@@ -120,11 +119,6 @@ export function Check() {
   const opened = idle ? list.find((e) => keyOf(e) === place) : undefined;
   const listed = idle && place.startsWith(LISTED) ? parseLink(place.slice(LISTED.length)) : null;
   const isNew = idle && !listed && list.length === 0;
-
-  // The header shows whenever the first page, with its sitting dog, does not. Set before the browser paints, or the page
-  // would jump down as the header comes in.
-  useLayoutEffect(() => sniffing.set(!isNew), [isNew]);
-  useLayoutEffect(() => () => sniffing.set(false), []);
 
   const loading = state.kind === 'loading';
   useEffect(() => {
