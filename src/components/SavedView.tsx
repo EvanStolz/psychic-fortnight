@@ -62,7 +62,7 @@ export function SavedView({ entry }: { entry: Entry }) {
   return (
     <>
       <Heading
-        back={<Go to="/">Library</Go>}
+        back={<Go to="/">Back</Go>}
         icon={entry.icon}
         name={entry.name}
         meta={`${entry.store ? STORE_SITE[entry.store] : 'Your file'}, version ${entry.version}, seen ${shortDay(entry.date)}`}

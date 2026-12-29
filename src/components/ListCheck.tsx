@@ -74,7 +74,7 @@ function Paste() {
 function Back() {
   return (
     <p className="back">
-      <Link href="/">Library</Link>
+      <Link href="/">Back</Link>
     </p>
   );
 }

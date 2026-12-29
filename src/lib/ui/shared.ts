@@ -27,6 +27,3 @@ export function shared<T>(initial: T, load: () => T = () => initial): Shared<T> 
     use: () => useSyncExternalStore(subscribe, get, () => initial),
   };
 }
-
-/** Whether the header dog has its nose down: while a check runs and while a report is on screen. */
-export const sniffing = shared(false);

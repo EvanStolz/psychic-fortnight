@@ -5,7 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import { InputError, parseLink, parseTarget } from '@/lib/engine/input';
 import type { Report } from '@/lib/engine/types';
 import { errorIn, readReports, withoutCode } from '@/lib/ui/reports';
-import { sniffing } from '@/lib/ui/shared';
 import { keyOf } from '@/lib/ui/list';
 import { goTo, LISTED, REPORT, syncPlace, usePlace } from '@/lib/ui/place';
 import { useImport } from '@/lib/ui/useImport';
@@ -120,10 +119,6 @@ export function Check() {
   const opened = idle ? list.find((e) => keyOf(e) === place) : undefined;
   const listed = idle && place.startsWith(LISTED) ? parseLink(place.slice(LISTED.length)) : null;
   const isNew = idle && !listed && list.length === 0;
-
-  // The header dog sniffs whenever the first page, with its sitting dog, is not showing.
-  useEffect(() => sniffing.set(!isNew), [isNew]);
-  useEffect(() => () => sniffing.set(false), []);
 
   const loading = state.kind === 'loading';
   useEffect(() => {
