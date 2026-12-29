@@ -90,7 +90,7 @@ async function visit(context, name, path, width) {
   page.on('pageerror', (e) => problems.push(`error: ${e.message}`));
   if (name === 'library' || name === 'saved') {
     page.on('request', (r) => SAVED.some((id) => r.url().includes(id)) && problems.push(`names a saved extension: ${r.url()}`));
-    // Once the menu's link to the home page has loaded ahead, Next.js can skip the saved ones, which are the same page with
+    // Once the header dog's link to the home page has loaded ahead, Next.js can skip the saved ones, which are the same page with
     // an ID. Holding it back shows every request a slow connection would send.
     await page.route((url) => url.pathname === '/' && !url.searchParams.has('q'), slowly);
   }

@@ -28,5 +28,5 @@ export function shared<T>(initial: T, load: () => T = () => initial): Shared<T> 
   };
 }
 
-/** Whether the header dog has its nose down: while a check runs and while a report is on screen. */
+/** Whether the home page needs the header, with its sniffing dog: always, except on the first page. */
 export const sniffing = shared(false);
