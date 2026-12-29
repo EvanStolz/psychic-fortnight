@@ -283,6 +283,8 @@ button.f:hover { background: var(--open); }
   .lt.one thead, .lt.one .add svg { display: none; }
   .lt.one td { padding: 20px 0 20px 16px; }
   .lt.one td:last-child { display: table-cell; width: 104px; padding-right: 16px; }
+  /* "Mark as seen" takes two lines here, so the name keeps its room. */
+  .lt.one .add { padding: 0 4px; line-height: 1.2; white-space: normal; }
   .lib { grid-template-columns: 40px minmax(0, 1fr) auto; min-height: 88px; padding: 20px 16px; }
   .lib .why.sm { display: block; margin-top: 4px; white-space: normal; }
   .lib .line { padding: 0; }
